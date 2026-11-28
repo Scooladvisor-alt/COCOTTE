@@ -18,7 +18,8 @@ import { parcelGrass } from '../sim/grass';
 import { actLabel, eggsPerDayOf, henStatus, henValue, productivity } from '../sim/hens';
 import { hostedIncubators, incubatorSeat, nurseryCount, nurseryPlan, readyToLeave } from '../sim/nursery';
 import { birdPrice, birdWord, petRoom, petShopOf, sellable, stockBird, unstockBird } from '../sim/petshop';
-import { customersPerDay, lostToday, queueLength, standCounters } from '../sim/market';
+import { customersPerDay, lostToday, queueLength, refPrice, standCounters } from '../sim/market';
+import { eggRefNow, goldEggValue, phoenixEggValue } from '../sim/realMarkets';
 import { buildingsOf, coopOccupancy, getBuilding, getHen, lvl, storageCapacity, storedCount } from '../sim/queries';
 import { GRASS } from '../config/balance';
 import type { Building, Hen, Robot, Worker, WorkerSkill } from '../sim/types';
@@ -748,6 +749,7 @@ function HenCard({ h }: { h: Hen }) {
           <small>{coop ? lvl(coop).name : '—'}</small>
         </div>
       </div>
+      {!h.rooster && <HenEggValue h={h} />}
       {h.young ? (
         <div class="lay">
           <span>{growthLabel(h)}</span>
@@ -1336,5 +1338,18 @@ function ParcelCard({ keyId }: { keyId: string }) {
         </Btn>
       </div>
     </div>
+  );
+}
+
+/** Ce que valent les œufs de cette poule : valeur de l'œuf (indexée sur l'inflation réelle) et marché du jour. */
+function HenEggValue({ h }: { h: Hen }) {
+  const s = useGame().state;
+  if (h.legendary) return <p class="hen-eggval">Ses œufs légendaires : <b>{fmtMoney(phoenixEggValue())}</b> pièce chez le collectionneur.</p>;
+  if (h.golden) return <p class="hen-eggval">Ses œufs d’or (60 g d’or) : <b>{fmtMoney(goldEggValue())}</b> pièce au cours du jour.</p>;
+  const type = BREEDS[h.breed].egg;
+  return (
+    <p class="hen-eggval">
+      Ses œufs ({EGG_TYPES[type].short.toLowerCase()}) : valeur <b>{fmtMoney(eggRefNow(type))}</b> · le marché les paie <b>{fmtMoney(refPrice(s, type))}</b> aujourd’hui
+    </p>
   );
 }

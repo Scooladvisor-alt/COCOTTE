@@ -3,7 +3,8 @@
 import './ui/styles.css';
 import { h, render } from 'preact';
 import { Game } from './game';
-import { loadGame } from './save/save';
+import { deserialize, loadGame, saveGame } from './save/save';
+import { OnlineError, identity, onlineIsNewer, restoreFarm } from './online/farms';
 import { newFarm } from './sim/starter';
 import { App } from './ui/App';
 import { loadCachedMarkets } from './markets';
@@ -40,7 +41,29 @@ export async function boot(intent: BootIntent) {
   // ?nosave : partie de démonstration qui ne lit ni n'écrit la sauvegarde du navigateur
   const noSave = new URLSearchParams(location.search).has('nosave');
   const loaded = noSave ? null : loadGame();
-  const state = loaded?.state ?? newFarm();
+  let saved = loaded?.state ?? null;
+  // « Continuer ma ferme » : pendant l'écran de chargement, on regarde si la ferme en ligne est plus
+  // récente (jouée sur un autre appareil), puis on entre directement dans la ferme, sans écran titre
+  if (intent === 'continue' && !noSave) {
+    const id = identity();
+    if (id) {
+      try {
+        const save = await restoreFarm(id.name, id.secret, saved ? 3000 : 8000);
+        const online = save ? deserialize(save) : null;
+        if (online && (!saved || onlineIsNewer(online.savedAt, saved.savedAt))) {
+          online.farmName = id.name;
+          saveGame(online);
+          saved = online;
+        }
+      } catch (e) {
+        // ferme inconnue ou code refusé (ou pas de réseau et rien sur l'appareil) : l'écran titre s'en occupe
+        const msg = e instanceof OnlineError ? e.message : '';
+        if (msg === 'unknown' || msg === 'denied' || !saved) intent = 'menu';
+      }
+    }
+    if (!saved) intent = 'menu';
+  }
+  const state = saved ?? newFarm();
   const world = document.getElementById('world')!;
   let game: Game;
   try {

@@ -1,4 +1,5 @@
 import { EGG_ORDER, EGG_TYPES, GRASS, GRID_H, GRID_W, GRID_Z0, HOUR, SAVE_VERSION, START, TIME, WATER, WORLD } from '../config/balance';
+import { eggRefNow } from './realMarkets';
 import { BUILDINGS, STAND_POS } from '../config/buildings';
 import type { Building, BuildingType, EggType, GameState } from './types';
 import { autoEnclose } from './fences';
@@ -22,7 +23,7 @@ export function makeBuilding(id: number, type: BuildingType, x: number, z: numbe
 
 export function defaultPrices(): Record<EggType, number> {
   const p = {} as Record<EggType, number>;
-  for (const t of EGG_ORDER) p[t] = EGG_TYPES[t].ref;
+  for (const t of EGG_ORDER) p[t] = eggRefNow(t);
   // l'œuf d'or (hors marché) : affiché à son prix de référence
   p.or = EGG_TYPES.or.ref;
   return p;

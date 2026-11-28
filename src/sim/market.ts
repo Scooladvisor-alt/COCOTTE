@@ -1,6 +1,6 @@
 // Le marché : clients de l'étal, coopérative, commandes et contrats.
 import { decoPrestige } from './perks';
-import { goldCollectorValue, goldEggValue, phoenixEggValue } from './realMarkets';
+import { eggRefNow, goldCollectorValue, goldEggValue, phoenixEggValue } from './realMarkets';
 import {
   CONTRACTS,
   EGG_ORDER,
@@ -46,7 +46,7 @@ export function recordMarket(s: GameState) {
 
 export function refPrice(s: GameState, type: EggType) {
   // les œufs se font rares en hiver : les clients acceptent de payer plus cher
-  return Math.round(EGG_TYPES[type].ref * (s.market.trend[type] ?? 1) * seasonalPrice(s));
+  return Math.round(eggRefNow(type) * (s.market.trend[type] ?? 1) * seasonalPrice(s));
 }
 
 function rep(s: GameState, delta: number) {
@@ -344,7 +344,7 @@ export function dailyProduction(s: GameState, type?: EggType) {
 }
 
 export function setPrice(s: GameState, type: EggType, cents: number) {
-  const ref = EGG_TYPES[type].ref;
+  const ref = eggRefNow(type);
   s.prices[type] = Math.round(clamp(cents, Math.round(ref * 0.3), ref * 4));
   s.stats.priceSet = true;
 }

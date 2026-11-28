@@ -89,7 +89,7 @@ import { adultCount, buildingsOf, coopCapacity, coopOccupancy, flockCapacity, la
 import { advance, advanceRealtime, canSkipNight, closeDay, dailyCharges, simulateOffline, skipNight, step } from '../src/sim/simulation';
 import { createNewGame } from '../src/sim/state';
 import { newFarm } from '../src/sim/starter';
-import { goldCollectorValue, goldEggValue, phoenixEggValue, realMarkets, resetRealMarkets, setRealMarkets } from '../src/sim/realMarkets';
+import { eggRefNow, goldCollectorValue, goldEggValue, phoenixEggValue, realMarkets, resetRealMarkets, setRealMarkets } from '../src/sim/realMarkets';
 import { creditLimit, dailyDue, loanRate, pauseLoan, quoteLoan, repayLoan, takeLoan } from '../src/sim/bank';
 import type { Building, BuildingType, GameState, Hen } from '../src/sim/types';
 import { goodPlayer, guard, lazyPlayer } from '../scripts/bot';
@@ -3085,6 +3085,20 @@ describe('Cours réels : or et Euribor', () => {
     // valeurs absurdes ignorées
     setRealMarkets({ goldUsdOz: -5, eurPerUsd: Number.NaN });
     expect(realMarkets().goldUsdOz).toBe(2000);
+  });
+
+  it('la valeur des œufs suit l’indice réel des prix des œufs (base 100 en 2025)', () => {
+    const s = newFarm(509);
+    setRealMarkets({ eggIndex: 100 });
+    expect(eggRefNow('roux')).toBe(EGG_TYPES.roux.ref);
+    const m1 = refPrice(s, 'roux');
+    setRealMarkets({ eggIndex: 110 });
+    expect(eggRefNow('roux')).toBe(Math.round(EGG_TYPES.roux.ref * 1.1));
+    // le marché du jour suit la valeur indexée
+    expect(refPrice(s, 'roux')).toBeGreaterThan(m1);
+    // valeurs absurdes ignorées
+    setRealMarkets({ eggIndex: -3 });
+    expect(realMarkets().eggIndex).toBe(110);
   });
 
   it('les taux de la banque suivent l’Euribor 1 an', () => {

@@ -10,7 +10,7 @@ npm run dev        # http://localhost:5173
 ```
 
 - `npm run build` : version de production (dossier `dist/`, jouable via `npm run preview`)
-- `npm test` : 294 tests automatisés de la simulation (les 10 scénarios du cahier des charges, personnel, prédateurs, capacité d'élevage, cas limites)
+- `npm test` : 295 tests automatisés de la simulation (les 10 scénarios du cahier des charges, personnel, prédateurs, capacité d'élevage, cas limites)
 - `npm run balance` : simulation d'équilibrage sans interface (un « bon gestionnaire » et un « négligent » joués par des bots)
 - `npx vite-node scripts/stress.ts` : charge maximale (270 poules) et temps de calcul par pas
 - `npx vite-node scripts/movement.ts` / `scripts/predators-check.ts` : diagnostics des déplacements et des attaques

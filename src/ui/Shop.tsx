@@ -1,6 +1,7 @@
 // La boutique : un vrai magasin de ferme, sur une seule page qui défile. Sommaire à gauche, fiches article
 // illustrées par les modèles 3D du jeu, l'essentiel en deux ou trois chiffres, le prix bien visible.
 import { REWARDED_ADS } from '../ads';
+import { eggRefNow } from '../sim/realMarkets';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AD_REWARD, BREEDING, COSTS, DELIVERY, HEN_PACKS, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, parcelPrice, sackPrice, waterPrice, type StoreLevel, COMPOST, NATURE } from '../config/balance';
@@ -360,7 +361,7 @@ function BreedTile({ id }: { id: BreedId }) {
           'Œuf',
           <>
             <i class="egg-sw" style={{ background: '#' + egg.color.toString(16).padStart(6, '0') }} />
-            {egg.short} · {fmtMoney(egg.ref)}
+            {egg.short} · {fmtMoney(eggRefNow(egg.id))}
           </>,
         ],
       ]}

@@ -382,7 +382,9 @@ export function TitleScreen() {
     intentDone.current = true;
     const intent = game.intent;
     game.intent = 'menu';
-    if (intent === 'continue' && (local || id)) void cont();
+    // la ferme a été préparée pendant le chargement (boot.ts) : on y entre directement
+    if (intent === 'continue' && local) resumeLocal();
+    else if (intent === 'continue' && id) void cont();
     else if (intent === 'new' && !local && !id) begin();
     else if (intent === 'restore' && game.persist) setStep('restore');
   }, []);

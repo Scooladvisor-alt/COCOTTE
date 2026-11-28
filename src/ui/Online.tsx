@@ -105,8 +105,21 @@ export function OnlineSettings() {
         ) : null}
         {id
           ? 'Elle se sauvegarde toute seule, dans ce navigateur et en ligne. Pour la retrouver sur un autre appareil : « J’ai déjà une ferme en ligne » sur l’écran d’accueil, avec son nom et son code secret. Sans ce code, impossible de la récupérer : notez-le bien.'
-          : 'Elle se sauvegarde toute seule dans ce navigateur. Elle n’est pas encore inscrite en ligne : à votre prochaine visite, l’accueil vous proposera de lui choisir un nom unique et un code secret, pour la retrouver sur un autre appareil et entrer au classement.'}
+          : 'Elle se sauvegarde toute seule dans ce navigateur. Inscrivez-la en ligne avec un nom unique et un code secret pour la retrouver sur un autre appareil et entrer au classement.'}
       </p>
+      {!id && game.persist && (
+        <OnlineForm
+          mode="join"
+          initialName={NAME_RE.test(game.state.farmName) ? game.state.farmName : ''}
+          onDone={({ name }) => {
+            game.state.farmName = name;
+            game.save();
+            void pushFarm(game.state, true);
+            setMsg('Ferme inscrite en ligne ✓');
+            game.changed();
+          }}
+        />
+      )}
       <div class="actions">
         <Btn
           kind="soft"

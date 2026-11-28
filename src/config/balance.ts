@@ -961,7 +961,18 @@ export const MARKETS = {
   /** Le collectionneur rachète l'or 20 % sous le cours du jour (sa marge). */
   collectorShare: 0.8,
   /** Derniers cours relevés (28 novembre 2026), utilisés tant que le réseau ne répond pas. */
-  fallback: { goldUsdOz: 3650, eurPerUsd: 0.9127, euribor: 0.0324, euriborPeriod: '2026-10', at: Date.UTC(2026, 10, 28) },
+  fallback: {
+    goldUsdOz: 3650,
+    eurPerUsd: 0.9127,
+    euribor: 0.0324,
+    euriborPeriod: '2026-10',
+    at: Date.UTC(2026, 10, 28),
+    // indice des prix des œufs en France (Eurostat, IPCH, base 100 = moyenne 2025), inflation sur un an
+    eggIndex: 103.66,
+    eggInflation: 0.03,
+    inflation: 0.037,
+    pricePeriod: '2026-10',
+  },
   /** Nouveau relevé toutes les 30 minutes de jeu ouvert. */
   refreshMs: 30 * 60 * 1000,
 };

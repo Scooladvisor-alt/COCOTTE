@@ -38,7 +38,7 @@ import {
   setGoldMarkup,
   GOLD_MARKUP,
 } from '../sim/market';
-import { goldCollectorValue, goldEggValue, goldEurPerGram, phoenixEggValue, realMarkets } from '../sim/realMarkets';
+import { eggRefNow, goldCollectorValue, goldEggValue, goldEurPerGram, monthLabel, phoenixEggValue, realMarkets } from '../sim/realMarkets';
 import { MARKETS } from '../config/balance';
 import { lvl, stand, storedCount } from '../sim/queries';
 import { BUILDINGS } from '../config/buildings';
@@ -160,9 +160,7 @@ function StandTab() {
         </p>
       )}
       <MarketChart types={types} />
-      <p class="lead">
-        Les villageois passent de {TIME.SHOP_OPEN} h à {TIME.SHOP_CLOSE} h. Prix bas : les œufs partent vite. Prix haut : plus de marge… si les clients suivent.
-      </p>
+      <PriceGuide />
       <div class="price-list" data-tut="prices">
         {((s.legendEggs ?? 0) > 0 || s.hens.some((h) => h.legendary)) && <LegendEggCard />}
         {(gold > 0 || s.hens.some((h) => h.golden)) && <GoldPriceCard />}
@@ -386,11 +384,41 @@ function GoldPriceCard() {
   );
 }
 
+/** Comment lire les prix : valeur de l'œuf (indexée sur l'inflation réelle), marché du jour, votre prix. */
+function PriceGuide() {
+  const m = realMarkets();
+  const since = m.eggIndex / 100 - 1;
+  const pc = (r: number) => `${r >= 0 ? '+' : '−'}${Math.abs(r * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
+  return (
+    <div class="price-guide">
+      <div>
+        <b>Valeur de l’œuf</b>
+        <p>
+          Son prix de 2025, indexé sur la hausse réelle du prix des œufs en France : {pc(since)} depuis 2025, {pc(m.eggInflation)} sur un an
+          (Eurostat, {monthLabel(m.pricePeriod)}{m.live ? '' : ', dernier relevé'}).
+        </p>
+      </div>
+      <div>
+        <b>Marché du jour</b>
+        <p>Ce que les clients trouvent normal de payer aujourd’hui : la valeur de l’œuf, selon la saison et la tendance du moment.</p>
+      </div>
+      <div>
+        <b>Votre prix</b>
+        <p>
+          Sous le marché, les œufs partent vite ; au-dessus, vous gagnez plus par œuf, si les clients suivent. Les villageois passent de {TIME.SHOP_OPEN} h à{' '}
+          {TIME.SHOP_CLOSE} h.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function PriceCard({ type }: { type: EggType }) {
   const game = useGame();
   const s = game.state;
   const def = EGG_TYPES[type];
   const ref = refPrice(s, type);
+  const value = eggRefNow(type);
   const price = s.prices[type];
   const lot = oldestLot(s, type);
   const p = buyProbability(s, type, price, lot?.grade ?? 'A', lot?.freshness ?? 90);
@@ -404,8 +432,8 @@ function PriceCard({ type }: { type: EggType }) {
     setPrice(s, type, v);
     game.changed();
   };
-  const min = Math.round(def.ref * 0.4);
-  const max = Math.round(def.ref * 2.5);
+  const min = Math.round(value * 0.4);
+  const max = Math.round(value * 2.5);
   const presets: Array<[string, number]> = [
     ['Écouler', Math.round(ref * 0.85)],
     ['Marché', ref],
@@ -445,10 +473,19 @@ function PriceCard({ type }: { type: EggType }) {
       </div>
       <div class="pc-price">
         <b>{fmtMoney(price)}</b>
-        <small>par œuf</small>
-        <span class={`mkt ${trend > 1.02 ? 'up' : trend < 0.98 ? 'down' : ''}`}>
-          Marché {fmtMoney(ref)} {trend > 1.02 ? '▲' : trend < 0.98 ? '▼' : ''}
-        </span>
+        <small>votre prix, par œuf</small>
+        <dl class="pc-ref">
+          <div title="Prix de 2025 indexé sur la hausse réelle du prix des œufs en France">
+            <dt>Valeur de l’œuf</dt>
+            <dd>{fmtMoney(value)}</dd>
+          </div>
+          <div title="Ce que les clients trouvent normal de payer aujourd’hui (saison et tendance)">
+            <dt>Marché du jour</dt>
+            <dd class={trend > 1.02 ? 'up' : trend < 0.98 ? 'down' : ''}>
+              {fmtMoney(ref)} {trend > 1.02 ? '▲' : trend < 0.98 ? '▼' : ''}
+            </dd>
+          </div>
+        </dl>
         <div class="seg">
           {presets.map(([label, v]) => (
             <button key={label} class={price === v ? 'on' : ''} onClick={() => set(v)}>

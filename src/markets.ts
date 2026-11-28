@@ -1,7 +1,8 @@
 // Téléchargement des vrais cours (sources publiques, gratuites, sans clé) :
 // - or : gold-api.com (dollars l'once troy, en continu) ;
 // - change dollar → euro : Frankfurter (taux de référence de la BCE), sinon directement la BCE ;
-// - Euribor 1 an : Banque centrale européenne (moyenne mensuelle).
+// - Euribor 1 an : Banque centrale européenne (moyenne mensuelle) ;
+// - prix des œufs et inflation en France : Eurostat (indice des prix à la consommation harmonisé, mensuel).
 // Les derniers cours sont gardés sur l'appareil : sans réseau, le jeu repart des derniers connus.
 import { MARKETS } from './config/balance';
 import { setRealMarkets, type RealMarkets } from './sim/realMarkets';
@@ -61,6 +62,36 @@ async function fetchEuribor() {
   return { euribor: value / 100, euriborPeriod: period };
 }
 
+/** Prix à la consommation en France (Eurostat, IPCH, nomenclature 2026) : indice des œufs et inflation sur un an. */
+async function fetchPrices() {
+  const j = o(
+    await getJson(
+      'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?geo=FR&coicop18=CP01148&coicop18=TOTAL&unit=I25&unit=RCH_A&lastTimePeriod=1&format=JSON',
+    ),
+  );
+  const ids = (j.id as string[]) ?? [];
+  const size = (j.size as number[]) ?? [];
+  const dims = o(j.dimension);
+  const values = o(j.value);
+  // une valeur du cube JSON-stat, la dernière période
+  const pick = (want: Record<string, string>) => {
+    let idx = 0;
+    for (let d = 0; d < ids.length; d++) {
+      const cat = o(o(o(dims[ids[d]]).category).index);
+      const pos = ids[d] === 'time' ? size[d] - 1 : want[ids[d]] !== undefined ? Number(cat[want[ids[d]]]) : 0;
+      idx = idx * size[d] + pos;
+    }
+    return Number(values[String(idx)]);
+  };
+  const time = o(o(o(dims.time).category).index);
+  const period = Object.keys(time).sort().pop() ?? '';
+  const eggIndex = pick({ unit: 'I25', coicop18: 'CP01148' });
+  const eggRate = pick({ unit: 'RCH_A', coicop18: 'CP01148' });
+  const total = pick({ unit: 'RCH_A', coicop18: 'TOTAL' });
+  if (!Number.isFinite(eggIndex)) throw new Error('indice absent');
+  return { eggIndex, eggInflation: eggRate / 100, inflation: total / 100, pricePeriod: period };
+}
+
 /** Reprend les derniers cours gardés sur l'appareil (au démarrage, avant tout réseau). */
 export function loadCachedMarkets() {
   try {
@@ -73,12 +104,13 @@ export function loadCachedMarkets() {
 
 /** Télécharge les cours du moment ; chaque source qui échoue garde sa dernière valeur. */
 export async function refreshMarkets(): Promise<RealMarkets> {
-  const [gold, fx, rate] = await Promise.allSettled([fetchGold(), fetchEurPerUsd(), fetchEuribor()]);
+  const [gold, fx, rate, prices] = await Promise.allSettled([fetchGold(), fetchEurPerUsd(), fetchEuribor(), fetchPrices()]);
   const got: Partial<RealMarkets> = {};
   if (gold.status === 'fulfilled') Object.assign(got, gold.value);
   if (fx.status === 'fulfilled') got.eurPerUsd = fx.value;
   if (rate.status === 'fulfilled') Object.assign(got, rate.value);
-  const anyLive = gold.status === 'fulfilled' || fx.status === 'fulfilled' || rate.status === 'fulfilled';
+  if (prices.status === 'fulfilled') Object.assign(got, prices.value);
+  const anyLive = gold.status === 'fulfilled' || fx.status === 'fulfilled' || rate.status === 'fulfilled' || prices.status === 'fulfilled';
   const m = setRealMarkets({ ...got, live: anyLive });
   if (anyLive) {
     try {

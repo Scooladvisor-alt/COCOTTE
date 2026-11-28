@@ -976,7 +976,7 @@ export const SAVE_VERSION = 11;
 export const LEGAL = {
   editor: 'Cocotte est un jeu gratuit, financé par la publicité, édité par Antonin à titre individuel.',
   /** À compléter : une adresse e-mail de contact (ou un lien vers la page GitHub du projet). */
-  contact: 'antownin@gmail.com',
+  contact: 'antoninsilandre.pro@gmail.com',
   host: 'Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis — vercel.com',
 };
 

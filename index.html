@@ -20,6 +20,8 @@
     <meta property="og:title" content="Cocotte — jeu de ferme gratuit en 3D" />
     <meta property="og:description" content="Élevez vos poules, ramassez les œufs, vendez-les au village. Gratuit, dans le navigateur, sur ordinateur et téléphone." />
     <meta property="og:image" content="https://cocotte-delta.vercel.app/apercu-ferme.jpg" />
+    <meta property="og:image:width" content="1600" />
+    <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
     <!-- Google AdSense : propriété du site (balise meta) et code AdSense. Aucune annonce n'est placée dans la page pour l'instant. -->
@@ -37,86 +39,171 @@
   </head>
   <body>
     <div id="accueil" class="site">
-      <header class="site-top">
-        <a class="brand" href="/" aria-label="Cocotte, accueil">
-          <img src="/favicon-64.png" alt="" width="32" height="32" />
-          <span>Cocotte</span>
-        </a>
-        <nav aria-label="Pages du site">
-          <a href="/comment-jouer.html">Comment jouer</a>
-        </nav>
+      <header class="nav">
+        <div class="nav-in">
+          <a class="brand" href="/" aria-label="Cocotte, accueil">
+            <img src="/favicon-64.png" alt="" width="34" height="34" />
+            <span>Cocotte</span>
+          </a>
+          <nav aria-label="Pages du site">
+            <a class="nav-link" href="#jeu">Le jeu</a>
+            <a class="nav-link" href="/comment-jouer.html">Comment jouer</a>
+            <a class="nav-cta" href="/?jouer=new" data-play><span data-play-short>Jouer</span></a>
+          </nav>
+        </div>
       </header>
 
-      <main class="hero">
-        <div class="hero-txt">
-          <p class="kicker">Jeu de ferme gratuit, en 3D, dans le navigateur</p>
-          <h1>Cocotte</h1>
-          <p class="lead">Élevez vos poules, ramassez leurs œufs et vendez-les aux villageois. Faites grandir votre ferme, du premier poulailler à la grande exploitation.</p>
+      <section class="hero" aria-labelledby="titre">
+        <figure class="hero-media">
+          <img
+            src="/apercu-ferme.jpg"
+            srcset="/apercu-ferme-900.jpg 900w, /apercu-ferme.jpg 1600w"
+            sizes="(max-width: 860px) 100vw, 100vw"
+            width="1600"
+            height="1000"
+            fetchpriority="high"
+            alt="Capture du jeu Cocotte : le pré clôturé avec ses poules et son coq, le poulailler, le pondoir, la poussinière, l’étal au bord de la route et l’hôtel de ville du village"
+          />
+          <figcaption>Capture de la version actuelle du jeu</figcaption>
+        </figure>
+        <div class="hero-in">
+          <p class="eyebrow"><i aria-hidden="true"></i>Jeu de ferme en 3D, gratuit, dans le navigateur</p>
+          <h1 id="titre">Cocotte</h1>
+          <p class="tagline">Élevez vos poules. Vendez vos œufs. Faites grandir la ferme.</p>
+          <p class="lead">
+            Un jeu de gestion tout en douceur : vous soignez le troupeau, ramassez les œufs, fixez votre prix à l’étal et réinvestissez, jusqu’à la
+            grande exploitation.
+          </p>
           <div class="cta">
-            <a id="play" class="btn-play" href="/?jouer=new">
-              <span id="play-label">Jouer</span>
-              <small id="play-sub">Nouvelle partie, sans inscription</small>
+            <a id="play" class="btn-play" href="/?jouer=new" data-play>
+              <span data-play-label>Jouer</span>
+              <small data-play-sub>Nouvelle partie, sans inscription</small>
             </a>
-            <a class="btn-guide" href="/comment-jouer.html">Comment jouer</a>
+            <a class="btn-ghost" href="/comment-jouer.html">Comment jouer</a>
           </div>
           <p class="alt"><a id="play-other" href="/?jouer=restore">J’ai déjà une ferme en ligne</a></p>
-          <script>
-            // joueur de retour : le bouton reprend sa ferme
-            (function () {
-              try {
-                var ls = window.localStorage;
-                if (ls.getItem('cocotte-co.save') || ls.getItem('cocotte-co.save.backup') || ls.getItem('cocotte.online')) {
-                  document.getElementById('play').setAttribute('href', '/?jouer=continue');
-                  document.getElementById('play-label').textContent = 'Continuer ma ferme';
-                  document.getElementById('play-sub').textContent = 'Reprendre là où vous l’aviez laissée';
-                  var o = document.getElementById('play-other');
-                  o.setAttribute('href', '/?jouer=menu');
-                  o.textContent = 'Nouvelle partie ou autre ferme';
-                }
-              } catch (e) {}
-            })();
-          </script>
+          <ul class="assure">
+            <li>Sans inscription</li>
+            <li>Sauvegarde automatique</li>
+            <li>Ordinateur et téléphone</li>
+          </ul>
           <noscript>
             <p class="note">Cocotte se joue dans le navigateur et a besoin de JavaScript pour démarrer. Le guide <a href="/comment-jouer.html">Comment jouer</a> se lit sans.</p>
           </noscript>
         </div>
-        <figure class="hero-shot">
-          <img
-            src="/apercu-ferme.jpg"
-            srcset="/apercu-ferme-760.jpg 760w, /apercu-ferme.jpg 1400w"
-            sizes="(max-width: 860px) 100vw, 56vw"
-            width="1400"
-            height="875"
-            alt="Capture du jeu Cocotte : le pré clôturé avec ses poules et son coq, le poulailler, le pondoir, la poussinière et, à côté, l’hôtel de ville du village"
-          />
-          <figcaption>Capture de la version actuelle : une ferme au deuxième jour de jeu.</figcaption>
-        </figure>
-      </main>
-
-      <section class="goal" aria-labelledby="but">
-        <h2 id="but">Le but du jeu</h2>
-        <p>
-          Vous démarrez avec 500 €, une poule nommée Cocotte, trois poussins, un coq et une poussinière. Chaque journée de jeu dure quatre minutes :
-          à vous de faire tourner la ferme et de la rendre rentable.
-        </p>
-        <ol class="loop">
-          <li><b>Élever.</b> Achetez des poules à la boutique. Avec du grain, de l’eau et un poulailler propre, elles pondent.</li>
-          <li><b>Ramasser.</b> Cliquez sur un pondoir plein, ou sur « Ramasser » pour prendre tous les œufs d’un coup.</li>
-          <li><b>Vendre.</b> Fixez votre prix à l’étal : les villageois passent de 8 h à 20 h et achètent si le prix leur plaît.</li>
-          <li><b>Agrandir.</b> Réinvestissez : nouvelles parcelles, bâtiments, salariés, et protégez le troupeau des renards.</li>
-        </ol>
-        <p class="more"><a href="/comment-jouer.html">Lire le guide « Ma première partie »</a> : les commandes à la souris, au clavier et au doigt, pas à pas.</p>
       </section>
 
-      <footer class="site-foot">
-        <nav aria-label="Informations">
-          <a href="/comment-jouer.html">Comment jouer</a>
-          <a href="/mentions-legales.html">Mentions légales</a>
-          <a href="/cgu.html">Conditions d’utilisation</a>
-          <a href="/confidentialite.html">Confidentialité</a>
-        </nav>
-        <p>Cocotte, un jeu gratuit d’Antonin. Votre partie est enregistrée sur votre appareil.</p>
+      <main>
+        <section id="jeu" class="block" aria-labelledby="but">
+          <div class="block-head">
+            <p class="kicker">Le but du jeu</p>
+            <h2 id="but">Une petite exploitation à faire tourner, jour après jour.</h2>
+            <p>
+              Vous démarrez avec 500 €, une poule nommée Cocotte, trois poussins, un coq et une poussinière. Chaque journée dure quatre minutes, et
+              chaque décision compte : nourrir, ramasser, vendre, agrandir.
+            </p>
+          </div>
+          <div class="bento">
+            <article class="card card-big">
+              <img src="/jeu-poules.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Gros plan dans le jeu : un coq, une poule rousse et un poussin dans l’herbe du pré" />
+              <div class="card-txt">
+                <span class="step">01</span>
+                <h3>Élever un troupeau vivant</h3>
+                <p>
+                  Chaque volaille a son nom. Elles picorent l’herbe, boivent à l’abreuvoir, mangent le grain et rentrent dormir au poulailler. Le coq
+                  féconde les œufs, la couveuse fait éclore les poussins.
+                </p>
+              </div>
+            </article>
+            <article class="card">
+              <img src="/jeu-poulailler.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Dans le jeu : le poulailler au toit rouge et le pondoir, entourés de poules" />
+              <div class="card-txt">
+                <span class="step">02</span>
+                <h3>Ramasser les œufs</h3>
+                <p>Un clic sur le pondoir, ou « Ramasser » pour tout prendre d’un coup. Un œuf frais se vend mieux.</p>
+              </div>
+            </article>
+            <article class="card">
+              <img src="/jeu-etal.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Dans le jeu : l’étal rayé bleu et blanc, l’enseigne Œufs frais et des villageois sur la place" />
+              <div class="card-txt">
+                <span class="step">03</span>
+                <h3>Tenir son étal</h3>
+                <p>Vous fixez le prix. De 8 h à 20 h, les villageois s’arrêtent et achètent si le prix leur plaît.</p>
+              </div>
+            </article>
+            <article class="card card-wide">
+              <img src="/jeu-village.jpg" width="1100" height="688" loading="lazy" decoding="async" alt="Vue large du jeu : la ferme, l’hôtel de ville, le moulin, l’étang, la rivière et les maisons du village" />
+              <div class="card-txt">
+                <span class="step">04</span>
+                <h3>Agrandir la ferme</h3>
+                <p>
+                  Nouvelles parcelles, bâtiments, races, salariés et robots : la ferme grandit avec vous. Gardez un œil sur les renards, et visez la
+                  première place au concours du village.
+                </p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="facts" aria-label="Repères du jeu">
+          <div><b>500 €</b><span>pour démarrer votre ferme</span></div>
+          <div><b>4 min</b><span>pour une journée de jeu</span></div>
+          <div><b>8 h – 20 h</b><span>d’ouverture pour l’étal</span></div>
+          <div><b>15 jours</b><span>pour faire éclore un poussin</span></div>
+        </section>
+
+        <section class="block start" aria-labelledby="debut">
+          <div class="block-head">
+            <p class="kicker">Premiers pas</p>
+            <h2 id="debut">Vos trois premières minutes.</h2>
+          </div>
+          <ol class="steps">
+            <li><b>Achetez une poule.</b> Boutique, puis Rousse des prés : 12 €, la poule idéale pour débuter.</li>
+            <li><b>Ramassez les œufs.</b> Bouton « Ramasser », ou touche R sur ordinateur.</li>
+            <li><b>Fixez votre prix.</b> Vente, puis Étal : la carte indique la part de clients prêts à acheter.</li>
+          </ol>
+          <p class="more"><a href="/comment-jouer.html">Lire le guide complet « Ma première partie »</a></p>
+        </section>
+
+        <section class="final" aria-labelledby="final">
+          <h2 id="final">Votre ferme vous attend.</h2>
+          <p>Gratuit, sans inscription, sur ordinateur comme sur téléphone.</p>
+          <a class="btn-play light" href="/?jouer=new" data-play>
+            <span data-play-label>Jouer</span>
+            <small data-play-sub>Nouvelle partie, sans inscription</small>
+          </a>
+        </section>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          <a class="brand" href="/"><img src="/favicon-64.png" alt="" width="28" height="28" /><span>Cocotte</span></a>
+          <nav aria-label="Informations">
+            <a href="/comment-jouer.html">Comment jouer</a>
+            <a href="/mentions-legales.html">Mentions légales</a>
+            <a href="/cgu.html">Conditions d’utilisation</a>
+            <a href="/confidentialite.html">Confidentialité</a>
+          </nav>
+          <p>Cocotte, un jeu gratuit d’Antonin Silandre. Votre partie est enregistrée sur votre appareil.</p>
+        </div>
       </footer>
+
+      <script>
+        // joueur de retour : les boutons reprennent sa ferme
+        (function () {
+          try {
+            var ls = window.localStorage;
+            if (!(ls.getItem('cocotte-co.save') || ls.getItem('cocotte-co.save.backup') || ls.getItem('cocotte.online'))) return;
+            document.querySelectorAll('[data-play]').forEach(function (a) { a.setAttribute('href', '/?jouer=continue'); });
+            document.querySelectorAll('[data-play-label]').forEach(function (e) { e.textContent = 'Continuer ma ferme'; });
+            document.querySelectorAll('[data-play-sub]').forEach(function (e) { e.textContent = 'Reprendre là où vous l’aviez laissée'; });
+            document.querySelectorAll('[data-play-short]').forEach(function (e) { e.textContent = 'Continuer'; });
+            var o = document.getElementById('play-other');
+            o.setAttribute('href', '/?jouer=menu');
+            o.textContent = 'Nouvelle partie ou autre ferme';
+          } catch (e) {}
+        })();
+      </script>
     </div>
 
     <div id="boot" role="status" aria-live="polite">

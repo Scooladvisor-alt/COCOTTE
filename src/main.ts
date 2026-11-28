@@ -153,8 +153,8 @@ function play(intent: BootIntent) {
 }
 
 // Les liens « Jouer » de l'accueil lancent le jeu sur place (sans recharger la page).
-for (const id of ['play', 'play-other']) {
-  document.getElementById(id)?.addEventListener('click', (e) => {
+for (const el of document.querySelectorAll<HTMLAnchorElement>('[data-play], #play-other')) {
+  el.addEventListener('click', (e) => {
     const href = (e.currentTarget as HTMLAnchorElement).getAttribute('href') ?? '';
     const value = new URL(href, location.href).searchParams.get('jouer');
     e.preventDefault();

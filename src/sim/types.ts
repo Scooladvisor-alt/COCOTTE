@@ -695,6 +695,8 @@ export interface GameState {
   wolfDay?: number;
   /** Dernière publicité récompensée regardée (horloge réelle, ms). */
   lastAdAt?: number;
+  /** Prix de l'œuf d'or à l'étal, en multiple du cours de l'or (1 = au cours du jour). */
+  goldMarkup?: number;
   grain: number;
   /** Litres d'eau dans la cuve. */
   water: number;

@@ -35,8 +35,11 @@ import {
   goldPrice,
   sellGoldEggs,
   sellLegendEggs,
-  setGoldPrice,
+  setGoldMarkup,
+  GOLD_MARKUP,
 } from '../sim/market';
+import { goldCollectorValue, goldEggValue, goldEurPerGram, phoenixEggValue, realMarkets } from '../sim/realMarkets';
+import { MARKETS } from '../config/balance';
 import { lvl, stand, storedCount } from '../sim/queries';
 import { BUILDINGS } from '../config/buildings';
 import * as A from '../sim/actions';
@@ -284,17 +287,17 @@ function LegendEggCard() {
         </small>
         <div class="row-btns">
           <Btn small kind="primary" disabled={n <= 0} onClick={() => game.act(() => sellLegendEggs(s, 1), 'coin')}>
-            Vendre un œuf · {fmtMoney(RARE.phoenixEggPrice)}
+            Vendre un œuf · {fmtMoney(phoenixEggValue())}
           </Btn>
           {n > 1 && (
             <Btn small kind="ghost" onClick={() => game.act(() => sellLegendEggs(s), 'coin')}>
-              Tout vendre · {fmtMoney(n * RARE.phoenixEggPrice)}
+              Tout vendre · {fmtMoney(n * phoenixEggValue())}
             </Btn>
           )}
         </div>
       </div>
       <div class="pc-price">
-        <b>{fmtMoney(RARE.phoenixEggPrice)}</b>
+        <b>{fmtMoney(phoenixEggValue())}</b>
         <small>par œuf</small>
         <span class="mkt">Prix du collectionneur</span>
       </div>
@@ -307,19 +310,22 @@ function GoldPriceCard() {
   const s = game.state;
   const gold = s.goldEggs ?? 0;
   const price = goldPrice(s);
-  const ref = RARE.goldEggPrice;
+  const ref = goldEggValue();
+  const collector = goldCollectorValue();
+  const markup = s.goldMarkup ?? 1;
+  const mk = realMarkets();
   const chance = goldBuyChance(s, price) / RARE.goldCustomerShare;
   const sp = speedLabel(chance);
   const demand = goldDemand(s, price);
   const hens = s.hens.filter((h) => h.golden && !h.young).length;
   const set = (v: number) => {
-    setGoldPrice(s, v);
+    setGoldMarkup(s, v);
     game.changed();
   };
   const presets: Array<[string, number]> = [
-    ['Écouler', Math.round((ref * 0.7) / 100) * 100],
-    ['Marché', ref],
-    ['Prestige', Math.round((ref * 1.6) / 100) * 100],
+    ['Écouler', 0.7],
+    ['Cours', 1],
+    ['Prestige', 1.6],
   ];
   return (
     <div class="pcard2 gold">
@@ -333,11 +339,11 @@ function GoldPriceCard() {
           </small>
         </div>
         <div class="pc-slider">
-          <button class="step" onClick={() => set(price - 500)} title="−5 €">
+          <button class="step" onClick={() => set(markup - 0.05)} title="−5 % du cours">
             −
           </button>
-          <input type="range" min={5000} max={40000} step={500} value={price} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} />
-          <button class="step" onClick={() => set(price + 500)} title="+5 €">
+          <input type="range" min={GOLD_MARKUP.min} max={GOLD_MARKUP.max} step={0.05} value={markup} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} />
+          <button class="step" onClick={() => set(markup + 0.05)} title="+5 % du cours">
             +
           </button>
         </div>
@@ -350,21 +356,27 @@ function GoldPriceCard() {
           </em>
         </div>
         <small class="pc-foot">
+          Indexé sur le vrai cours de l’or : {Math.round(mk.goldUsdOz).toLocaleString('fr-FR')} $ l’once, soit {n1(goldEurPerGram())} € le gramme · un œuf d’or contient {MARKETS.goldEggGrams} g d’or
+          {mk.live ? '' : ' · cours hors ligne (dernier relevé)'}
+        </small>
+        <small class="pc-foot">
           Ventes ≈ {n1(demand)} / jour à ce prix · {hens ? `${hens} poule${hens > 1 ? 's' : ''} aux œufs d’or ≈ ${n1(hens * RARE.goldEggsPerDay)} œuf / jour` : 'la poule dorée est encore poussine'} · valeur exposée {fmtMoney(gold * price)}
         </small>
         <div class="row-btns">
           <Btn small kind="ghost" disabled={gold <= 0} onClick={() => game.act(() => sellGoldEggs(s), 'coin')} title="Vente immédiate et garantie, mais moins chère qu’à l’étal">
-            Tout céder au collectionneur · {fmtMoney(RARE.goldCollectorPrice)} pièce{gold > 0 ? ` (${fmtMoney(gold * RARE.goldCollectorPrice)})` : ''}
+            Tout céder au collectionneur · {fmtMoney(collector)} pièce{gold > 0 ? ` (${fmtMoney(gold * collector)})` : ''}
           </Btn>
         </div>
       </div>
       <div class="pc-price">
         <b>{fmtMoney(price)}</b>
         <small>par œuf</small>
-        <span class="mkt">Amateurs ≈ {fmtMoney(ref)}</span>
+        <span class="mkt">
+          Cours du jour {fmtMoney(ref)} · {Math.round(markup * 100)} %
+        </span>
         <div class="seg">
           {presets.map(([label, v]) => (
-            <button key={label} class={price === v ? 'on' : ''} onClick={() => set(v)}>
+            <button key={label} class={Math.abs(markup - v) < 0.001 ? 'on' : ''} onClick={() => set(v)}>
               {label}
             </button>
           ))}

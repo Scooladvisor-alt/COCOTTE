@@ -1,12 +1,13 @@
 // Cycle de vie des œufs : ponte → (pondoir | sol) → ramassage → stockage (lots) → vente.
 // Un œuf n'existe qu'à un seul endroit à la fois : son retrait précède toujours son ajout ailleurs.
-import { COMPOST, FRESHNESS, GRADE_RANK, RARE, TIME, XP, clamp, gradeOf } from '../config/balance';
+import { COMPOST, FRESHNESS, GRADE_RANK, TIME, XP, clamp, gradeOf } from '../config/balance';
 import { BREEDS } from '../config/breeds';
 import { currentDay, emit, newId, buildingCenter, notify } from './core';
 import { addXp, fmtMoney, today } from './economy';
 import { getBuilding, lvl, storage, storageFree } from './queries';
 import type { BreedId, Building, EggType, GameState, Grade, Hen, WorldEgg } from './types';
 import { fertilize } from './breeding';
+import { goldCollectorValue, phoenixEggValue } from './realMarkets';
 
 /** Œuf d'or ou légendaire : il ne s'abîme pas et ne passe ni par le stockage ni par le marché. */
 export const isTreasure = (type: EggType) => type === 'or' || type === 'phenix';
@@ -70,14 +71,14 @@ export function addToStorage(s: GameState, type: EggType, grade: Grade, freshnes
     s.legendEggs = (s.legendEggs ?? 0) + count;
     s.stats.phoenixEggs = (s.stats.phoenixEggs ?? 0) + count;
     addXp(s, 25 * count);
-    notify(s, `${count > 1 ? `${count} œufs légendaires ramassés` : 'Un œuf légendaire ramassé'} ! Il vous attend dans l’onglet Vente : le collectionneur le paie ${fmtMoney(RARE.phoenixEggPrice)}.`, 'good', '✨');
+    notify(s, `${count > 1 ? `${count} œufs légendaires ramassés` : 'Un œuf légendaire ramassé'} ! Il vous attend dans l’onglet Vente : le collectionneur le paie ${fmtMoney(phoenixEggValue())}.`, 'good', '✨');
     return count;
   }
   if (type === 'or') {
     // l'or ne se périme pas et ne prend pas de place : il rejoint le coffre, en attendant le collectionneur
     s.goldEggs = (s.goldEggs ?? 0) + count;
     s.stats.goldEggs = (s.stats.goldEggs ?? 0) + count;
-    notify(s, `${count > 1 ? `${count} œufs d’or ramassés` : 'Un œuf d’or ramassé'} ! Il est exposé à l’étal : fixez son prix dans l’onglet Vente (ou cédez-le au collectionneur, ${fmtMoney(RARE.goldCollectorPrice)}).`, 'good', '✨');
+    notify(s, `${count > 1 ? `${count} œufs d’or ramassés` : 'Un œuf d’or ramassé'} ! Il est exposé à l’étal : fixez son prix dans l’onglet Vente (ou cédez-le au collectionneur, ${fmtMoney(goldCollectorValue())}).`, 'good', '✨');
     return count;
   }
   const n = Math.min(count, storageFree(s));

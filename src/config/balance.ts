@@ -921,10 +921,7 @@ export const RARE = {
   goldenHenHatch: 0.0012,
   /** La poule aux œufs d'or pond un œuf d'or tous les deux jours (en bonne forme). */
   goldEggsPerDay: 0.5,
-  /** Prix de référence d'un œuf d'or : ce qu'un amateur paie volontiers à l'étal (centimes). */
-  goldEggPrice: 15000,
-  /** Le collectionneur rachète tout, tout de suite, mais moins cher (centimes l'œuf). */
-  goldCollectorPrice: 10000,
+  // (le prix de l'œuf d'or suit le vrai cours de l'or : voir MARKETS)
   /** Part des clients de l'étal tentés par un œuf d'or affiché au prix de référence. */
   goldCustomerShare: 0.06,
   /** Valeur de la poule elle-même : une vingtaine d'œufs d'or. */
@@ -933,10 +930,10 @@ export const RARE = {
   legendaryHenHatch: 0.0001,
   /** La poule légendaire pond un œuf légendaire tous les quatre jours (en bonne forme). */
   phoenixEggsPerDay: 0.25,
-  /** Le collectionneur achète chaque œuf légendaire à ce prix, dès qu'il est ramassé (centimes). */
-  phoenixEggPrice: 200000,
-  /** Valeur de la poule légendaire adulte (centimes). */
-  legendaryHenValue: 5000000,
+  /** L'œuf légendaire vaut trois œufs d'or au cours du jour (le collectionneur le paie dès qu'il est ramassé). */
+  phoenixGoldEggs: 3,
+  /** La poule légendaire adulte vaut deux fois et demie la poule aux œufs d'or. */
+  legendaryGoldHens: 2.5,
   /** Bien-être gagné par tout le troupeau tant qu'elle vit à la ferme. */
   phoenixWellbeing: 6,
 };
@@ -954,6 +951,22 @@ export function parcelPrice(owned: number): number {
 
 /** Publicité récompensée (boutique) : 1 000 €, au plus une toutes les deux minutes. */
 export const AD_REWARD = { amount: 100000, cooldownMs: 2 * 60 * 1000 };
+
+/** Cours réels (or, change, Euribor), téléchargés au lancement du jeu puis toutes les 30 minutes. */
+export const MARKETS = {
+  /** Un œuf d'or contient 60 g d'or (un œuf de poule pèse de 60 à 90 g). */
+  goldEggGrams: 60,
+  /** Une once troy, en grammes. */
+  troyOunceGrams: 31.1035,
+  /** Le collectionneur rachète l'or 20 % sous le cours du jour (sa marge). */
+  collectorShare: 0.8,
+  /** Derniers cours relevés (28 novembre 2026), utilisés tant que le réseau ne répond pas. */
+  fallback: { goldUsdOz: 3650, eurPerUsd: 0.9127, euribor: 0.0324, euriborPeriod: '2026-10', at: Date.UTC(2026, 10, 28) },
+  /** Nouveau relevé toutes les 30 minutes de jeu ouvert. */
+  refreshMs: 30 * 60 * 1000,
+  /** Écart de taux selon la saison, autour de l'Euribor (printemps, été, automne, hiver). */
+  seasonSpread: [-0.005, -0.0075, 0, 0.0025],
+};
 
 export const AUTOSAVE_SECONDS = 15;
 export const SAVE_VERSION = 11;

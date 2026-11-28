@@ -1,13 +1,15 @@
 // Banque : prêts express. L'argent est versé tout de suite ; on rembourse une échéance fixe chaque
 // nuit à minuit (avec les autres charges), pendant 7, 14 ou 28 jours (28 jours = une année de jeu).
-// Le taux annuel dépend de la saison (taux du moment), de la durée et de la situation de la ferme ;
-// il est fixé à la signature. Coût du crédit = capital × taux × durée / 28 jours.
+// Le taux annuel suit le vrai Euribor 1 an (publié chaque mois par la BCE), avec un petit écart
+// selon la saison, puis la durée et la situation de la ferme ; il est fixé à la signature. Coût du crédit = capital × taux × durée / 28 jours.
 // Même sans le sou (compte à −5 000 €), 50 € sont toujours prêtables ; le plafond grandit avec les
 // ventes et la valeur de la ferme. Remboursement anticipé possible, sans frais : seul le capital
 // restant est dû.
 import { currentDay, emit, newId, notify } from './core';
 import { earn, farmLevel, fmtMoney, spend, today, withBookingDay } from './economy';
 import { henValue } from './hens';
+import { MARKETS } from '../config/balance';
+import { monthLabel, realMarkets, referenceRate } from './realMarkets';
 import { seasonIndex, SEASONS, YEAR_DAYS } from './seasons';
 import type { ActionResult, GameState, Loan } from './types';
 
@@ -19,8 +21,8 @@ export const BANK = {
   durations: [7, 14, 28] as const,
   /** Prêts en cours au maximum. */
   maxLoans: 5,
-  /** Taux annuel de base selon la saison (printemps, été, automne, hiver). */
-  seasonRate: [0.025, 0.02, 0.03, 0.035],
+  /** Taux annuel minimum, même quand l'Euribor est très bas (ou négatif). */
+  minRate: 0.005,
   /** Majoration selon la durée. */
   durationRate: { 7: 0, 14: 0.005, 28: 0.01 } as Record<number, number>,
   /** Majoration quand le compte est à découvert. */
@@ -65,11 +67,13 @@ export function creditLimit(s: GameState) {
 /** Taux annuel proposé aujourd'hui pour une durée, avec le détail de son calcul. */
 export function loanRate(s: GameState, days: Duration) {
   const sea = seasonIndex(s);
-  const parts: Array<{ label: string; rate: number }> = [{ label: `Taux de base (${SEASONS[sea].name.toLowerCase()})`, rate: BANK.seasonRate[sea] }];
+  const parts: Array<{ label: string; rate: number }> = [{ label: `Euribor 1 an (${monthLabel(realMarkets().euriborPeriod)})`, rate: referenceRate() }];
+  if (MARKETS.seasonSpread[sea]) parts.push({ label: `Saison (${SEASONS[sea].name.toLowerCase()})`, rate: MARKETS.seasonSpread[sea] });
   if (BANK.durationRate[days]) parts.push({ label: `Durée ${days} jours`, rate: BANK.durationRate[days] });
   if (s.money < 0) parts.push({ label: 'Compte à découvert', rate: BANK.overdraftRate });
   if (totalDebt(s) > grossLimit(s) * 0.5) parts.push({ label: 'Déjà très endetté', rate: BANK.heavyDebtRate });
-  return { rate: parts.reduce((a, p) => a + p.rate, 0), parts };
+  const rate = Math.max(BANK.minRate, parts.reduce((a, p) => a + p.rate, 0));
+  return { rate: Math.round(rate * 10000) / 10000, parts };
 }
 
 /** Simulation d'un prêt : échéance quotidienne, total remboursé, coût du crédit. */

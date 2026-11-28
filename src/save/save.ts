@@ -453,7 +453,9 @@ export function sanitize(input: unknown): GameState | null {
   // Prix et marché
   const prices = obj(raw.prices);
   for (const t of EGG_ORDER) s.prices[t] = int(prices[t], s.prices[t], 1, 100000);
-  s.prices.or = int(prices.or, EGG_TYPES.or.ref, 5000, 40000);
+  // l'œuf d'or suit le cours de l'or : on garde la marge choisie (anciennes parties : prix ÷ 150 € d'alors)
+  s.goldMarkup = typeof raw.goldMarkup === 'number' ? num(raw.goldMarkup, 1, 0.4, 2.5) : typeof prices.or === 'number' ? num(prices.or / 15000, 1, 0.4, 2.5) : 1;
+  s.prices.or = EGG_TYPES.or.ref;
   const market = obj(raw.market);
   const trend = obj(market.trend);
   for (const t of EGG_ORDER) s.market.trend[t] = num(trend[t], 1, 0.5, 2);

@@ -15,6 +15,10 @@ import { Game } from './game';
 import { loadGame } from './save/save';
 import { newFarm } from './sim/starter';
 import { App } from './ui/App';
+import { loadCachedMarkets } from './markets';
+
+// derniers cours de l'or et de l'Euribor gardés sur l'appareil (mis à jour dès que le jeu démarre)
+loadCachedMarkets();
 
 // ?nosave : partie de démonstration qui ne lit ni n'écrit la sauvegarde du navigateur
 const noSave = new URLSearchParams(location.search).has('nosave');

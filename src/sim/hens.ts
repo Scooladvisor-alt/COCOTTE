@@ -37,6 +37,7 @@ import type { BreedId, Building, BuildingType, GameState, Genes, Hen, HenAct } f
 import { beautyValue, frailty, layingGene, shopGenes } from './genetics';
 import { season } from './seasons';
 import { feedLayout } from './feeding';
+import { goldEggValue, legendaryHenValue, phoenixEggValue } from './realMarkets';
 
 const DAY = TIME.DAY;
 
@@ -105,7 +106,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
       h.legendary = true;
       notify(
         s,
-        `Légendaire ! ${h.name} est la poule légendaire, la plus rare de toutes ! Immortelle, elle pondra des œufs légendaires (${fmtMoney(RARE.phoenixEggPrice)} pièce) et son aura apaisera tout le troupeau.`,
+        `Légendaire ! ${h.name} est la poule légendaire, la plus rare de toutes ! Immortelle, elle pondra des œufs légendaires (${fmtMoney(phoenixEggValue())} pièce) et son aura apaisera tout le troupeau.`,
         'good',
         '✨',
       );
@@ -113,7 +114,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
       h.golden = true;
       notify(
         s,
-        `Incroyable : ${h.name} est une poussine aux plumes d’or ! Adulte, elle pondra des œufs d’or (${fmtMoney(RARE.goldEggPrice)} pièce chez le collectionneur). Elle-même vaut environ ${fmtMoney(goldenValue())}.`,
+        `Incroyable : ${h.name} est une poussine aux plumes d’or ! Adulte, elle pondra des œufs d’or (60 g d’or chacun, environ ${fmtMoney(goldEggValue())} au cours du jour). Elle-même vaut environ ${fmtMoney(goldenValue())}.`,
         'good',
         '✨',
       );
@@ -179,7 +180,7 @@ export function eggsPerDayOf(h: Hen) {
 }
 
 /** Valeur d'une poule aux œufs d'or adulte en pleine santé : une vingtaine d'œufs d'or. */
-export const goldenValue = () => RARE.goldEggPrice * RARE.goldHenEggs;
+export const goldenValue = () => goldEggValue() * RARE.goldHenEggs;
 
 /** Valeur d'un coq noir adulte en pleine santé (fixe pour un oiseau donné, entre 600 et 700 €). */
 export function blackValue(h: Pick<Hen, 'id'>) {
@@ -193,7 +194,7 @@ export function henValue(h: Hen) {
   if (h.legendary) {
     // inestimable, ou presque : la santé n'y change rien, elle se relève toujours
     const grown = h.young ? 0.35 + 0.65 * (1 - h.young / BREEDING.growthDays) : 1;
-    return Math.round((RARE.legendaryHenValue * grown) / 100) * 100;
+    return Math.round((legendaryHenValue() * grown) / 100) * 100;
   }
   if (h.golden) {
     // la poule aux œufs d'or : le prix d'une vingtaine d'œufs d'or (moins si elle est encore poussine)

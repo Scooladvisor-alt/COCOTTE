@@ -23,6 +23,7 @@ import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
 import { loadAds, showRewardedAd } from './ads';
+import { startMarketWatch } from './markets';
 import { advance, advanceRealtime, canSkipNight, skipNight, type OfflineSummary } from './sim/simulation';
 import type { ActionResult, BuildingType, GameEvent, GameState, NotifyAction, ShowResult } from './sim/types';
 
@@ -81,6 +82,7 @@ export class Game {
   /** Fondu au noir pendant « Passer la nuit ». */
   skipping = false;
   started = false;
+  marketWatch = 0;
   /** Visite d'une autre ferme (lecture seule) ; la nôtre attend à côté, intacte. */
   visiting: { name: string; level: number; hens: number } | null = null;
   /** Fermes qui nous ont passé le coucou, en attendant qu'on les remercie. */
@@ -244,6 +246,8 @@ export class Game {
     }
     this.started = true;
     loadAds();
+    // vrais cours de l'or et de l'Euribor (le jeu tourne aussi sans réseau, sur les derniers connus)
+    if (!this.marketWatch) this.marketWatch = startMarketWatch(() => this.changed());
     // demande au navigateur de ne pas effacer la sauvegarde pour faire de la place
     if (this.persist) void navigator.storage?.persist?.().catch(() => false);
     sound.unlock();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
 import { GATE_EDGE, TRUCK_GATE_EDGES, farmEnclosed, hCode, perimeter, truckHatchEdges } from '../src/sim/fences';
 import { RAMP_FOOT, TRUCK_REAR, alongPath, boardPath, boardRoute } from '../src/sim/deliveries';
@@ -74,9 +74,9 @@ import {
   updateCustomers,
   wholesaleQuote,
   sellGoldEggs,
-  setGoldPrice,
   goldBuyChance,
   goldPrice,
+  setGoldMarkup,
   serveCustomerForTest,
   maxContracts,
   maxOrders,
@@ -89,6 +89,7 @@ import { adultCount, buildingsOf, coopCapacity, coopOccupancy, flockCapacity, la
 import { advance, advanceRealtime, canSkipNight, closeDay, dailyCharges, simulateOffline, skipNight, step } from '../src/sim/simulation';
 import { createNewGame } from '../src/sim/state';
 import { newFarm } from '../src/sim/starter';
+import { goldCollectorValue, goldEggValue, phoenixEggValue, realMarkets, resetRealMarkets, setRealMarkets } from '../src/sim/realMarkets';
 import { creditLimit, dailyDue, loanRate, pauseLoan, quoteLoan, repayLoan, takeLoan } from '../src/sim/bank';
 import type { Building, BuildingType, GameState, Hen } from '../src/sim/types';
 import { goodPlayer, guard, lazyPlayer } from '../scripts/bot';
@@ -100,7 +101,7 @@ import { buyRobot, dockOf, dockSpots, nextUpgradePrice, sellRobot, upgradeRobot 
 import { farmStats } from '../src/online/farms';
 import { crowdedChicks, dadCount, eggHatchIn, fertileStock, fertility, fertilize, incubatable, incubateAll, loadIncubator, nurseryRoom } from '../src/sim/breeding';
 import { ageFactor, baseLaying, createHen, eggsPerDayOf, henValue, productivity, refreshVitals, slotSpots, wellbeingTarget } from '../src/sim/hens';
-import { COMPOST, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
+import { COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
 import { decoPrestige, parcelPerks, shelteredByTree } from '../src/sim/perks';
 import { inherit, shopGenes } from '../src/sim/genetics';
 import { season } from '../src/sim/seasons';
@@ -3036,8 +3037,8 @@ describe('Grands poulaillers, oies, coqs en trop et poule aux œufs d’or', () 
     s.hens.push(h);
     expect(h.golden).toBe(true);
     // elle vaut une vingtaine d'œufs d'or
-    expect(henValue(h)).toBeGreaterThan(RARE.goldEggPrice * 15);
-    expect(henValue(h)).toBeLessThanOrEqual(RARE.goldEggPrice * RARE.goldHenEggs);
+    expect(henValue(h)).toBeGreaterThan(goldEggValue() * 15);
+    expect(henValue(h)).toBeLessThanOrEqual(goldEggValue() * RARE.goldHenEggs);
     // ses œufs vont au coffre, pas au stockage
     const stored = storedCount(s);
     addToStorage(s, 'or', 'extra', 100, 2);
@@ -3045,23 +3046,58 @@ describe('Grands poulaillers, oies, coqs en trop et poule aux œufs d’or', () 
     expect(storedCount(s)).toBe(stored);
     const m = s.money;
     expect(sellGoldEggs(s, 1).ok).toBe(true);
-    expect(s.money - m).toBe(RARE.goldCollectorPrice);
+    expect(s.money - m).toBe(goldCollectorValue());
     expect(s.goldEggs).toBe(1);
     // à l'étal, on fixe son prix : plus il est doux, plus les amateurs craquent
-    setGoldPrice(s, 8000);
+    setGoldMarkup(s, 0.6);
     const cheap = goldBuyChance(s, goldPrice(s));
-    setGoldPrice(s, 30000);
+    setGoldMarkup(s, 2);
     expect(goldBuyChance(s, goldPrice(s))).toBeLessThan(cheap);
-    setGoldPrice(s, 999999);
-    expect(goldPrice(s)).toBe(40000);
+    setGoldMarkup(s, 99);
+    expect(s.goldMarkup).toBe(2.5);
     // un client de l'étal finit par l'acheter, au prix affiché
-    setGoldPrice(s, 12000);
+    setGoldMarkup(s, 0.8);
+    const price = goldPrice(s);
     const before = s.money;
     for (let i = 0; i < 400 && (s.goldEggs ?? 0) > 0; i++) serveCustomerForTest(s);
     expect(s.goldEggs).toBe(0);
-    expect(s.money - before).toBeGreaterThanOrEqual(12000);
+    expect(s.money - before).toBeGreaterThanOrEqual(price);
     // les poussines dorées restent très rares : plus de trente fois moins que le coq noir
     expect(RARE.goldenHenHatch).toBeLessThanOrEqual(RARE.blackRoosterHatch / 30);
+  });
+});
+
+describe('Cours réels : or et Euribor', () => {
+  afterEach(() => resetRealMarkets());
+
+  it('l’œuf d’or vaut ses 60 g d’or au cours du jour, et suit le cours', () => {
+    setRealMarkets({ goldUsdOz: 4000, eurPerUsd: 1 });
+    // 4 000 $ l'once ÷ 31,1035 g × 60 g ≈ 7 716 €
+    expect(goldEggValue()).toBe(771600);
+    expect(goldCollectorValue()).toBe(Math.round((771600 * MARKETS.collectorShare) / 100) * 100);
+    const s = newFarm(507);
+    setGoldMarkup(s, 1.5);
+    const p1 = goldPrice(s);
+    setRealMarkets({ goldUsdOz: 2000 });
+    // le prix affiché suit le cours, la marge choisie reste
+    expect(goldPrice(s)).toBe(Math.round(p1 / 2 / 100) * 100);
+    expect(s.goldMarkup).toBe(1.5);
+    // valeurs absurdes ignorées
+    setRealMarkets({ goldUsdOz: -5, eurPerUsd: Number.NaN });
+    expect(realMarkets().goldUsdOz).toBe(2000);
+  });
+
+  it('les taux de la banque suivent l’Euribor 1 an', () => {
+    const s = createNewGame(508);
+    s.money = 100_000;
+    setRealMarkets({ euribor: 0.03, euriborPeriod: '2026-10' });
+    const a = loanRate(s, 7).rate;
+    setRealMarkets({ euribor: 0.04 });
+    expect(loanRate(s, 7).rate).toBeCloseTo(a + 0.01, 6);
+    expect(loanRate(s, 7).parts[0].label).toContain('octobre 2026');
+    // même avec un Euribor négatif, la banque ne prête jamais gratuitement
+    setRealMarkets({ euribor: -0.015 });
+    expect(loanRate(s, 7).rate).toBeGreaterThanOrEqual(0.005);
   });
 });
 
@@ -4112,7 +4148,7 @@ describe('La poule légendaire', () => {
     expect(s.stats.phoenixEggs).toBe(1);
     expect(deserialize(serialize(s))!.legendEggs).toBe(1);
     expect(sellLegendEggs(s, 1).ok).toBe(true);
-    expect(s.money - m).toBe(RARE.phoenixEggPrice);
+    expect(s.money - m).toBe(phoenixEggValue());
     expect(s.legendEggs).toBe(0);
     expect(sellLegendEggs(s).ok).toBe(false);
   });

@@ -1,5 +1,5 @@
 import { CrestPicker, crestOf } from './FarmLogo';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { toastLife } from '../game';
 import { buildingThumb } from '../render/thumbs';
 import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
@@ -371,10 +371,22 @@ export function TitleScreen() {
   const [note, setNote] = useState('');
   const [installHelp, setInstallHelp] = useState(false);
   const [logo, setLogo] = useState<string>(crestOf(s.logo).id);
-  if (game.started) return null;
+  const intentDone = useRef(false);
   // partie de démonstration (?nosave) : ni inscription ni sauvegarde
   const id = game.persist ? identity() : null;
   const local = game.persist && hasSave();
+  // le choix fait sur l'accueil (index.html) s'applique tout de suite, avant le premier affichage :
+  // « Jouer » lance une ferme sans inscription, « Continuer ma ferme » la reprend
+  useLayoutEffect(() => {
+    if (intentDone.current || game.started) return;
+    intentDone.current = true;
+    const intent = game.intent;
+    game.intent = 'menu';
+    if (intent === 'continue' && (local || id)) void cont();
+    else if (intent === 'new' && !local && !id) begin();
+    else if (intent === 'restore' && game.persist) setStep('restore');
+  }, []);
+  if (game.started) return null;
 
   const begin = (name?: string) => {
     sound.unlock();
@@ -467,8 +479,11 @@ export function TitleScreen() {
             }}
             onCancel={() => {
               setNote('');
+              // ferme déjà commencée sur cet appareil : on peut la reprendre sans l'inscrire (proposé à nouveau la prochaine fois)
+              if (step === 'join' && local) return resumeLocal();
               setStep('home');
             }}
+            cancelLabel={step === 'join' && local ? 'Continuer sans inscription' : 'Retour'}
           />
         </main>
       </div>

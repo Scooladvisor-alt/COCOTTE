@@ -20,7 +20,11 @@ Le jeu s'arrête dès que l'onglet est caché, l'application mise en arrière-pl
 
 **Blason de la ferme** (`src/ui/FarmLogo.tsx`) : à la création de la ferme, le joueur choisit son blason parmi douze (la Poule, la Grange, le Blé, l'Œuf, la Pousse, le Soleil, la Lune, l'Étoile, le Cœur, le Panier, la Source, le Trophée), chacun avec ses couleurs ; il s'affiche en haut à gauche et se change dans les Réglages.
 
-**Publicité récompensée** (`src/ads.ts`, Google AdSense, API de placement des jeux H5) : en haut de la boutique, « Regarder une pub » rapporte **1 000 €** si la publicité est regardée jusqu'au bout (au plus une toutes les deux minutes). Pendant la publicité, le jeu est en pause et le son coupé. En développement, Google sert une publicité de test. `public/ads.txt` déclare l'éditeur.
+**Accueil public** (`index.html`, `src/landing.css`) : la page d'adresse du site présente le jeu dans le HTML initial (nom, présentation, vraie capture `public/apercu-ferme.jpg`, but du jeu, liens « Comment jouer » et pages légales), lisible sans JavaScript et sans 3D. Le jeu n'est chargé qu'au clic sur **Jouer** (nouvelle partie tout de suite, sans inscription) ou **Continuer ma ferme** (joueur de retour) ; l'application installée et les liens `/?jouer` le lancent directement. Le guide **Comment jouer** est une page statique (`public/comment-jouer.html`).
+
+**Démarrage robuste** (`src/main.ts`, `src/boot.ts`) : si la 3D (WebGL) est indisponible ou si un fichier du jeu ne se charge pas, l'écran de chargement laisse place à un message clair avec **Réessayer** (recharge directement sur le jeu) et **Retour à l'accueil** ; la sauvegarde n'est jamais touchée.
+
+**Publicité** (`src/ads.ts`) : le code AdSense et la balise de propriété sont dans `index.html`, `public/ads.txt` déclare l'éditeur. Aucune annonce n'est placée. La publicité récompensée (1 000 € contre une publicité, API de placement des jeux H5) reste dans le code mais est désactivée (`REWARDED_ADS = false`) jusqu'à l'acceptation du site par AdSense.
 
 **Page d'accueil** : titre « Cocotte » et un bouton « Jouer » (ou « Continuer » si une partie est sauvegardée), devant une ferme vitrine en 3D isométrique qui vit en direct (poules, coq, poussins, commis, chien) sous une caméra qui dérive lentement (sim/showcase.ts, jamais sauvegardée). Balises de partage (description, Open Graph) dans index.html.
 

@@ -1,5 +1,6 @@
 // La boutique : un vrai magasin de ferme, sur une seule page qui défile. Sommaire à gauche, fiches article
 // illustrées par les modèles 3D du jeu, l'essentiel en deux ou trois chiffres, le prix bien visible.
+import { REWARDED_ADS } from '../ads';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AD_REWARD, BREEDING, COSTS, DELIVERY, HEN_PACKS, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, parcelPrice, sackPrice, waterPrice, type StoreLevel, COMPOST, NATURE } from '../config/balance';
@@ -103,7 +104,7 @@ export function ShopPanel() {
       </nav>
       <div class="shop-main" ref={main} onScroll={onScroll}>
         <section class="shop-sect" data-cat="hens">
-          <AdOffer />
+          {REWARDED_ADS && <AdOffer />}
           <HensTab />
         </section>
         <section class="shop-sect" data-cat="buildings">

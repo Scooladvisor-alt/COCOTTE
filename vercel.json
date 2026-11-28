@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/comment-jouer", "destination": "/comment-jouer.html", "permanent": true },
+    { "source": "/guide", "destination": "/comment-jouer.html", "permanent": true },
+    { "source": "/mentions-legales", "destination": "/mentions-legales.html", "permanent": true },
+    { "source": "/cgu", "destination": "/cgu.html", "permanent": true },
+    { "source": "/confidentialite", "destination": "/confidentialite.html", "permanent": true }
+  ]
+}

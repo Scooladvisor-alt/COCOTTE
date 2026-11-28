@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cocotte-delta.vercel.app/sitemap.xml

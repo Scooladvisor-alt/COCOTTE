@@ -5,6 +5,12 @@
 
 const CLIENT = 'ca-pub-7899071085197143';
 
+/**
+ * Publicités récompensées désactivées tant que le site n'est pas accepté par AdSense et que l'accès
+ * aux annonces pour jeux H5 n'est pas ouvert sur le compte : aucun bouton, aucun appel à l'API.
+ */
+export const REWARDED_ADS = false;
+
 interface PlacementInfo {
   breakStatus: string;
 }
@@ -34,7 +40,7 @@ let loaded = false;
  * page pour valider le site). Ici, seulement un filet de sécurité s'il manquait.
  */
 export function loadAds() {
-  if (loaded || typeof document === 'undefined') return;
+  if (!REWARDED_ADS || loaded || typeof document === 'undefined') return;
   loaded = true;
   window.adsbygoogle = window.adsbygoogle || [];
   if (!window.adBreak) {
@@ -59,6 +65,7 @@ export type AdOutcome = 'viewed' | 'dismissed' | 'unavailable';
  * `onReward` n'est appelé que si elle a été regardée jusqu'au bout.
  */
 export function showRewardedAd(h: { pause: () => void; resume: () => void; onReward: () => void; onDone: (o: AdOutcome) => void }) {
+  if (!REWARDED_ADS) return h.onDone('unavailable');
   loadAds();
   let shown = false;
   let rewarded = false;

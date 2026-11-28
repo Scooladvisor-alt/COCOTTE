@@ -14,9 +14,27 @@ const PAGE = 'index.html';
 /** Au-delà, on sert la page du cache plutôt que de faire attendre le joueur. */
 const NETWORK_TIMEOUT = 3500;
 
+/** Réponse bonne à garder : réussie, et jamais une page HTML à la place d'un script ou d'une image (fichier manquant). */
+function sane(url, res) {
+  if (!res || !res.ok) return false;
+  const path = new URL(url, self.location.href).pathname;
+  const type = res.headers.get('content-type') || '';
+  return path === '/' || path.endsWith('.html') || !type.includes('text/html');
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await Promise.all(
+        PRECACHE.map(async (url) => {
+          const res = await fetch(new Request(url, { cache: 'reload' }));
+          // un fichier qui manque fait échouer l'installation : elle sera retentée à la prochaine visite
+          if (!sane(url, res)) throw new Error(`précache impossible : ${url}`);
+          await cache.put(url, res);
+        }),
+      );
+    })(),
   );
 });
 
@@ -36,8 +54,10 @@ self.addEventListener('fetch', (event) => {
   // serveur en ligne, polices ou services d'ailleurs : le navigateur s'en charge, sans cache
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // les pages à part (mentions légales, conditions, confidentialité) : le navigateur s'en charge
-    if (url.pathname.endsWith('.html') && url.pathname !== '/index.html') return;
+    // seule la page du jeu (l'accueil) passe par le cache ; les autres pages et fichiers ouverts
+    // directement (guide, pages légales, ads.txt, robots.txt…) : le navigateur s'en charge, sans
+    // jamais remplacer la page du jeu gardée pour le hors-ligne
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     event.respondWith(page(req));
     return;
   }
@@ -72,6 +92,6 @@ async function file(req) {
   const hit = await cache.match(req, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok && res.type === 'basic') void cache.put(req, res.clone());
+  if (res.type === 'basic' && sane(req.url, res)) void cache.put(req, res.clone());
   return res;
 }

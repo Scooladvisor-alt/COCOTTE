@@ -22,8 +22,9 @@ import { deliverOrder } from './sim/market';
 import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
-import { loadAds, showRewardedAd } from './ads';
+import { REWARDED_ADS, loadAds, showRewardedAd } from './ads';
 import { startMarketWatch } from './markets';
+import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, canSkipNight, skipNight, type OfflineSummary } from './sim/simulation';
 import type { ActionResult, BuildingType, GameEvent, GameState, NotifyAction, ShowResult } from './sim/types';
 
@@ -82,6 +83,8 @@ export class Game {
   /** Fondu au noir pendant « Passer la nuit ». */
   skipping = false;
   started = false;
+  /** Ce que le joueur a choisi sur l'accueil (lu une fois par l'écran titre). */
+  intent: BootIntent = 'menu';
   marketWatch = 0;
   /** Visite d'une autre ferme (lecture seule) ; la nôtre attend à côté, intacte. */
   visiting: { name: string; level: number; hens: number } | null = null;
@@ -1128,7 +1131,7 @@ export class Game {
 
   /** La boutique propose 1 000 € contre une publicité regardée jusqu'au bout. */
   watchAd() {
-    if (this.adBusy) return;
+    if (!REWARDED_ADS || this.adBusy) return;
     const wait = A.adCooldownLeft(this.state);
     if (wait > 0) return this.toast(`Prochaine publicité dans ${Math.ceil(wait / 1000)} s.`, 'info', '⏳');
     this.adBusy = true;

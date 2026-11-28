@@ -103,7 +103,9 @@ export function OnlineSettings() {
             Ferme inscrite sous le nom <b>{id.name}</b>.{' '}
           </>
         ) : null}
-        Elle se sauvegarde toute seule, dans ce navigateur et en ligne. Pour la retrouver sur un autre appareil : « J’ai déjà une ferme en ligne » sur l’écran d’accueil, avec son nom et son code secret. Sans ce code, impossible de la récupérer : notez-le bien.
+        {id
+          ? 'Elle se sauvegarde toute seule, dans ce navigateur et en ligne. Pour la retrouver sur un autre appareil : « J’ai déjà une ferme en ligne » sur l’écran d’accueil, avec son nom et son code secret. Sans ce code, impossible de la récupérer : notez-le bien.'
+          : 'Elle se sauvegarde toute seule dans ce navigateur. Elle n’est pas encore inscrite en ligne : à votre prochaine visite, l’accueil vous proposera de lui choisir un nom unique et un code secret, pour la retrouver sur un autre appareil et entrer au classement.'}
       </p>
       <div class="actions">
         <Btn

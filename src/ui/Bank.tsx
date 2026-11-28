@@ -3,7 +3,6 @@
 import { useState } from 'preact/hooks';
 import { BANK, creditLimit, dailyDue, isPaused, pauseCost, pauseLoan, quoteLoan, repayLoan, takeLoan, totalDebt, type Duration } from '../sim/bank';
 import { EXPENSE_LABELS, FINANCING_IN, FINANCING_OUT, INCOME_LABELS, OPERATING, fmtMoney, fmtSigned, sumExpense, sumIncome, today } from '../sim/economy';
-import { season } from '../sim/seasons';
 import { realMarkets } from '../sim/realMarkets';
 import { dailyCharges } from '../sim/simulation';
 import type { DayFinance, ExpenseCat, IncomeCat } from '../sim/types';
@@ -382,7 +381,7 @@ function LoanDesk() {
             ))}
           </ul>
           <small>
-            Le taux suit le vrai Euribor 1 an, publié chaque mois par la Banque centrale européenne{realMarkets().live ? '' : ' (dernier relevé, hors ligne)'}, avec un écart selon la saison ({season(s).name.toLowerCase()} en ce moment). Il est fixé à la signature. Une année de jeu = 28 jours.
+            Le taux suit le vrai Euribor 1 an, publié chaque mois par la Banque centrale européenne{realMarkets().live ? '' : ' (dernier relevé, hors ligne)'}. Il est fixé à la signature. Une année de jeu = 28 jours.
           </small>
         </div>
 

@@ -2211,14 +2211,14 @@ describe('Banque : prêts', () => {
     expect(paid).toBeGreaterThan(0);
   });
 
-  it('le taux varie : plus cher en hiver, à découvert et sur une longue durée', () => {
+  it('le taux varie : plus cher à découvert et sur une longue durée, pas selon la saison', () => {
     const s = createNewGame(503);
     s.money = 100_000;
     at(s, 3); // printemps
     const spring = loanRate(s, 7).rate;
     at(s, 23); // hiver
     const winter = loanRate(s, 7).rate;
-    expect(winter).toBeGreaterThan(spring);
+    expect(winter).toBe(spring);
     expect(loanRate(s, 28).rate).toBeGreaterThan(winter);
     s.money = -1000;
     expect(loanRate(s, 7).rate).toBeGreaterThan(winter);

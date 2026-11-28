@@ -964,8 +964,6 @@ export const MARKETS = {
   fallback: { goldUsdOz: 3650, eurPerUsd: 0.9127, euribor: 0.0324, euriborPeriod: '2026-10', at: Date.UTC(2026, 10, 28) },
   /** Nouveau relevé toutes les 30 minutes de jeu ouvert. */
   refreshMs: 30 * 60 * 1000,
-  /** Écart de taux selon la saison, autour de l'Euribor (printemps, été, automne, hiver). */
-  seasonSpread: [-0.005, -0.0075, 0, 0.0025],
 };
 
 export const AUTOSAVE_SECONDS = 15;

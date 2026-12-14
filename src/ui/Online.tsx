@@ -22,17 +22,19 @@ interface FormDone {
  * Formulaire nom de ferme + code secret. Créer / inscrire : le nom doit être libre (personne d'autre
  * ne peut le prendre). Retrouver : nom + code redonnent sa ferme sur n'importe quel appareil.
  */
-export function OnlineForm({ mode, initialName = '', onDone, onCancel, cancelLabel = 'Retour' }: { mode: FormMode; initialName?: string; onDone: (r: FormDone) => void; onCancel?: () => void; cancelLabel?: string }) {
+export function OnlineForm({ mode, initialName = '', onDone, onCancel, onOffline, cancelLabel = 'Retour' }: { mode: FormMode; initialName?: string; onDone: (r: FormDone) => void; onCancel?: () => void; onOffline?: () => void; cancelLabel?: string }) {
   const [name, setName] = useState(initialName);
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [offline, setOffline] = useState(false);
   const restore = mode === 'restore';
 
   const submit = async (e: Event) => {
     e.preventDefault();
     const n = name.trim().replace(/\s+/g, ' ');
     setError('');
+    setOffline(false);
     if (!NAME_RE.test(n)) return setError('Le nom de la ferme doit faire 3 à 24 caractères (lettres, chiffres, espaces, - . _ ’).');
     if (secret.length < SECRET_MIN) return setError(`Le code secret doit faire au moins ${SECRET_MIN} caractères.`);
     setBusy(true);
@@ -55,7 +57,10 @@ export function OnlineForm({ mode, initialName = '', onDone, onCancel, cancelLab
       const msg = err instanceof OnlineError ? err.message : '';
       if (msg === 'unknown') setError('Aucune ferme à ce nom.');
       else if (msg === 'denied') setError('Code secret incorrect.');
-      else setError('Pas de connexion au serveur : impossible de continuer pour l’instant. Vérifiez votre réseau et réessayez.');
+      else {
+        setOffline(true);
+        setError(onOffline ? 'Pas de connexion au serveur : le nom ne peut pas être réservé pour l’instant. Réessayez, ou commencez à jouer et inscrivez la ferme plus tard depuis les Réglages.' : 'Pas de connexion au serveur : impossible de continuer pour l’instant. Vérifiez votre réseau et réessayez.');
+      }
     } finally {
       setBusy(false);
     }
@@ -77,6 +82,11 @@ export function OnlineForm({ mode, initialName = '', onDone, onCancel, cancelLab
         <Btn kind="primary" disabled={busy} type="submit">
           {busy ? 'Un instant…' : restore ? 'Retrouver ma ferme' : mode === 'join' ? 'Inscrire ma ferme' : 'Créer ma ferme'}
         </Btn>
+        {offline && onOffline && (
+          <Btn kind="soft" onClick={onOffline}>
+            Jouer sans inscription
+          </Btn>
+        )}
         {onCancel && (
           <Btn kind="ghost" onClick={onCancel}>
             {cancelLabel}

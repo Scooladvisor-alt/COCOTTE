@@ -376,7 +376,7 @@ export function TitleScreen() {
   const id = game.persist ? identity() : null;
   const local = game.persist && hasSave();
   // le choix fait sur l'accueil (index.html) s'applique tout de suite, avant le premier affichage :
-  // « Jouer » lance une ferme sans inscription, « Continuer ma ferme » la reprend
+  // « Créer ma ferme » ouvre le choix du nom (la ferme est inscrite et visitable), « Continuer ma ferme » la reprend
   useLayoutEffect(() => {
     if (intentDone.current || game.started) return;
     intentDone.current = true;
@@ -385,7 +385,7 @@ export function TitleScreen() {
     // la ferme a été préparée pendant le chargement (boot.ts) : on y entre directement
     if (intent === 'continue' && local) resumeLocal();
     else if (intent === 'continue' && id) void cont();
-    else if (intent === 'new' && !local && !id) begin();
+    else if (intent === 'new' && !local && !id) play();
     else if (intent === 'restore' && game.persist) setStep('restore');
   }, []);
   if (game.started) return null;
@@ -450,7 +450,7 @@ export function TitleScreen() {
 
   if (step !== 'home') {
     const texts = {
-      create: ['Votre ferme', 'Choisissez le nom de votre ferme : il est unique, personne d’autre ne pourra le prendre. C’est lui qui vous identifie dans le classement des éleveurs.'],
+      create: ['Votre ferme', 'Choisissez le nom de votre ferme : il est unique, personne d’autre ne pourra le prendre. Votre ferme est sauvegardée en ligne : les autres éleveurs la retrouvent dans le classement et peuvent venir la visiter.'],
       join: ['Inscrivez votre ferme', 'Pour continuer à jouer, votre ferme a besoin d’un nom unique et d’un code secret : elle sera sauvegardée en ligne et apparaîtra dans le classement.'],
       restore: ['Retrouver ma ferme', `Entrez le nom de votre ferme et votre code secret.${local ? ' Elle remplacera la partie enregistrée sur cet appareil.' : ''}`],
     } as const;
@@ -479,6 +479,11 @@ export function TitleScreen() {
               resumeLocal();
               void pushFarm(s, true);
             }}
+            onOffline={
+              step === 'create'
+                ? () => begin() // pas de réseau : on joue tout de suite, l'inscription se fera depuis les Réglages
+                : undefined
+            }
             onCancel={() => {
               setNote('');
               // ferme déjà commencée sur cet appareil : on peut la reprendre sans l'inscrire (proposé à nouveau la prochaine fois)

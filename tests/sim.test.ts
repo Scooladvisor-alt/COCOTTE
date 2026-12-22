@@ -3860,8 +3860,13 @@ describe('Poussinière', () => {
     const [x, z] = toLocal(b, h.x, h.z);
     expect(x).toBeCloseTo(nurseryPlan(1).inside[0], 6);
     expect(z).toBeCloseTo(nurseryPlan(1).inside[1], 6);
-    run(s, 8);
-    expect(h.act).not.toBe('sleep');
+    // il ressort dans les secondes qui suivent (et peut revenir faire la sieste ensuite)
+    let out = false;
+    for (let i = 0; i < 16 && !out; i++) {
+      run(s, 0.5);
+      out = h.act !== 'sleep';
+    }
+    expect(out).toBe(true);
   });
 });
 
@@ -6053,5 +6058,56 @@ describe('Blason de la ferme', () => {
     const raw = JSON.parse(serialize(s));
     raw.logo = '<script>';
     expect(deserialize(JSON.stringify(raw))!.logo).toBeUndefined();
+  });
+});
+
+describe('Déplacer un bâtiment', () => {
+  it('les poules qui ne s’en servent pas ne bougent pas d’un poil', () => {
+    const s = createNewGame(501);
+    s.money = 1_000_000;
+    s.settings.predators = false;
+    morning(s);
+    for (let i = 0; i < 6; i++) A.buyHen(s, 'rousse');
+    run(s, 20);
+    const nest = buildingsOf(s, 'nest')[0] ?? (() => {
+      for (let z = -10; z < 28; z++) for (let x = 0; x < 30; x++) if (canPlace(s, 'nest', x, z).ok && A.build(s, 'nest', x, z).ok) return buildingsOf(s, 'nest')[0];
+      return undefined;
+    })();
+    expect(nest).toBeDefined();
+    run(s, 5);
+    const before = new Map(s.hens.map((h) => [h.id, { x: h.x, z: h.z, act: h.act, target: h.targetId }]));
+    let moved = false;
+    for (let dz = -4; dz <= 4 && !moved; dz++) for (let dx = -6; dx <= 6 && !moved; dx++) if ((dx || dz) && canPlace(s, 'nest', nest!.x + dx, nest!.z + dz, nest!.id, nest!.level).ok) moved = A.move(s, nest!.id, nest!.x + dx, nest!.z + dz).ok;
+    expect(moved).toBe(true);
+    for (const h of s.hens) {
+      const b = before.get(h.id)!;
+      if (b.target === nest!.id) continue;
+      // posée juste à côté si le pondoir arrive sur elle, sinon rien ne change
+      expect(Math.hypot(h.x - b.x, h.z - b.z)).toBeLessThan(1.2);
+      if (Math.hypot(h.x - b.x, h.z - b.z) < 1e-9) expect(h.act).toBe(b.act);
+    }
+  });
+
+  it('la nuit, les poules couchées suivent le poulailler, chacune à sa place', () => {
+    const s = createNewGame(502);
+    s.money = 1_000_000;
+    s.settings.predators = false;
+    for (let i = 0; i < 5; i++) A.buyHen(s, 'rousse');
+    const coop = buildingsOf(s, 'coop')[0];
+    s.clock.t = Math.floor(s.clock.t / TIME.DAY) * TIME.DAY + 23 * HOUR;
+    s.clock.lastHourTick = Math.floor(s.clock.t / HOUR);
+    for (const h of s.hens) if (h.coopId === coop.id && !h.nursery) (h.act = 'sleep'), (h.actT = 99), ([h.x, h.z] = [coop.x + 1 + (h.id % 3) * 0.3, coop.z + 1 + (h.id % 2) * 0.3]);
+    const sleepers = s.hens.filter((h) => h.act === 'sleep' && h.coopId === coop.id);
+    expect(sleepers.length).toBeGreaterThan(1);
+    const before = new Map(sleepers.map((h) => [h.id, [h.x - coop.x, h.z - coop.z]]));
+    let moved = false;
+    for (let dz = -4; dz <= 4 && !moved; dz++) for (let dx = -6; dx <= 6 && !moved; dx++) if ((dx || dz) && canPlace(s, 'coop', coop.x + dx, coop.z + dz, coop.id, coop.level).ok) moved = A.move(s, coop.id, coop.x + dx, coop.z + dz).ok;
+    expect(moved).toBe(true);
+    for (const h of sleepers) {
+      const [ox, oz] = before.get(h.id)!;
+      expect(h.act).toBe('sleep');
+      expect(h.x - coop.x).toBeCloseTo(ox, 6);
+      expect(h.z - coop.z).toBeCloseTo(oz, 6);
+    }
   });
 });

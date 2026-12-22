@@ -634,7 +634,7 @@ export function upgrade(s: GameState, id: number): ActionResult {
     for (const h of s.hens) if (h.targetId === b.id && h.act !== 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
     invalidateLayout(s);
     relocateGroundEggs(s);
-    resetHenAfterLayout(s);
+    resetHenAfterLayout(s, { id: b.id });
   }
   b.invested += next.cost;
   if (b.type === 'nursery') {
@@ -659,6 +659,9 @@ export function move(s: GameState, id: number, x: number, z: number, rot?: numbe
   if (b.x === x && b.z === z && r === (b.rot ?? 0)) return OK;
   const place = canPlace(s, b.type, x, z, b.id, b.level, r);
   if (!place.ok) return fail(place.reason ?? 'Emplacement invalide');
+  // sans pivoter, ce qui est dedans (poules couchées, jeunes de la poussinière) suit d'autant
+  const same = r % 4 === (b.rot ?? 0) % 4;
+  const change = same ? { id: b.id, dx: x - b.x, dz: z - b.z } : { id: b.id };
   b.x = x;
   b.z = z;
   if (r % 4) b.rot = r % 4;
@@ -674,7 +677,7 @@ export function move(s: GameState, id: number, x: number, z: number, rot?: numbe
   for (const h of s.hens) if (h.targetId === b.id && h.act !== 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
   invalidateLayout(s);
   relocateGroundEggs(s);
-  resetHenAfterLayout(s);
+  resetHenAfterLayout(s, change);
   emit(s, { kind: 'build', buildingId: b.id });
   return OK;
 }
@@ -749,6 +752,8 @@ export function demolish(s: GameState, id: number): ActionResult {
   if (clearingCost(b) && !spend(s, clearingCost(b), 'entretien', b.type === 'tree' ? 'Abattage d’un arbre' : 'Arrachage d’un buisson')) return fail('Fonds insuffisants');
   if (isShelter(b)) {
     for (const h of s.hens.filter((x) => x.coopId === b.id)) {
+      // celles qui dormaient dedans se réveillent sur place (elles iront se coucher dans leur nouvel abri)
+      if (h.act === 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
       const others = s.buildings.filter((c) => c.type === b.type && c.id !== b.id && (b.type === 'goosehouse' || c.level >= BREEDS[h.breed].reqCoop));
       const target = others.find((c) => lvl(c).capacity - coopOccupancy(s, c.id) > 0);
       if (target) h.coopId = target.id;
@@ -783,7 +788,7 @@ export function demolish(s: GameState, id: number): ActionResult {
   seatIncubators(s);
   invalidateLayout(s);
   relocateGroundEggs(s);
-  resetHenAfterLayout(s);
+  resetHenAfterLayout(s, { id: b.id });
   const c = buildingCenter(b);
   emit(s, { kind: 'demolish', buildingId: b.id, x: c.x, z: c.z });
   return OK;

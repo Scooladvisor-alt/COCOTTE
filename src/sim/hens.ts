@@ -2272,26 +2272,68 @@ function leaveNursery(s: GameState, h: Hen, r: HenRt, b: Building) {
 }
 
 /** Replace les poules après une modification du terrain (construction, déplacement…). */
-export function resetHenAfterLayout(s: GameState) {
+/** Ce qui a changé dans l'agencement : le bâtiment touché et, s'il a été déplacé sans pivoter, de combien. */
+export interface LayoutChange {
+  id: number;
+  dx?: number;
+  dz?: number;
+}
+
+/**
+ * Après une construction, un déplacement ou une démolition : seules les volailles concernées sont
+ * touchées. Celles qui étaient dans le bâtiment déplacé le suivent (même place dedans) ; celles qui se
+ * retrouvent sous une nouvelle emprise sont posées juste à côté ; les autres continuent ce qu'elles
+ * faisaient (elles recalculent seulement leur chemin, qui peut passer là où il y a désormais un mur).
+ */
+export function resetHenAfterLayout(s: GameState, change?: LayoutChange) {
   const r = rt(s);
+  const shift = change && change.dx !== undefined && change.dz !== undefined ? change : null;
   for (const h of s.hens) {
+    const mine = !!change && h.coopId === change.id;
     if (h.nursery) {
-      resetInNursery(s, h);
+      if (!mine) continue;
+      if (shift) {
+        h.x += shift.dx!;
+        h.z += shift.dz!;
+        h.tx += shift.dx!;
+        h.tz += shift.dz!;
+        const hr = rtHen(h);
+        hr.px = h.x;
+        hr.pz = h.z;
+        hr.path = [];
+        hr.pathKey = -1;
+      } else resetInNursery(s, h);
       continue;
     }
     if (h.act === 'sleep') {
+      if (!mine) continue;
       const coop = getBuilding(s, h.coopId);
-      if (coop) [h.x, h.z] = coopInside(coop);
+      if (shift) {
+        h.x += shift.dx!;
+        h.z += shift.dz!;
+        rtHen(h).px = h.x;
+        rtHen(h).pz = h.z;
+      } else if (coop) [h.x, h.z] = coopInside(coop);
       continue;
     }
+    const hr = rtHen(h);
+    // au nid, à la mangeoire, au bain… dans un bâtiment resté en place : rien ne change
+    if (ANCHORED.has(h.act) && h.targetId >= 0) continue;
+    if (h.act === 'caught') continue;
     const cx = Math.floor(h.x);
     const cz = Math.floor(h.z);
     if (!inGrid(cx, cz) || !r.walk[cellIndex(cx, cz)]) {
       const p = nearestWalkable(s, h.x, h.z);
-      if (p) [h.x, h.z] = p;
+      if (p) {
+        [h.x, h.z] = p;
+        hr.px = h.x;
+        hr.pz = h.z;
+      }
+      if (ANCHORED.has(h.act)) setAct(h, 'idle', 0.2);
     }
-    setAct(h, 'idle', 0.2);
-    rtHen(h).slot = -1;
+    if (h.targetId < 0) hr.slot = -1;
+    hr.path = [];
+    hr.pathKey = -1;
   }
 }
 

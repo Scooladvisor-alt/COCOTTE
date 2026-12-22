@@ -65,9 +65,12 @@
           <h1 id="titre" class="hero-title" aria-label="Cocotte">
             <span class="ch" aria-hidden="true">C</span><span class="ch" aria-hidden="true">o</span><span class="ch" aria-hidden="true">c</span><span class="ch" aria-hidden="true">o</span><span class="ch" aria-hidden="true">t</span><span class="ch" aria-hidden="true">t</span><span class="ch" aria-hidden="true">e</span>
           </h1>
-          <figure class="egg">
-            <img src="/accueil/ferme.webp" width="1280" height="720" fetchpriority="high" alt="La ferme dans le jeu Cocotte : des poules de plusieurs races, un coq et le commis au chapeau de paille dans le pré" />
-          </figure>
+          <div class="egg" aria-hidden="true">
+            <span class="egg-shadow"></span>
+            <span class="shell shell-bot"></span>
+            <span class="shell shell-top"></span>
+            <svg class="crack" viewBox="0 0 78 100"><path pathLength="1" d="M0 51 L7.02 46 L14.04 54 L21.06 46 L28.08 55 L35.1 46 L42.12 54 L49.14 45 L56.16 54 L63.18 46 L70.2 53 L78 48" /></svg>
+          </div>
           <p class="hero-tag">Élevez vos poules, vendez vos œufs, faites grandir la ferme.</p>
           <div class="hero-cta">
             <a id="play" class="btn-yolk" href="/?jouer=new" data-play>
@@ -80,8 +83,9 @@
             <p class="note">Cocotte se joue dans le navigateur et a besoin de JavaScript pour démarrer. Le guide <a href="/comment-jouer.html">Comment jouer</a> se lit sans.</p>
           </noscript>
         </div>
+        <div class="burst" aria-hidden="true"></div>
         <div class="reveal" aria-hidden="true">
-          <video class="film" muted playsinline preload="none" poster="/accueil/ferme.webp" data-src="/accueil/ferme.mp4"></video>
+          <video class="film" muted playsinline preload="none" data-src="/accueil/ferme.mp4"></video>
           <video class="film" muted playsinline preload="none" data-src="/accueil/ferme.mp4"></video>
           <p class="reveal-cap">Une vraie petite ferme en 3D, qui vit sous vos yeux.<small>Images du jeu, filmées telles quelles</small></p>
         </div>

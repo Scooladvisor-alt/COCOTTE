@@ -30,8 +30,8 @@ html:not(.jeu) body {
 /* ------------------------------------------------------------------ Accueil
    Le vrai jeu montré tel qu'il est : chaque section est une scène de la ferme, avec ses images du jeu.
    Sans JavaScript (ou avec « réduire les animations »), tout se lit à plat : les poussins et les
-   poulaillers s'affichent en grille. Avec l'animation (html.anim-on), l'œuf du titre éclot sur la
-   ferme filmée, le poussin grandit et le poulailler s'agrandit au fil du défilement. */
+   poulaillers s'affichent en grille. Avec l'animation (html.anim-on), l'œuf du titre se fend et la
+   ferme filmée en sort, le poussin grandit et le poulailler s'agrandit au fil du défilement. */
 .site {
   --sky: #8ccfff;
   --sky2: #c4e8ff;
@@ -217,7 +217,7 @@ html.jeu .site {
 }
 
 /* ===================================================================== le grand visuel
-   Un ciel de beau temps, le soleil derrière l'œuf, et dans l'œuf la ferme qui vit. */
+   Un ciel de beau temps et le soleil derrière l'œuf ; la ferme filmée sort de l'œuf quand il éclot. */
 .site .hero {
   position: relative;
   z-index: 1;
@@ -275,23 +275,55 @@ html.jeu .site {
 .site .hero-title .ch {
   display: inline-block;
 }
-/* l'œuf : une coquille claire autour d'une fenêtre sur la ferme */
+/* l'œuf : rien qu'une coquille, ronde et lisse, posée au soleil. Deux moitiés dont la cassure en
+   zigzag ne se voit pas tant qu'elles sont jointes : au défilement, l'œuf se fend et s'ouvre. */
 .site .egg {
   position: relative;
   height: clamp(190px, 37svh, 420px);
   aspect-ratio: 0.78;
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  overflow: hidden;
-  background: var(--shell);
-  border: 7px solid var(--shell);
-  box-shadow: 0 28px 34px -24px rgba(40, 70, 30, 0.6);
 }
-.site .egg img {
+/* son ombre sur l'herbe */
+.site .egg-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -5%;
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(40, 70, 30, 0.42), rgba(40, 70, 30, 0));
+}
+.site .shell {
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background:
+    radial-gradient(34% 26% at 34% 26%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(120% 90% at 30% 24%, rgba(255, 255, 255, 0) 52%, rgba(184, 128, 64, 0.32) 100%),
+    radial-gradient(70% 34% at 50% 104%, rgba(150, 100, 45, 0.3), rgba(150, 100, 45, 0) 100%),
+    #f7e8cd;
+}
+/* la moitié du haut recouvre la cassure ; celle du bas monte un peu dessous, sans jour entre elles */
+.site .shell-top {
+  clip-path: polygon(0 0, 100% 0, 100% 48%, 90% 53%, 81% 46%, 72% 54%, 63% 45%, 54% 54%, 45% 46%, 36% 55%, 27% 46%, 18% 54%, 9% 46%, 0 51%);
+}
+.site .shell-bot {
+  clip-path: polygon(0 49%, 9% 44%, 18% 52%, 27% 44%, 36% 53%, 45% 44%, 54% 52%, 63% 43%, 72% 52%, 81% 44%, 90% 51%, 100% 46%, 100% 100%, 0 100%);
+}
+.site .crack {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
-  object-fit: cover;
-  object-position: 46% 52%;
+  clip-path: inset(0 round 50% 50% 50% 50% / 60% 60% 40% 40%);
+  opacity: 0;
+  pointer-events: none;
+}
+.site .crack path {
+  fill: none;
+  stroke: #8a5a2b;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 .site .hero-tag {
   max-width: 30ch;
@@ -316,8 +348,21 @@ html.jeu .site {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: #6fb84a;
-  will-change: clip-path;
+  background: #fffaf0;
+}
+/* l'éclair de lumière quand l'œuf éclate (placé sur l'œuf par le script ; seulement avec l'animation) */
+.site .burst {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  width: 300vmax;
+  height: 300vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fffdf6 0%, #fffaf0 42%, rgba(255, 238, 170, 0.85) 52%, rgba(255, 230, 150, 0) 64%);
+  pointer-events: none;
+}
+html.anim-on .site .burst {
+  display: block;
 }
 .site .film {
   position: absolute;
@@ -333,7 +378,7 @@ html.jeu .site {
 /* en portrait, le film recadré sur le troupeau plutôt que sur le milieu du pré */
 @media (max-aspect-ratio: 1/1) {
   .site .film {
-    object-position: 36% 50%;
+    object-position: 54% 50%;
   }
 }
 .site .reveal-cap {
@@ -362,6 +407,11 @@ html.jeu .site {
 }
 html.anim-on .site .reveal {
   display: block;
+  visibility: hidden;
+}
+/* pendant l'éclosion, les morceaux de coquille passent devant l'éclair et la ferme */
+html.anim-on .site .hero-in {
+  z-index: 4;
 }
 /* le titre et l'œuf attendent l'intro ; le bouton reste visible et cliquable tout de suite */
 html.anim .site .sun,

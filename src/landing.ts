@@ -1,7 +1,7 @@
 // Animations de l'accueil (GSAP + ScrollTrigger). La page est complète et lisible sans elles : ce module
 // est chargé après coup par main.ts, et rien ne bouge si le visiteur a demandé moins d'animations.
-// Le fil : montrer le vrai jeu. L'œuf du titre est une fenêtre sur la ferme filmée et s'ouvre à toute
-// la page au défilement ; le poussin grandit jour après jour ; les poules se posent sur le perchoir ;
+// Le fil : montrer le vrai jeu. L'œuf du titre se fend au défilement et, en s'ouvrant, laisse voir la
+// ferme filmée sur toute la page ; le poussin grandit jour après jour ; les poules se posent sur le perchoir ;
 // le poulailler s'agrandit ; la page finit sur la ferme la nuit.
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -12,11 +12,8 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => Array.from(root.querySelectorAll<T>(sel));
 
-/** Liseré de coquille autour de la fenêtre de l'œuf (bordure de .egg, en pixels). */
-const RIM = 7;
-
-/** Forme de la fenêtre de l'œuf (position et rayons en pixels, dans le repère du grand visuel), sans ses animations. */
-function eggShape(hero: HTMLElement, egg: HTMLElement) {
+/** Centre de l'œuf, en pixels dans le repère du grand visuel (sans ses animations). */
+function eggCenter(hero: HTMLElement, egg: HTMLElement) {
   let l = egg.offsetLeft;
   let t = egg.offsetTop;
   // (l'œuf est dans .hero-in : on remonte jusqu'au grand visuel)
@@ -24,44 +21,8 @@ function eggShape(hero: HTMLElement, egg: HTMLElement) {
     l += p.offsetLeft;
     t += p.offsetTop;
   }
-  l += RIM;
-  t += RIM;
-  const w = egg.offsetWidth - RIM * 2;
-  const h = egg.offsetHeight - RIM * 2;
-  const r = hero.offsetWidth - l - w;
-  const b = hero.offsetHeight - t - h;
-  const rx = w / 2;
-  const top = h * 0.6;
-  const bot = h * 0.4;
-  return {
-    clip: `inset(${t}px ${r}px ${b}px ${l}px round ${rx}px ${rx}px ${rx}px ${rx}px / ${top}px ${top}px ${bot}px ${bot}px)`,
-    // l'œuf tressaille autour de sa base
-    origin: `${l + w / 2}px ${t + h * 0.62}px`,
-    cx: l + w / 2,
-    cy: t + h / 2,
-  };
+  return { x: l + egg.offsetWidth / 2, y: t + egg.offsetHeight / 2 };
 }
-
-/** Dans l'œuf, le film est cadré sur le troupeau et le commis (point du film, en fraction de l'image). */
-const FOCUS = { x: 0.38, y: 0.43, scale: 1.4 };
-/**
- * Décalage du film pour amener ce point au centre de l'œuf. Le film couvre tout le grand visuel
- * (object-fit: cover, en 16/9, cadré selon son object-position) et s'agrandit autour de son centre.
- */
-function filmInEgg(hero: HTMLElement, film: HTMLElement, shape: { cx: number; cy: number }) {
-  const W = hero.offsetWidth;
-  const H = hero.offsetHeight;
-  const vw = Math.max(W, (H * 16) / 9);
-  const vh = (vw * 9) / 16;
-  const [px, py] = getComputedStyle(film).objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : 0.5));
-  const X = -(vw - W) * px + FOCUS.x * vw;
-  const Y = -(vh - H) * py + FOCUS.y * vh;
-  return {
-    x: shape.cx - W / 2 - FOCUS.scale * (X - W / 2),
-    y: shape.cy - H / 2 - FOCUS.scale * (Y - H / 2),
-  };
-}
-const FULL = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px / 0px 0px 0px 0px)';
 
 /**
  * La ferme filmée tourne en boucle sans à-coup : deux copies de la même vidéo se relaient, la
@@ -137,34 +98,47 @@ export function startLanding(): () => void {
     const hero = $('.hero')!;
     const egg = $('.egg')!;
     const reveal = $('.reveal')!;
-    const heroIn = $('.hero-in')!;
+    const heroText = $$('.hero-in > :not(.egg)');
+    const top = $('.shell-top', egg)!;
+    const bot = $('.shell-bot', egg)!;
+    const crack = $('.crack', egg)!;
+    const crackPath = $<SVGPathElement>('.crack path', egg)!;
+    const burst = $('.burst')!;
     const [filmA, filmB] = $$<HTMLVideoElement>('.film');
-    let shape = eggShape(hero, egg);
+    const placeBurst = () => {
+      const c = eggCenter(hero, egg);
+      gsap.set(burst, { left: c.x, top: c.y });
+    };
+    placeBurst();
 
     // --- le grand visuel : le soleil monte, les lettres tombent, l'œuf apparaît, puis s'anime ------
-    gsap.set(egg, { transformOrigin: '50% 62%' });
-    gsap.set(reveal, { clipPath: shape.clip, transformOrigin: shape.origin });
+    gsap.set(egg, { transformOrigin: '50% 90%' });
+    gsap.set(crackPath, { strokeDasharray: 1, strokeDashoffset: 1 }); // (longueur du tracé ramenée à 1)
+    gsap.set(reveal, { autoAlpha: 0 });
+    gsap.set(burst, { xPercent: -50, yPercent: -50, scale: 0, autoAlpha: 0 });
     const intro = gsap.timeline({ defaults: { ease: 'power3.out' } });
     intro
       .fromTo('.sun', { yPercent: 16, scale: 0.7, opacity: 0 }, { yPercent: 0, scale: 1, opacity: 1, duration: 1.6, ease: 'power2.out' }, 0)
-      // l'œuf apparaît avec, dedans, la ferme (l'affiche du film, puis le film dès qu'il est chargé)
-      .fromTo([egg, reveal], { scale: 0.2, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.1, ease: 'elastic.out(1, 0.6)' }, 0.15)
+      .fromTo(egg, { scale: 0.2, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 1.1, ease: 'elastic.out(1, 0.6)' }, 0.15)
       .fromTo('.hero-title .ch', { yPercent: -130, opacity: 0, rotation: () => gsap.utils.random(-28, 28) }, { yPercent: 0, opacity: 1, rotation: 0, duration: 0.9, ease: 'back.out(2.4)', stagger: 0.055 }, 0.2);
 
-    if (filmA && filmB && !saveData()) {
+    const hasFilm = !!filmA && !!filmB && !saveData();
+    if (hasFilm) {
       for (const v of [filmA, filmB]) {
         v.src = v.dataset.src ?? '';
         v.preload = 'auto';
       }
-      film = loopFilm(filmA, filmB);
-      film.play();
+      // (le film ne tourne que quand on le voit : dès que l'œuf commence à s'ouvrir)
+      film = loopFilm(filmA!, filmB!);
     }
 
     // l'œuf est sur le point d'éclore : il tressaille de temps en temps
     const wobble = gsap.timeline({ repeat: -1, repeatDelay: 2.6, delay: 2.2 });
-    wobble.to([egg, reveal], { keyframes: { rotation: [0, -4, 3.5, -2.5, 1.5, 0] }, duration: 0.7, ease: 'sine.inOut' });
+    wobble.to(egg, { keyframes: { rotation: [0, -4, 3.5, -2.5, 1.5, 0] }, duration: 0.7, ease: 'sine.inOut' });
 
-    // --- l'éclosion : en défilant, l'œuf s'ouvre sur toute la ferme --------------------------------
+    // --- l'éclosion : en défilant, l'œuf se fend, éclate dans un éclair de lumière, et la ferme filmée
+    // apparaît en plein écran (jamais d'image dans l'œuf : la ferme ne se montre qu'une fois l'œuf parti)
+    let filmOn = false;
     const hatch = gsap.timeline({
       scrollTrigger: {
         trigger: hero,
@@ -173,28 +147,45 @@ export function startLanding(): () => void {
         pin: true,
         scrub: 0.6,
         invalidateOnRefresh: true,
-        onRefreshInit: () => {
-          gsap.set([egg, reveal], { rotation: 0 });
-          shape = eggShape(hero, egg);
-          gsap.set(reveal, { transformOrigin: shape.origin });
-        },
+        onRefreshInit: placeBurst,
         onUpdate: (st) => {
           if (st.progress > 0.002) {
-            if (!wobble.paused()) {
-              wobble.pause();
-              gsap.to([egg, reveal], { rotation: 0, duration: 0.2, overwrite: 'auto' });
-            }
+            if (!wobble.paused()) wobble.pause();
             if (intro.progress() < 1) intro.progress(1);
-          } else if (wobble.paused()) wobble.resume();
+            if (!filmOn) {
+              filmOn = true;
+              film?.play();
+            }
+          } else {
+            if (wobble.paused()) wobble.resume();
+            if (filmOn) {
+              filmOn = false;
+              film?.pause();
+            }
+          }
         },
       },
     });
+    const OPEN = 0.24; // l'œuf s'ouvre à ce moment du défilement
     hatch
-      .fromTo(reveal, { clipPath: () => shape.clip }, { clipPath: FULL, ease: 'power2.inOut', duration: 1 }, 0)
-      .fromTo('.film', { x: (_i, el: HTMLElement) => filmInEgg(hero, el, shape).x, y: (_i, el: HTMLElement) => filmInEgg(hero, el, shape).y, scale: FOCUS.scale }, { x: 0, y: 0, scale: 1, ease: 'power2.inOut', duration: 1 }, 0)
-      .to(heroIn, { y: -80, autoAlpha: 0, ease: 'power1.in', duration: 0.42 }, 0)
+      // il tremble et la fêlure court d'un bord à l'autre
+      .fromTo(egg, { rotation: 0 }, { keyframes: { rotation: [0, -5, 5, -4, 3, 0] }, ease: 'none', duration: OPEN }, 0)
+      .fromTo(crack, { opacity: 0 }, { opacity: 1, duration: 0.02 }, 0.01)
+      .fromTo(crackPath, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: 'none', duration: OPEN - 0.03 }, 0.01)
+      .to(crack, { opacity: 0, duration: 0.04 }, OPEN)
+      // les deux moitiés s'écartent et s'envolent hors de l'écran ; la lumière jaillit de l'œuf
+      .fromTo(top, { yPercent: 0, xPercent: 0, rotation: 0 }, { yPercent: -170, xPercent: -34, rotation: -40, ease: 'power1.in', duration: 0.36 }, OPEN)
+      .fromTo(bot, { yPercent: 0, xPercent: 0, rotation: 0 }, { yPercent: 150, xPercent: 22, rotation: 26, ease: 'power1.in', duration: 0.36 }, OPEN)
+      .to('.egg-shadow', { autoAlpha: 0, duration: 0.06 }, OPEN)
+      .to(egg, { autoAlpha: 0, duration: 0.06 }, OPEN + 0.3)
+      .fromTo(burst, { scale: 0, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, ease: 'power2.in', duration: 0.3 }, OPEN + 0.02)
+      // derrière l'éclair, la ferme filmée, en plein écran
+      .fromTo(reveal, { autoAlpha: 0 }, { autoAlpha: hasFilm ? 1 : 0, duration: 0.02 }, OPEN + 0.32)
+      .fromTo('.film', { scale: 1.12 }, { scale: 1, ease: 'power2.out', duration: 0.5 }, OPEN + 0.32)
+      .to(burst, { autoAlpha: 0, ease: 'power1.out', duration: 0.24 }, OPEN + 0.34)
+      .to(heroText, { y: -80, autoAlpha: 0, ease: 'power1.in', duration: 0.42 }, 0)
       .to('.sun', { yPercent: -30, opacity: 0, ease: 'none', duration: 0.6 }, 0)
-      .fromTo('.reveal-cap', { y: 24, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.25 }, 0.92)
+      .fromTo('.reveal-cap', { y: 24, autoAlpha: 0 }, { y: 0, autoAlpha: hasFilm ? 1 : 0, duration: 0.2 }, 0.86)
       .to({}, { duration: 0.25 });
 
     // la ferme filmée s'arrête dès qu'elle est sortie de l'écran (créé après l'épinglage du grand visuel)

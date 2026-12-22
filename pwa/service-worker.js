@@ -5,6 +5,7 @@
 //   ensuite jouer sans connexion. La partie, elle, est enregistrée dans le navigateur (localStorage).
 // - La page est toujours demandée au réseau d'abord : une nouvelle version déployée arrive dès qu'on a
 //   du réseau, et le cache ne sert que hors connexion (ou si le réseau est trop lent).
+// - Les images et la vidéo de l'accueil (/accueil/) ne passent pas par le cache : le jeu n'en a pas besoin.
 // - Rien ne sort du site : les appels au serveur en ligne (classement, visites) ne passent jamais par le cache.
 // - À chaque nouvelle version, les caches des anciennes sont supprimés.
 const VERSION = '__VERSION__';
@@ -53,6 +54,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // serveur en ligne, polices ou services d'ailleurs : le navigateur s'en charge, sans cache
   if (url.origin !== self.location.origin) return;
+  // images et vidéo de l'accueil : le navigateur s'en charge (la vidéo se lit par morceaux)
+  if (url.pathname.startsWith('/accueil/')) return;
   if (req.mode === 'navigate') {
     // seule la page du jeu (l'accueil) passe par le cache ; les autres pages et fichiers ouverts
     // directement (guide, pages légales, ads.txt, robots.txt…) : le navigateur s'en charge, sans

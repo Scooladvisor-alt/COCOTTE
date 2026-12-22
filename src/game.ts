@@ -93,6 +93,8 @@ export class Game {
   private home: GameState | null = null;
   /** Nuages de transition entre deux fermes : ils couvrent l'écran ('in'), puis se dégagent ('out'). */
   cloud: 'off' | 'in' | 'out' = 'off';
+  /** Changement de ferme en cours (voir switchFarm) : aucune sauvegarde pendant le passage. */
+  private swapping = false;
   private listeners = new Set<() => void>();
   private toastId = 1;
   private last = performance.now();
@@ -129,7 +131,7 @@ export class Game {
         setPredatorsQuiet(this.state, true);
         this.save();
         // l'application passe en arrière-plan : la ferme part en ligne tout de suite
-        if (this.started && this.persist && !this.visiting) void pushFarm(this.state, true);
+        if (this.started && this.persist && !this.visiting && !this.swapping) void pushFarm(this.state, true);
       } else {
         setPredatorsQuiet(this.state, false);
         this.last = performance.now();
@@ -359,7 +361,7 @@ export class Game {
   }
 
   save() {
-    if (!this.started || !this.persist || this.visiting) return false;
+    if (!this.started || !this.persist || this.visiting || this.swapping) return false;
     this.lastSaveOk = saveGame(this.state);
     // le registre en ligne (classement et visites) : en tâche de fond, sans gêner le jeu
     if (this.lastSaveOk) void pushFarm(this.state);
@@ -408,6 +410,34 @@ export class Game {
       this.clearCloud();
       return false;
     }
+  }
+
+  /**
+   * Change de ferme (connexion à une autre ferme depuis les Réglages) : les nuages passent, et la
+   * ferme ouverte devient celle de l'appareil. L'appelant a déjà mis l'ancienne de côté et enregistré
+   * la nouvelle.
+   */
+  async switchFarm(next: GameState): Promise<boolean> {
+    if (this.visiting || this.cloud !== 'off') return false;
+    // le nom en ligne est déjà celui de la nouvelle ferme : pendant le passage, l'ancienne n'est
+    // plus ni enregistrée ni envoyée (elle ne doit pas écraser la nouvelle)
+    this.swapping = true;
+    this.panel = null;
+    this.setCloud('in');
+    await sleep(CLOUD_MS);
+    this.select(null);
+    this.placing = null;
+    this.renderer.resetWorld();
+    this.replaceState(next);
+    this.swapping = false;
+    this.save();
+    this.goHome(true);
+    this.wall = performance.now();
+    this.last = performance.now();
+    this.clearCloud();
+    this.toast(`Ferme ouverte : ${next.farmName}.`, 'good');
+    void this.checkGreetings();
+    return true;
   }
 
   private setCloud(c: 'off' | 'in' | 'out') {

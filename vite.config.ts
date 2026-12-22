@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 
@@ -36,7 +36,11 @@ function serviceWorker(): Plugin {
         .filter((f) => !f.endsWith('.map') && !f.endsWith('.woff'))
         .sort();
       if (!files.includes('index.html')) throw new Error('sw.js : index.html absent de la construction');
-      const pub = readdirSync('public').filter((f) => !f.startsWith('.')).sort();
+      // (seuls les fichiers à la racine de public/ : les images et la vidéo de l'accueil, dans public/accueil/,
+      // ne servent pas au jeu et ne sont pas gardées pour le hors-ligne)
+      const pub = readdirSync('public')
+        .filter((f) => !f.startsWith('.') && statSync(`public/${f}`).isFile())
+        .sort();
       const hash = createHash('sha256');
       for (const f of files) {
         const out = bundle[f];

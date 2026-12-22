@@ -10,7 +10,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="format-detection" content="telephone=no" />
-    <meta name="theme-color" content="#ffd9b8" />
+    <meta name="theme-color" content="#8ccfff" />
     <title>Cocotte — jeu de ferme gratuit en 3D dans le navigateur</title>
     <meta name="description" content="Cocotte est un jeu de gestion de ferme en 3D, gratuit, qui se joue dans le navigateur : élevez vos poules, ramassez leurs œufs, fixez votre prix à l’étal et agrandissez votre ferme." />
     <link rel="canonical" href="https://cocotte-delta.vercel.app/" />
@@ -51,27 +51,22 @@
           <span>Cocotte</span>
         </a>
         <nav aria-label="Pages du site">
-          <a class="nav-link" href="#journee">Le jeu</a>
+          <a class="nav-link" href="#poussins">Le jeu</a>
           <a class="nav-link" href="/comment-jouer.html">Comment jouer</a>
           <a class="nav-cta" href="/?jouer=new" data-play><span data-play-short>Jouer</span></a>
         </nav>
       </header>
 
       <section class="hero" aria-labelledby="titre">
-        <div class="sunrise" aria-hidden="true"></div>
+        <div class="sun" aria-hidden="true"></div>
+        <div class="hills" aria-hidden="true"></div>
         <div class="hero-in">
           <p class="hero-kicker">Jeu de ferme en 3D, gratuit, dans le navigateur</p>
           <h1 id="titre" class="hero-title" aria-label="Cocotte">
             <span class="ch" aria-hidden="true">C</span><span class="ch" aria-hidden="true">o</span><span class="ch" aria-hidden="true">c</span><span class="ch" aria-hidden="true">o</span><span class="ch" aria-hidden="true">t</span><span class="ch" aria-hidden="true">t</span><span class="ch" aria-hidden="true">e</span>
           </h1>
           <figure class="egg">
-            <img
-              src="/jeu-poules.jpg"
-              width="1000"
-              height="625"
-              fetchpriority="high"
-              alt="Gros plan dans le jeu Cocotte : un coq, une poule rousse et un poussin dans l’herbe du pré"
-            />
+            <img src="/accueil/ferme.webp" width="1280" height="720" fetchpriority="high" alt="La ferme dans le jeu Cocotte : des poules de plusieurs races, un coq et le commis au chapeau de paille dans le pré" />
           </figure>
           <p class="hero-tag">Élevez vos poules, vendez vos œufs, faites grandir la ferme.</p>
           <div class="hero-cta">
@@ -86,84 +81,196 @@
           </noscript>
         </div>
         <div class="reveal" aria-hidden="true">
-          <img src="/apercu-ferme.jpg" srcset="/apercu-ferme-900.jpg 900w, /apercu-ferme.jpg 1600w" sizes="100vw" width="1600" height="1000" alt="" />
-          <p class="reveal-cap">Une vraie petite ferme en 3D, qui vit sous vos yeux.</p>
+          <video class="film" muted playsinline preload="none" poster="/accueil/ferme.webp" data-src="/accueil/ferme.mp4"></video>
+          <video class="film" muted playsinline preload="none" data-src="/accueil/ferme.mp4"></video>
+          <p class="reveal-cap">Une vraie petite ferme en 3D, qui vit sous vos yeux.<small>Images du jeu, filmées telles quelles</small></p>
         </div>
       </section>
 
       <main>
-        <section id="journee" class="day" aria-labelledby="journee-titre">
-          <div class="day-pin">
-            <div class="day-head">
-              <h2 id="journee-titre">Une journée à la ferme dure quatre minutes.</h2>
+        <section id="poussins" class="grow" aria-labelledby="poussins-titre">
+          <div class="grow-pin">
+            <div class="grow-txt">
+              <h2 id="poussins-titre">Vos poussins grandissent pour de vrai.</h2>
               <p>
-                Vous démarrez avec 500 €, une poule nommée Cocotte, trois poussins, un coq et une poussinière. Puis le temps file : chaque journée a son
-                matin, ses ventes et son soir.
+                Avec un coq et une couveuse, les œufs fécondés éclosent en 15 jours. Ensuite, le poussin change un peu chaque jour, sous vos yeux.
+                À 30 jours, c’est une poule pondeuse.
               </p>
+              <ol class="grow-steps">
+                <li><b>Jour 1</b> Petit poussin en duvet</li>
+                <li><b>Jour 5</b> Premières plumes au bout des ailes</li>
+                <li><b>Jour 9</b> Plumes sur le dos, petite queue</li>
+                <li><b>Jour 13</b> Le duvet tombe</li>
+                <li><b>Jour 18</b> La crête commence à pousser</li>
+                <li><b>Jour 23</b> Plumage presque complet</li>
+                <li><b>Jour 27</b> Presque adulte</li>
+                <li><b>Jour 30</b> Une poule pondeuse</li>
+              </ol>
             </div>
-            <ol class="day-track">
-              <li class="moment">
-                <figure><img src="/jeu-poules.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Gros plan dans le jeu : un coq, une poule rousse et un poussin dans l’herbe du pré" /></figure>
-                <div class="moment-txt">
-                  <span class="when">Le matin</span>
-                  <h3>Le troupeau se réveille</h3>
-                  <p>Les poules sortent du poulailler. Elles picorent l’herbe, boivent à l’abreuvoir et mangent le grain que vous leur donnez. Chacune a son nom.</p>
-                </div>
-              </li>
-              <li class="moment">
-                <figure><img src="/jeu-poulailler.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Dans le jeu : le poulailler au toit rouge et le pondoir, entourés de poules" /></figure>
-                <div class="moment-txt">
-                  <span class="when">Dans la matinée</span>
-                  <h3>Les œufs au pondoir</h3>
-                  <p>Un clic sur le pondoir pour les ramasser, ou « Ramasser » pour tout prendre d’un coup. Un œuf frais se vend mieux.</p>
-                </div>
-              </li>
-              <li class="moment">
-                <figure><img src="/jeu-etal.jpg" width="1000" height="625" loading="lazy" decoding="async" alt="Dans le jeu : l’étal rayé bleu et blanc, l’enseigne Œufs frais et des villageois sur la place" /></figure>
-                <div class="moment-txt">
-                  <span class="when">De 8 h à 20 h</span>
-                  <h3>L’étal est ouvert</h3>
-                  <p>Vous fixez le prix ; les villageois s’arrêtent et achètent s’il leur plaît. Le prix de référence suit celui des œufs en France, publié par Eurostat.</p>
-                </div>
-              </li>
-              <li class="moment">
-                <figure><img src="/jeu-village.jpg" width="1100" height="688" loading="lazy" decoding="async" alt="Vue large du jeu : la ferme, l’hôtel de ville, le moulin, l’étang, la rivière et les maisons du village" /></figure>
-                <div class="moment-txt">
-                  <span class="when">Le soir</span>
-                  <h3>La ferme s’agrandit</h3>
-                  <p>Les poules rentrent dormir. C’est le moment d’investir : parcelles, bâtiments, races, salariés et robots. Et gardez un œil sur les renards.</p>
-                </div>
-              </li>
-            </ol>
-            <div class="day-bar" aria-hidden="true"><i></i></div>
+            <div class="grow-stage">
+              <p class="grow-day" aria-hidden="true">Jour <b>1</b></p>
+              <div class="grow-pics">
+                <img src="/accueil/poussin-0.webp" width="760" height="760" loading="lazy" alt="Poussin en duvet jaune, au premier jour" />
+                <img src="/accueil/poussin-1.webp" width="760" height="760" loading="lazy" alt="Poussin aux premières plumes au bout des ailes" />
+                <img src="/accueil/poussin-2.webp" width="760" height="760" loading="lazy" alt="Poussin avec des plumes sur le dos et une petite queue" />
+                <img src="/accueil/poussin-3.webp" width="760" height="760" loading="lazy" alt="Jeune poulette qui perd son duvet" />
+                <img src="/accueil/poussin-4.webp" width="760" height="760" loading="lazy" alt="Jeune poulette dont la crête pousse" />
+                <img src="/accueil/poussin-5.webp" width="760" height="760" loading="lazy" alt="Poulette au plumage presque complet" />
+                <img src="/accueil/poussin-6.webp" width="760" height="760" loading="lazy" alt="Poulette presque adulte" />
+                <img src="/accueil/poussin-7.webp" width="760" height="760" loading="lazy" alt="Poule rousse adulte, prête à pondre" />
+              </div>
+            </div>
           </div>
         </section>
 
-        <section class="eggs" aria-labelledby="reperes">
-          <h2 id="reperes">Quelques repères avant de vous lancer.</h2>
-          <ul class="egg-row">
-            <li><b data-count="500" data-suffix=" €">500 €</b><span>pour démarrer votre ferme</span></li>
-            <li><b data-count="4" data-suffix=" min">4 min</b><span>pour une journée de jeu</span></li>
-            <li><b data-count="15" data-suffix=" jours">15 jours</b><span>pour faire éclore un poussin</span></li>
-            <li><b data-count="7" data-suffix=" jours">7 jours</b><span>par saison, quatre saisons par an</span></li>
+        <section class="breeds" aria-labelledby="races">
+          <div class="breeds-head">
+            <h2 id="races">Six races, et pas deux poules pareilles.</h2>
+            <p>
+              Chaque volaille a trois qualités héréditaires, notées de 1 à 5 étoiles : la ponte, la robustesse et la beauté. Au marché, aucune ne
+              dépasse 3 étoiles. Pour aller plus loin, gardez vos meilleures pondeuses et votre meilleur coq : leurs poussins héritent de leurs
+              qualités, et parfois d’une étoile de plus.
+            </p>
+          </div>
+          <ul class="perch">
+            <li class="bird">
+              <img src="/accueil/race-rousse.webp" width="560" height="560" loading="lazy" alt="Poule Rousse des prés" />
+              <h3>Rousse des prés</h3>
+              <p class="bird-egg"><i class="e-roux"></i>Œufs roux · 12 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 3 étoiles en ponte, 3 en robustesse, 2 en beauté, sur 5"><span>Ponte</span><i data-n="3"></i><span>Robustesse</span><i data-n="3"></i><span>Beauté</span><i data-n="2"></i></p>
+            </li>
+            <li class="bird">
+              <img src="/accueil/race-leghorn.webp" width="560" height="560" loading="lazy" alt="Poule Leghorn blanche" />
+              <h3>Leghorn blanche</h3>
+              <p class="bird-egg"><i class="e-blanc"></i>Œufs blancs · 24 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 3 étoiles en ponte, 2 en robustesse, 2 en beauté, sur 5"><span>Ponte</span><i data-n="3"></i><span>Robustesse</span><i data-n="2"></i><span>Beauté</span><i data-n="2"></i></p>
+            </li>
+            <li class="bird">
+              <img src="/accueil/race-sussex.webp" width="560" height="560" loading="lazy" alt="Poule Sussex herminée" />
+              <h3>Sussex herminée</h3>
+              <p class="bird-egg"><i class="e-creme"></i>Œufs crème · 32 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 3 étoiles en ponte, 3 en robustesse, 3 en beauté, sur 5"><span>Ponte</span><i data-n="3"></i><span>Robustesse</span><i data-n="3"></i><span>Beauté</span><i data-n="3"></i></p>
+            </li>
+            <li class="bird">
+              <img src="/accueil/race-soie.webp" width="560" height="560" loading="lazy" alt="Poule soie toute blanche et duveteuse" />
+              <h3>Poule soie</h3>
+              <p class="bird-egg"><i class="e-mini"></i>Petits œufs · 40 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 1 étoile en ponte, 3 en robustesse, 3 en beauté, sur 5"><span>Ponte</span><i data-n="1"></i><span>Robustesse</span><i data-n="3"></i><span>Beauté</span><i data-n="3"></i></p>
+            </li>
+            <li class="bird">
+              <img src="/accueil/race-araucana.webp" width="560" height="560" loading="lazy" alt="Poule Araucana" />
+              <h3>Araucana</h3>
+              <p class="bird-egg"><i class="e-bleu"></i>Œufs bleus · 60 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 3 étoiles en ponte, 3 en robustesse, 3 en beauté, sur 5"><span>Ponte</span><i data-n="3"></i><span>Robustesse</span><i data-n="3"></i><span>Beauté</span><i data-n="3"></i></p>
+            </li>
+            <li class="bird">
+              <img src="/accueil/race-marans.webp" width="560" height="560" loading="lazy" alt="Poule Marans noire cuivrée" />
+              <h3>Marans noire cuivrée</h3>
+              <p class="bird-egg"><i class="e-choco"></i>Œufs chocolat · 90 €</p>
+              <p class="stars" role="img" aria-label="Au marché, jusqu’à 3 étoiles en ponte, 3 en robustesse, 3 en beauté, sur 5"><span>Ponte</span><i data-n="3"></i><span>Robustesse</span><i data-n="3"></i><span>Beauté</span><i data-n="3"></i></p>
+            </li>
+          </ul>
+          <p class="breeds-foot">Chaque race a son coq. Un coq pour une dizaine de poules, et jusqu’à 90 % des œufs sont fécondés.</p>
+        </section>
+
+        <section class="rare" aria-labelledby="rares">
+          <div class="sparkles" aria-hidden="true"></div>
+          <h2 id="rares">Et parfois, une poule hors du commun.</h2>
+          <div class="rare-row">
+            <article class="rare-card gold">
+              <div class="rare-pic"><img src="/accueil/race-or.webp" width="560" height="560" loading="lazy" alt="La poule aux œufs d’or" /></div>
+              <p class="odds"><b>1 sur <span data-count="830">830</span></b>poussines nées à la ferme</p>
+              <h3>La poule aux œufs d’or</h3>
+              <p>Elle naît à la ferme, au hasard d’une éclosion. Elle pond un œuf d’or tous les deux jours, exposé sous cloche devant l’étal et vendu au vrai cours de l’or.</p>
+            </article>
+            <article class="rare-card legend">
+              <div class="rare-pic"><img src="/accueil/race-legende.webp" width="560" height="560" loading="lazy" alt="La poule légendaire, émeraude et rose" /></div>
+              <p class="odds"><b>1 sur <span data-count="10000">10 000</span></b>poussines nées à la ferme</p>
+              <h3>La poule légendaire</h3>
+              <p>Énorme, émeraude et rose. Un œuf légendaire tous les quatre jours, 2 000 € chez le collectionneur. Aucun prédateur ne l’attrape, et elle se relève au lieu de mourir.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="build" aria-labelledby="ferme">
+          <div class="build-pin">
+            <div class="build-txt">
+              <h2 id="ferme">De la cabane au grand élevage.</h2>
+              <p>
+                À chaque amélioration, le poulailler change de visage. Autour, douze parcelles à acheter, un village de l’autre côté de la route
+                et la campagne à perte de vue.
+              </p>
+              <ol class="build-steps">
+                <li><b>Niveau 1</b> La cabane sur pilotis</li>
+                <li><b>Niveau 2</b> Le poulailler en bois</li>
+                <li><b>Niveau 3</b> La chaumière normande</li>
+                <li><b>Niveau 4</b> Le bâtiment moderne, panneaux solaires sur le toit</li>
+              </ol>
+            </div>
+            <div class="build-pics">
+              <img src="/accueil/poulailler-1.webp" width="1200" height="900" loading="lazy" alt="Le poulailler au niveau 1 : une cabane en planches sur pilotis, toit de tôle rouge" />
+              <img src="/accueil/poulailler-2.webp" width="1200" height="900" loading="lazy" alt="Le poulailler au niveau 2 : poulailler en bois rouge, volets verts, toit d’ardoises" />
+              <img src="/accueil/poulailler-3.webp" width="1200" height="900" loading="lazy" alt="Le poulailler au niveau 3 : chaumière normande à colombages" />
+              <img src="/accueil/poulailler-4.webp" width="1200" height="900" loading="lazy" alt="Le poulailler au niveau 4 : bâtiment d’élevage moderne avec panneaux solaires" />
+            </div>
+          </div>
+        </section>
+
+        <section class="seasons" aria-labelledby="saisons">
+          <h2 id="saisons">Quatre saisons, quatre ambiances.</h2>
+          <ul class="season-grid">
+            <li>
+              <figure><img src="/accueil/saison-printemps.webp" width="1440" height="900" loading="lazy" alt="La ferme au printemps" /></figure>
+              <h3>Printemps</h3>
+              <p>Les poules pondent 15 % de plus, l’herbe repousse vite.</p>
+            </li>
+            <li>
+              <figure><img src="/accueil/saison-ete.webp" width="1440" height="900" loading="lazy" alt="La ferme en été" /></figure>
+              <h3>Été</h3>
+              <p>Il fait chaud : le troupeau boit davantage, l’herbe pousse moins.</p>
+            </li>
+            <li>
+              <figure><img src="/accueil/saison-automne.webp" width="1440" height="900" loading="lazy" alt="La ferme en automne, arbres roux et feuilles qui tombent" /></figure>
+              <h3>Automne</h3>
+              <p>Les feuilles tombent en tourbillonnant et tapissent le pré.</p>
+            </li>
+            <li>
+              <figure><img src="/accueil/saison-hiver.webp" width="1440" height="900" loading="lazy" alt="La ferme en hiver, sous la neige" /></figure>
+              <h3>Hiver</h3>
+              <p>La neige tient sur les toits, et les œufs se vendent plus cher.</p>
+            </li>
           </ul>
         </section>
 
-        <section class="steps" aria-labelledby="debut">
-          <h2 id="debut">Vos trois premières minutes.</h2>
-          <div class="steps-body">
-            <span class="steps-line" aria-hidden="true"></span>
-            <ol>
-              <li><span class="num">1</span><div><h3>Achetez une poule</h3><p>Boutique, puis Rousse des prés : 12 €, la poule idéale pour débuter.</p></div></li>
-              <li><span class="num">2</span><div><h3>Ramassez les œufs</h3><p>Bouton « Ramasser », ou touche R sur ordinateur.</p></div></li>
-              <li><span class="num">3</span><div><h3>Fixez votre prix</h3><p>Vente, puis Étal : la carte indique la part de clients prêts à acheter à ce prix.</p></div></li>
-            </ol>
+        <section class="danger" aria-labelledby="loups">
+          <div class="danger-txt">
+            <h2 id="loups">Gare au renard. Et aux loups.</h2>
+            <p>
+              Le renard rôde au crépuscule, la buse pique en plein jour : vos poules courent se cacher sous les arbres. À partir du niveau 20, une
+              meute de loups sort du bois. Visez d’un clic, adoptez un chien de garde, et votre commis prend son fusil.
+            </p>
           </div>
-          <p class="more"><a href="/comment-jouer.html">Lire le guide complet « Ma première partie »</a></p>
+          <figure class="danger-pic">
+            <img src="/accueil/loups.webp" width="1600" height="1000" loading="lazy" alt="Une meute de loups saute la clôture de la ferme ; le commis épaule son fusil, les cibles rouges marquent les loups à viser" />
+          </figure>
+        </section>
+
+        <section class="show" aria-labelledby="concours">
+          <div class="show-head">
+            <h2 id="concours">Du concours du village au Concours général agricole.</h2>
+            <p>Le dernier jour de chaque saison, votre plus belle volaille affronte trois éleveurs. Chaque victoire vous fait monter d’un cran.</p>
+          </div>
+          <ol class="ladder">
+            <li><span>Concours du village</span><b>30 €</b></li>
+            <li><span>Concours cantonal</span><b>80 €</b></li>
+            <li><span>Comice départemental</span><b>200 €</b></li>
+            <li><span>Salon régional</span><b>500 €</b></li>
+            <li><span>Concours général agricole</span><b>1 500 €</b></li>
+          </ol>
+          <p class="show-foot">Montant du premier prix. Le dernier ne se gagne qu’avec une lignée bien sélectionnée.</p>
         </section>
 
         <section class="named" aria-labelledby="nom">
-          <div class="sunset" aria-hidden="true"></div>
           <div class="named-txt">
             <h2 id="nom">Votre ferme porte votre nom.</h2>
             <p>
@@ -186,14 +293,16 @@
         </section>
 
         <section class="final" aria-labelledby="final">
-          <div class="stars" aria-hidden="true"></div>
+          <img class="final-bg" src="/accueil/nuit.webp" width="1600" height="1000" loading="lazy" alt="" />
+          <div class="sky-stars" aria-hidden="true"></div>
           <div class="moon" aria-hidden="true"></div>
           <h2 id="final">Votre ferme vous attend.</h2>
-          <p>Gratuit, sans e-mail ni compte, sur ordinateur, tablette et téléphone.</p>
+          <p>Gratuit, sans téléchargement, sur ordinateur, tablette et téléphone.</p>
           <a class="btn-yolk" href="/?jouer=new" data-play>
             <span data-play-label>Créer ma ferme</span>
             <small data-play-sub>Choisissez son nom, c’est parti</small>
           </a>
+          <a class="btn-link light" href="/?jouer=restore" data-other>J’ai déjà une ferme</a>
         </section>
       </main>
 
@@ -209,7 +318,7 @@
       </footer>
 
       <script>
-        // joueur de retour : les boutons reprennent sa ferme
+        // joueur de retour : les boutons reprennent sa ferme, et l'autre lien ouvre une autre ferme
         (function () {
           try {
             var ls = window.localStorage;
@@ -218,14 +327,11 @@
             document.querySelectorAll('[data-play-label]').forEach(function (e) { e.textContent = 'Continuer ma ferme'; });
             document.querySelectorAll('[data-play-sub]').forEach(function (e) { e.textContent = 'Reprendre là où vous l’aviez laissée'; });
             document.querySelectorAll('[data-play-short]').forEach(function (e) { e.textContent = 'Continuer'; });
-            var o = document.getElementById('play-other');
-            o.setAttribute('href', '/?jouer=menu');
-            o.textContent = 'Nouvelle partie ou autre ferme';
+            document.querySelectorAll('#play-other, [data-other]').forEach(function (e) { e.textContent = 'Se connecter à une autre ferme'; });
           } catch (e) {}
         })();
       </script>
     </div>
-
     <div id="boot" role="status" aria-live="polite">
       <div class="boot-box">
         <i class="boot-egg" aria-hidden="true"></i>

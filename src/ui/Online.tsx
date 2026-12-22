@@ -1,6 +1,7 @@
 // Interface du registre en ligne : nom de ferme unique, classement, visites.
 import { useEffect, useState } from 'preact/hooks';
 import { deserialize, keepPrevious, loadPrevious, saveGame, swapPrevious } from '../save/save';
+import { newFarm } from '../sim/starter';
 import { NAME_RE, OnlineError, PIN_RE, SECRET_MIN, claimFarm, farmAvailable, farmStats, identity, lastPushOk, loadBoard, loginFarm, preferOnline, pushFarm, sendGreeting, setIdentity, type BoardRow, type BoardSort } from '../online/farms';
 import { ROLES, ROLE_ORDER } from '../config/staff';
 import { currentDay } from '../sim/core';
@@ -149,7 +150,44 @@ export function OnlineSettings() {
   const [msg, setMsg] = useState('');
   const [prev, setPrev] = useState(() => (game.persist ? loadPrevious() : null));
   const [swapAsk, setSwapAsk] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const last = lastPushOk();
+
+  /**
+   * Avant d'ouvrir une autre ferme, celle-ci part en ligne : on la retrouvera avec son nom et son code.
+   * Sans envoi réussi (ou tout récent), pas de changement : elle ne doit jamais être perdue.
+   */
+  const openSwitch = async () => {
+    setMsg('Sauvegarde en ligne de cette ferme…');
+    game.save();
+    const r = await pushFarm(game.state, true);
+    const ok = lastPushOk();
+    if (r !== 'ok' && !(ok && Date.now() - ok < 120_000)) {
+      return setMsg(
+        r === 'denied'
+          ? 'Code refusé par le serveur : cette ferme ne peut pas être sauvegardée en ligne, impossible d’en ouvrir une autre.'
+          : 'Pas de connexion pour l’instant : impossible d’ouvrir une autre ferme. Réessayez dans un moment.',
+      );
+    }
+    setMsg('');
+    setSwitching(true);
+  };
+  /** Connexion réussie (le nom en ligne est déjà celui de l'autre ferme) : elle s'ouvre à la place de celle-ci. */
+  const onSwitch = (r: FormDone) => {
+    setSwitching(false);
+    if (id && r.name.toLowerCase() === id.name.toLowerCase()) return setMsg('C’est déjà la ferme ouverte.');
+    const next = r.state ?? newFarm();
+    next.farmName = r.name;
+    // enregistrée tout de suite sur l'appareil : elle correspond au nom désormais en mémoire
+    saveGame(next);
+    void game.switchFarm(next).then((done) => {
+      if (done) return;
+      // changement impossible (visite, transition) : on garde la ferme ouverte et son nom
+      if (id) setIdentity(id);
+      game.save();
+      setMsg('Impossible d’ouvrir l’autre ferme pour l’instant. Réessayez dans un moment.');
+    });
+  };
   const ago = last ? Math.round((Date.now() - last) / 60000) : -1;
   return (
     <>
@@ -203,6 +241,23 @@ export function OnlineSettings() {
         </Btn>
         <small class="muted">{msg || (ago < 0 ? 'Prochain envoi en ligne dans un instant.' : ago < 1 ? 'Dernier envoi en ligne : à l’instant.' : `Dernier envoi en ligne : il y a ${ago} min.`)}</small>
       </div>
+      {id && game.persist && !game.visiting && (
+        <>
+          <h5>Autre ferme</h5>
+          {switching ? (
+            <OnlineForm mode="restore" submitLabel="Ouvrir cette ferme" onDone={onSwitch} onCancel={() => setSwitching(false)} cancelLabel="Annuler" />
+          ) : (
+            <>
+              <p class="hint">Ouvrez une autre de vos fermes avec son nom et son code. Celle-ci est d’abord sauvegardée en ligne : vous la retrouverez de la même façon.</p>
+              <div class="actions">
+                <Btn kind="soft" onClick={() => void openSwitch()}>
+                  Se connecter à une autre ferme
+                </Btn>
+              </div>
+            </>
+          )}
+        </>
+      )}
       {prev && (
         <div class="prev-farm">
           <p class="hint">

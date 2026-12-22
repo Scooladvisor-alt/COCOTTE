@@ -82,6 +82,9 @@ export function identity(): Identity | null {
   }
 }
 export function setIdentity(id: Identity) {
+  const before = identity();
+  // une autre ferme s'ouvre : rien de l'ancienne ne doit partir sous ce nouveau nom
+  if (before && before.name.toLowerCase() !== id.name.toLowerCase()) forgetPending();
   try {
     localStorage.setItem(ID_KEY, JSON.stringify(id));
   } catch {
@@ -182,6 +185,13 @@ let lastOk = 0;
 let pushing = false;
 let retry = 0;
 let latest: GameState | null = null;
+
+/** Oublie l'envoi en attente (changement de ferme : il appartenait à l'ancienne). */
+function forgetPending() {
+  if (retry) clearTimeout(retry);
+  retry = 0;
+  latest = null;
+}
 /** Instant de la dernière sauvegarde en ligne réussie (0 : pas encore dans cette session). */
 export const lastPushOk = () => lastOk;
 /** Envoyé au plus toutes les 90 s ; une sauvegarde énorme (> 5,5 Mo) n'est pas envoyée. */
@@ -208,9 +218,10 @@ export async function pushFarm(s: GameState, force = false): Promise<'ok' | 'den
     );
     // trop tôt après le dernier envoi (ou la création du nom) : on réessaie une fois, un peu plus tard
     if (r === 'wait' && !retry) {
+      const owner = id.name;
       retry = setTimeout(() => {
         retry = 0;
-        if (latest) void pushFarm(latest, true);
+        if (latest && identity()?.name === owner) void pushFarm(latest, true);
       }, 21_000) as unknown as number;
     }
     if (r === 'ok') lastOk = Date.now();

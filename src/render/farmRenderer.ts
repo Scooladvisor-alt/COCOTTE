@@ -177,11 +177,11 @@ function henKey(h: Hen) {
 const COOP_DOORS: Record<number, { door: number; sill: number; foot: number }> = Object.fromEntries(
   Object.entries({
     1: { door: 1.55, sill: 0.32, foot: 2.09 },
-    2: { door: 1.65, sill: 0.22, foot: 2.11 },
-    3: { door: 1.72, sill: 0.1, foot: 2.12 },
-    4: { door: 1.78, sill: 0.09, foot: 2.17 },
-    5: { door: 2.2, sill: 0.12, foot: 2.62 },
-    6: { door: 2.66, sill: 0.1, foot: 3.1 },
+    2: { door: 1.61, sill: 0.28, foot: 2.1 },
+    3: { door: 1.67, sill: 0.18, foot: 2.12 },
+    4: { door: 1.77, sill: 0.12, foot: 2.17 },
+    5: { door: 2.21, sill: 0.12, foot: 2.62 },
+    6: { door: 2.67, sill: 0.12, foot: 3.1 },
     // modèles dessinés à l'échelle 1, agrandis COOP_SCALE fois
   }).map(([k, d]) => [k, { door: d.door * COOP_SCALE, sill: d.sill * COOP_SCALE, foot: d.foot * COOP_SCALE }]),
 );

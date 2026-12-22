@@ -15,7 +15,7 @@ import {
   compostBin,
   compostHeap,
   compostPallets,
-  coopBarn,
+  coopWood,
   coopCabin,
   coopModern,
   coopModernLarge,
@@ -23,7 +23,7 @@ import {
   farmShop,
   nurseryHouse,
   coopAviary,
-  coopNormand,
+  coopInsulated,
   dustbathBasin,
   petShopHouse,
   dustbathShelter,
@@ -416,8 +416,8 @@ function coopModel(level: number): BuildingView {
   const parts: THREE.BufferGeometry[] = [slab(W, D, level >= 4 ? 0xd6d8da : 0xe2d3b5)];
   const windows: THREE.Mesh[] = [];
   if (level === 1) coopCabin(parts, windows);
-  else if (level === 2) coopBarn(parts, windows);
-  else if (level === 3) coopNormand(parts, windows);
+  else if (level === 2) coopWood(parts, windows);
+  else if (level === 3) coopInsulated(parts, windows);
   else if (level === 4) coopModern(parts, windows);
   else if (level === 5) coopModernLarge(parts, windows);
   else coopAviary(parts, windows);
@@ -428,14 +428,14 @@ function coopModel(level: number): BuildingView {
     level === 1
       ? [0.32, 0.44, 1.5, 0.75, 1.598]
       : level === 2
-        ? [0.34, 0.52, 1.5, 0.78, 1.692]
+        ? [0.32, 0.46, 1.5, 0.74, 1.66]
         : level === 3
-          ? [0.38, 0.58, 1.5, 0.74, 1.758]
+          ? [0.36, 0.58, 1.5, 0.76, 1.72]
           : level === 4
-            ? [0.42, 0.53, 1.5, 0.62, 1.81]
+            ? [0.42, 0.5, 1.5, 0.62, 1.815]
             : level === 5
-              ? [0.44, 0.5, 2, 0.62, 2.22]
-              : [0.4, 0.54, 2.5, 0.64, 2.68];
+              ? [0.44, 0.5, 2, 0.62, 2.255]
+              : [0.4, 0.52, 2.5, 0.64, 2.715];
   const door = trapDoor(...at);
   const autoKitG = autoKit(...at);
   g.add(door, autoKitG);

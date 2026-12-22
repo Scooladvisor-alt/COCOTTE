@@ -1,6 +1,6 @@
-// Poulaillers et réserves à œufs, un modèle par niveau : cabane sur pilotis au toit de tôle,
-// poulailler de planches rouges à volets verts et girouette, chaumière normande à colombages et
-// lanternon, bâtiment d'élevage moderne (panneaux solaires, ventilateurs, trappe automatique) ;
+// Poulaillers et réserves à œufs, un modèle par niveau : cabane sur pilotis au toit de tôle, la
+// même agrandie sous un toit à deux pans, poulailler isolé en clins de bois et tuiles, poulailler
+// moderne en mélèze et bac acier rouge (panneaux solaires, ventilateurs), en grand puis en long ;
 // garde-manger en planches, cellier à persiennes et son étagère, chambre froide, entrepôt
 // réfrigéré à quai de chargement. Volumes simples fusionnés, détails en légère saillie
 // (planches, colombages, tuiles…) visibles sous l'angle de la caméra (façade +z, côté +x).
@@ -251,8 +251,9 @@ function gableRoof(parts: Parts, o: RoofOpts): Roof {
     }
     if (o.rive !== undefined)
       for (const ex of [-1, 1]) {
-        const [y, z] = at(side, len / 2, t / 2);
-        parts.push(box(0.045, 0.11, len + 0.02, o.rive, [o.cx + ex * (W / 2 + 0.02), y, z], r));
+        // assez haute pour couvrir le bout des rangées (leur nez ne dépasse jamais au-dessus)
+        const [y, z] = at(side, len / 2, t / 2 + 0.01);
+        parts.push(box(0.045, 0.13, len + 0.02, o.rive, [o.cx + ex * (W / 2 + 0.02), y, z], r));
       }
   }
   const ridgeY = o.y + o.h + t / Math.cos(slope);
@@ -264,6 +265,123 @@ function gableRoof(parts: Parts, o: RoofOpts): Roof {
 // Repères communs : bâtiment de 3 × 2, façade et trappe vers +z, trappe centrée en x = 1,5 ; la
 // profondeur du mur de façade, la hauteur du seuil et le pied de la rampe suivent COOP_DOORS
 // (farmRenderer.ts) pour que les poules gravissent la rampe et passent la trappe.
+// Une seule famille, qui grandit pas à pas : du bois et un toit rouge à tous les niveaux (tôle
+// ondulée, puis tuiles, puis bac acier rouge tuile), chaque modèle reprend le précédent en plus
+// grand et mieux équipé.
+
+/** Bardage moderne des niveaux 4 à 6 : mélèze à lames verticales, finitions anthracite, toit rouge tuile. */
+const LARCH = 0xbf9f78;
+const LARCH2 = 0xad8d68;
+const LARCH_CORE = 0x4e4239;
+const ANTHRACITE = 0x41464e;
+const STEEL_ROOF = 0xa9533c;
+const STEEL_RIB = 0xb8634a;
+const STEEL_RIDGE = 0x7d3c2d;
+
+/** Pignon (côté +x) bardé de planches verticales qui suivent les deux pentes, sous le toit. */
+function gableBoardsX(parts: Parts, zb: number, zf: number, y1: number, H: number, x: number, a: number, b: number, step: number) {
+  const cz = (zb + zf) / 2;
+  const half = (zf - zb) / 2;
+  boardsX(parts, zb, zf, y1, (z) => Math.max(y1 + 0.012, y1 + H * (1 - (Math.abs(z - cz) + step / 2) / half) - 0.02), x, a, b, step);
+}
+
+/** Clins horizontaux sur une façade tournée vers +z : rangées de planches, chacune avec son nez d'ombre. */
+function lapZ(parts: Parts, x0: number, x1: number, y0: number, y1: number, z: number, a: number, b: number, step = 0.095) {
+  const n = Math.max(1, Math.round((y1 - y0) / step));
+  const h = (y1 - y0) / n;
+  const cx = (x0 + x1) / 2;
+  for (let r = 0; r < n; r++) {
+    const y = y0 + r * h;
+    parts.push(box(x1 - x0, h - 0.01, 0.022, r % 3 === 1 ? b : a, [cx, y + h / 2 + 0.003, z + 0.011]));
+    parts.push(box(x1 - x0, 0.014, 0.03, shade(a, 0.78), [cx, y + 0.009, z + 0.015]));
+  }
+}
+/**
+ * Même chose sur un côté tourné vers +x. width(y), si donné, est la demi-largeur de la rangée autour
+ * du milieu (pignon triangulaire) : la rangée s'arrête là où le toit commence.
+ */
+function lapX(parts: Parts, z0: number, z1: number, y0: number, y1: number, x: number, a: number, b: number, step = 0.095, width?: (y: number) => number) {
+  const n = Math.max(1, Math.round((y1 - y0) / step));
+  const h = (y1 - y0) / n;
+  const cz = (z0 + z1) / 2;
+  for (let r = 0; r < n; r++) {
+    const y = y0 + r * h;
+    const hw = width ? Math.min((z1 - z0) / 2, width(y + h)) : (z1 - z0) / 2;
+    if (hw < 0.03) break;
+    parts.push(box(0.022, h - 0.01, 2 * hw, r % 3 === 1 ? b : a, [x + 0.011, y + h / 2 + 0.003, cz]));
+    parts.push(box(0.03, 0.014, 2 * hw, shade(a, 0.78), [x + 0.015, y + 0.009, cz]));
+  }
+}
+
+/** Corps des poulaillers modernes : longrine de béton, bardage de mélèze, angles et bandeau anthracite. */
+function larchBody(parts: Parts, x0: number, x1: number, zb: number, zf: number, y0: number, y1: number) {
+  const cx = (x0 + x1) / 2;
+  const cz = (zb + zf) / 2;
+  parts.push(box(x1 - x0 + 0.08, y0, zf - zb + 0.08, 0x9aa0a6, [cx, y0 / 2, cz]));
+  parts.push(box(x1 - x0, y1 - y0, zf - zb, LARCH_CORE, [cx, (y0 + y1) / 2, cz]));
+  boardsZ(parts, x0, x1, y0, y1, zf, LARCH, LARCH2, 0.12);
+  boardsX(parts, zb, zf, y0, y1, x1, LARCH, LARCH2, 0.12);
+  for (const [x, z] of [
+    [x0 + 0.005, zf + 0.02],
+    [x1 + 0.02, zf + 0.02],
+    [x1 + 0.02, zb],
+  ])
+    parts.push(box(0.06, y1 - y0, 0.06, ANTHRACITE, [x, (y0 + y1) / 2, z]));
+  parts.push(box(x1 - x0 + 0.06, 0.07, 0.035, ANTHRACITE, [cx, y1 - 0.035, zf + 0.035]));
+  parts.push(box(0.035, 0.07, zf - zb + 0.06, ANTHRACITE, [x1 + 0.035, y1 - 0.035, cz]));
+}
+
+/** Bandeau vitré horizontal sur la façade (+z), de a à b, cadre anthracite en n travées. */
+function glassBandZ(parts: Parts, windows: THREE.Mesh[], a: number, b: number, y: number, zf: number, n: number) {
+  const m = (a + b) / 2;
+  windows.push(glassPane(b - a, 0.2, [m, y, zf + 0.03]));
+  for (const dy of [-0.12, 0.12]) parts.push(box(b - a + 0.06, 0.04, 0.04, ANTHRACITE, [m, y + dy, zf + 0.04]));
+  for (let k = 0; k <= n; k++) parts.push(box(0.03, 0.24, 0.035, ANTHRACITE, [a + (k * (b - a)) / n, y, zf + 0.045]));
+}
+/** Même chose sur le côté (+x), de z = a à b. */
+function glassBandX(parts: Parts, windows: THREE.Mesh[], a: number, b: number, y: number, x1: number, n: number) {
+  const m = (a + b) / 2;
+  windows.push(glassPane(b - a, 0.2, [x1 + 0.03, y, m], Math.PI / 2));
+  for (const dy of [-0.12, 0.12]) parts.push(box(0.04, 0.04, b - a + 0.06, ANTHRACITE, [x1 + 0.04, y + dy, m]));
+  for (let k = 0; k <= n; k++) parts.push(box(0.035, 0.24, 0.03, ANTHRACITE, [x1 + 0.045, y, a + (k * (b - a)) / n]));
+}
+
+/** Ventilateur d'extraction sur le côté (+x). */
+function fanX(parts: Parts, x1: number, y: number, z: number) {
+  parts.push(cyl(0.2, 0.2, 0.07, 16, ANTHRACITE, [x1 + 0.05, y, z], [0, 0, Math.PI / 2]));
+  parts.push(cyl(0.165, 0.165, 0.02, 16, 0x2a2f3a, [x1 + 0.085, y, z], [0, 0, Math.PI / 2]));
+  for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) parts.push(box(0.012, 0.33, 0.018, 0xb7c0c7, [x1 + 0.097, y, z], [a, 0, 0]));
+  parts.push(cyl(0.045, 0.045, 0.03, 10, 0xb7c0c7, [x1 + 0.103, y, z], [0, 0, Math.PI / 2]));
+}
+
+/** Panneau solaire posé sur le pan avant, à la fraction t de la longueur du pan. */
+function solarPanel(parts: Parts, roof: Roof, px: number, t: number, w: number, d: number) {
+  const r: V3 = [roof.slope, 0, 0];
+  const [y, z] = roof.at(1, roof.len * t, 0.1);
+  parts.push(box(w + 0.06, 0.03, d + 0.06, 0xc9ced4, [px, y - 0.012, z], r));
+  parts.push(box(w, 0.03, d, 0x22407a, [px, y, z], r));
+  const [gy, gz] = roof.at(1, roof.len * t, 0.117);
+  for (const dx of [-w / 4, 0, w / 4]) parts.push(box(0.012, 0.01, d, 0x4a6fb5, [px + dx, gy, gz], r));
+  for (const ds of [-d / 4, 0, d / 4]) {
+    const [ly, lz] = roof.at(1, roof.len * t + ds, 0.117);
+    parts.push(box(w, 0.01, 0.012, 0x4a6fb5, [px, ly, lz], r));
+  }
+}
+
+/** Cheminée d'extraction sur le faîtage, avec son chapeau. */
+function chimney(parts: Parts, px: number, ridgeY: number, cz: number, r: number, h: number) {
+  parts.push(cyl(r, r, h, 14, 0xb7c0c7, [px, ridgeY + h / 2 - 0.03, cz]));
+  parts.push(cyl(r * 1.55, r * 1.55, 0.035, 14, ANTHRACITE, [px, ridgeY + h - 0.02, cz]));
+  parts.push(cone(r * 1.62, r * 0.82, 14, ANTHRACITE, [px, ridgeY + h + 0.04, cz]));
+}
+
+/** Gouttière anthracite au bas du pan avant et sa descente au coin. */
+function gutter(parts: Parts, roof: Roof, x0: number, x1: number, zf: number) {
+  const [ey, ez] = roof.at(1, roof.len, 0);
+  parts.push(box(x1 - x0 + 0.2, 0.06, 0.08, ANTHRACITE, [(x0 + x1) / 2, ey - 0.045, ez - 0.02]));
+  parts.push(cyl(0.025, 0.025, ey - 0.1, 8, ANTHRACITE, [x1 + 0.06, (ey + 0.05) / 2, zf + 0.07]));
+  parts.push(box(0.05, 0.04, Math.max(0.02, ez - zf - 0.05), ANTHRACITE, [x1 + 0.06, ey - 0.06, (ez + zf) / 2 + 0.03]));
+}
 
 /** Niveau 1 — cabane sur pilotis, planches et toit de tôle ondulée à une pente. */
 export function coopCabin(parts: Parts, windows: THREE.Mesh[]) {
@@ -312,207 +430,150 @@ export function coopCabin(parts: Parts, windows: THREE.Mesh[]) {
   ramp(parts, 1.5, 0.32, 1.56, 2.09, 0.3, C.plank, C.woodDark);
 }
 
-/** Niveau 2 — poulailler de planches rouges, angles blancs, volets verts, ardoises et girouette. */
-export function coopBarn(parts: Parts, windows: THREE.Mesh[]) {
-  const RED = 0xb5452f;
-  const RED2 = 0xa63f2b;
-  const x0 = 0.29;
-  const x1 = 2.71;
-  const zb = 0.28;
-  const zf = 1.62;
-  const y0 = 0.22;
-  const y1 = 1.2;
+/**
+ * Niveau 2 — la cabane qui a grandi : mêmes planches brutes, même tôle ondulée rouge et mêmes
+ * pilotis que le niveau 1, mais plus longue, sous un vrai toit à deux pans, avec deux fenêtres et un
+ * pondoir plus grand accroché sur le côté.
+ */
+export function coopWood(parts: Parts, windows: THREE.Mesh[]) {
+  const x0 = 0.42;
+  const x1 = 2.58;
+  const zb = 0.38;
+  const zf = 1.58;
+  const yb = 0.28;
+  const y1 = 1.02;
   const cz = (zb + zf) / 2;
+  // paille sous la cabane
+  parts.push(box(2.3, 0.012, 1.34, 0xe6cd86, [1.5, 0.056, cz]));
+  for (let i = 0; i < 14; i++) parts.push(box(0.16, 0.012, 0.02, 0xd4b462, [0.6 + rnd(i) * 1.8, 0.065, 0.45 + rnd(i + 20) * 1.05], [0, rnd(i + 40) * 3, 0]));
+  // pilotis et écharpes (comme la cabane)
+  for (const x of [x0 + 0.08, 1.5, x1 - 0.08]) for (const z of [zb + 0.07, zf - 0.07]) parts.push(box(0.09, yb, 0.09, TIMBER, [x, yb / 2, z]));
+  parts.push(box(0.045, 0.4, 0.035, TIMBER, [x0 + 0.3, 0.14, zf - 0.05], [0, 0, 1.05]));
+  parts.push(box(0.045, 0.4, 0.035, TIMBER, [x1 - 0.3, 0.14, zf - 0.05], [0, 0, -1.05]));
+  parts.push(box(0.035, 0.4, 0.045, TIMBER, [x1 - 0.06, 0.14, cz], [-1.05, 0, 0]));
+  parts.push(box(x1 - x0 + 0.1, 0.06, zf - zb + 0.1, C.woodDark, [1.5, yb - 0.03, cz]));
+  // caisse en planches brutes
+  parts.push(box(x1 - x0, y1 - yb, zf - zb, 0x8a5d36, [1.5, (yb + y1) / 2, cz]));
+  boardsZ(parts, x0, x1, yb, y1, zf, C.wood, 0xc98f52, 0.17);
+  boardsX(parts, zb, zf, yb, y1, x1, C.wood, 0xc98f52, 0.17);
+  for (const [x, z] of [
+    [x0 + 0.01, zf + 0.03],
+    [x1 + 0.03, zf + 0.03],
+    [x1 + 0.03, zb + 0.02],
+  ])
+    parts.push(box(0.065, y1 - yb, 0.065, C.woodDark, [x, (yb + y1) / 2, z]));
+  parts.push(box(x1 - x0 + 0.06, 0.07, 0.035, C.woodDark, [1.5, y1 - 0.03, zf + 0.045]));
+  // toit à deux pans en tôle ondulée rouge, pignon bardé
+  const H = 0.44;
+  gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.16, side: 0.12, a: 0xb8553e, b: 0xa3482f, style: 'ribs', ridge: 0x9a4430, rive: C.woodDark, gable: 0x8a5d36 });
+  gableBoardsX(parts, zb, zf, y1, H, x1, C.wood, 0xc98f52, 0.17);
+  // aération du pignon
+  parts.push(box(0.03, 0.12, 0.22, 0x3b2a20, [x1 + 0.03, y1 + 0.17, cz]));
+  for (let i = 0; i < 3; i++) parts.push(box(0.045, 0.016, 0.2, C.woodDark, [x1 + 0.05, y1 + 0.13 + i * 0.04, cz], [0, 0, -0.6]));
+  parts.push(box(0.035, 0.035, 0.28, C.woodDark, [x1 + 0.04, y1 + 0.245, cz]));
+  // trappe, deux petites fenêtres
+  henDoor(parts, 1.5, yb, 0.74, 0.32, zf + 0.03, C.woodDark);
+  windowZ(parts, windows, 0.86, 0.72, zf + 0.022, 0.26, 0.22, C.woodLight);
+  windowZ(parts, windows, 2.14, 0.72, zf + 0.022, 0.26, 0.22, C.woodLight);
+  // pondoir accroché sur le côté, couvercle de tôle, équerres
+  parts.push(box(0.32, 0.34, 0.72, C.wood, [x1 + 0.16, 0.6, cz]));
+  boardsX(parts, cz - 0.36, cz + 0.36, 0.44, 0.76, x1 + 0.32, C.woodLight, C.wood, 0.155);
+  parts.push(box(0.46, 0.035, 0.82, 0xb8553e, [x1 + 0.19, 0.87, cz], [0, 0, -0.38]));
+  for (const z of [cz - 0.22, cz + 0.22]) {
+    parts.push(box(0.05, 0.03, 0.08, 0x5b5f66, [x1 + 0.04, 0.86, z]));
+    parts.push(box(0.035, 0.24, 0.035, C.woodDark, [x1 + 0.13, 0.36, z], [0, 0, 0.75]));
+  }
+  ramp(parts, 1.5, yb, zf + 0.05, 2.1, 0.32, C.plank, C.woodDark);
+}
+
+/**
+ * Niveau 3 — le même poulailler de bois, en mieux bâti : murs doublés en clins de chêne miel sur un
+ * soubassement de pierre, angles blancs, toit de tuiles rouges (la tôle devient tuile), fenêtres à
+ * petits carreaux et jardinières, lanterne, girouette, pondoir en appentis.
+ */
+export function coopInsulated(parts: Parts, windows: THREE.Mesh[]) {
+  const x0 = 0.34;
+  const x1 = 2.66;
+  const zb = 0.28;
+  const zf = 1.64;
+  const y0 = 0.18;
+  const y1 = 1.14;
+  const cz = (zb + zf) / 2;
+  const A = 0xc8904f;
+  const B = 0xb98243;
+  const CORE = 0x6b4a30;
   parts.push(box(x1 - x0 + 0.06, y0, zf - zb + 0.06, STONE, [1.5, y0 / 2, cz]));
   stones(parts, x0 - 0.03, x1 + 0.03, zb - 0.03, zf + 0.03, y0);
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, 0x6e2a1f, [1.5, (y0 + y1) / 2, cz]));
-  boardsZ(parts, x0, x1, y0, y1, zf, RED, RED2, 0.15);
-  boardsX(parts, zb, zf, y0, y1, x1, RED, RED2, 0.15);
+  parts.push(box(x1 - x0, y1 - y0, zf - zb, CORE, [1.5, (y0 + y1) / 2, cz]));
+  lapZ(parts, x0, x1, y0, y1, zf, A, B);
+  lapX(parts, zb, zf, y0, y1, x1, A, B);
   for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
+    [x0, zf + 0.02],
+    [x1 + 0.02, zf + 0.02],
+    [x1 + 0.02, zb],
   ])
-    parts.push(box(0.075, y1 - y0 + 0.02, 0.075, TRIM, [x, (y0 + y1) / 2, z]));
+    parts.push(box(0.075, y1 - y0, 0.075, TRIM, [x, (y0 + y1) / 2, z]));
   parts.push(box(x1 - x0 + 0.08, 0.06, 0.04, TRIM, [1.5, y1 - 0.03, zf + 0.04]));
   parts.push(box(0.04, 0.06, zf - zb + 0.08, TRIM, [x1 + 0.04, y1 - 0.03, cz]));
-  const roof = gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.68, over: 0.16, side: 0.14, a: 0x6b7682, b: 0x5f6a76, n: 7, ridge: 0x4f5862, rive: TRIM, gable: RED });
-  // ventilation du pignon, girouette
-  parts.push(box(0.03, 0.22, 0.34, TRIM, [x1 + 0.015, y1 + 0.26, cz]));
-  for (let i = 0; i < 4; i++) parts.push(box(0.03, 0.025, 0.28, 0x4a3328, [x1 + 0.025, y1 + 0.18 + i * 0.05, cz], [0.5, 0, 0]));
-  weathervane(parts, 2.25, roof.ridgeY, cz);
-  // trappe, fenêtres à volets, lanterne, enseigne
-  henDoor(parts, 1.5, 0.22, 0.78, 0.34, zf + 0.026, TRIM);
-  windowZ(parts, windows, 0.72, 0.82, zf + 0.022, 0.32, 0.28, TRIM, { shutters: 0x3f7d4f });
-  windowZ(parts, windows, 2.28, 0.82, zf + 0.022, 0.32, 0.28, TRIM, { shutters: 0x3f7d4f });
-  lantern(parts, windows, 1.86, 0.96, zf + 0.02);
-  eggSign(parts, 1.5, 0.96, zf + 0.04, TRIM);
-  // pondoir en appentis sur le côté
-  parts.push(box(0.3, 0.42, 0.8, RED, [x1 + 0.15, 0.6, cz]));
-  boardsX(parts, cz - 0.4, cz + 0.4, 0.39, 0.81, x1 + 0.3, RED, RED2, 0.16);
-  parts.push(box(0.44, 0.04, 0.94, 0x6b7682, [x1 + 0.18, 0.86, cz], [0, 0, -0.35]));
-  parts.push(box(0.04, 0.05, 0.94, TRIM, [x1 + 0.39, 0.79, cz]));
-  ramp(parts, 1.5, 0.22, 1.67, 2.11, 0.34, C.plank, C.woodDark);
+  // toit de tuiles, pignon en clins, abat-vent, girouette
+  const H = 0.58;
+  const roof = gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.17, side: 0.14, a: 0xb8603f, b: 0xa9553a, n: 7, ridge: 0x8c4a33, rive: TRIM, gable: CORE });
+  const half = (zf - zb) / 2;
+  lapX(parts, zb, zf, y1, y1 + H, x1, A, B, 0.095, (y) => half * (1 - (y - y1) / H) - 0.07);
+  parts.push(box(0.03, 0.22, 0.32, TRIM, [x1 + 0.03, y1 + 0.25, cz]));
+  parts.push(box(0.012, 0.18, 0.27, 0x3b2a20, [x1 + 0.05, y1 + 0.25, cz]));
+  for (let i = 0; i < 4; i++) parts.push(box(0.05, 0.018, 0.26, 0x4a3328, [x1 + 0.05, y1 + 0.17 + i * 0.05, cz], [0, 0, -0.6]));
+  weathervane(parts, 2.25, roof.ridgeY, cz, 0.85);
+  // trappe, fenêtres fleuries, lanterne
+  henDoor(parts, 1.5, y0, 0.76, 0.36, zf + 0.03, TRIM);
+  for (const x of [0.74, 2.26]) {
+    farmWindow(parts, windows, x, 0.8, zf + 0.012, 0.34, 0.28);
+    flowerBox(parts, x, 0.565, zf + 0.12, 0.48, Math.round(x * 10));
+  }
+  lantern(parts, windows, 1.9, 0.68, zf + 0.02);
+  // côté : fenêtre et pondoir en appentis couvert de tuiles
+  farmWindow(parts, windows, x1 + 0.012, 0.82, 0.54, 0.28, 0.26, true);
+  const nz = 1.17;
+  parts.push(box(0.26, 0.4, 0.7, A, [x1 + 0.13, 0.59, nz]));
+  lapX(parts, nz - 0.35, nz + 0.35, 0.39, 0.79, x1 + 0.26, A, B);
+  parts.push(box(0.38, 0.04, 0.84, 0xb8603f, [x1 + 0.15, 0.88, nz], [0, 0, -0.35]));
+  parts.push(box(0.035, 0.05, 0.84, TRIM, [x1 + 0.315, 0.815, nz]));
+  ramp(parts, 1.5, y0, zf + 0.05, 2.12, 0.36, C.plank, C.woodDark);
 }
 
-/** Niveau 3 — chaumière normande : enduit, colombages, tuiles plates, lanternon, fleurs. */
-export function coopNormand(parts: Parts, windows: THREE.Mesh[]) {
-  const x0 = 0.15;
-  const x1 = 2.85;
-  const zb = 0.2;
-  const zf = 1.7;
-  const y0 = 0.12;
-  const y1 = 1.22;
-  const cz = (zb + zf) / 2;
-  parts.push(box(x1 - x0 + 0.06, y0, zf - zb + 0.06, STONE, [1.5, y0 / 2, cz]));
-  stones(parts, x0 - 0.03, x1 + 0.03, zb - 0.03, zf + 0.03, y0);
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, PLASTER, [1.5, (y0 + y1) / 2, cz]));
-  // colombages de la façade
-  const tw = 0.065;
-  const tz = zf + 0.014;
-  const beam = (xa: number, xb: number, y: number) => parts.push(box(xb - xa, tw, 0.03, TIMBER, [(xa + xb) / 2, y, tz]));
-  const post = (x: number, ya: number, yb: number) => parts.push(box(tw, yb - ya, 0.03, TIMBER, [x, (ya + yb) / 2, tz]));
-  const brace = (xa: number, ya: number, xb: number, yb: number) =>
-    parts.push(box(tw, Math.hypot(xb - xa, yb - ya), 0.028, TIMBER, [(xa + xb) / 2, (ya + yb) / 2, tz - 0.002], [0, 0, -Math.atan2(xb - xa, yb - ya)]));
-  const yS = y0 + 0.035;
-  const yT = y1 - 0.035;
-  beam(x0, 1.27, yS);
-  beam(1.73, x1, yS);
-  beam(x0, x1, yT);
-  for (const [a, b] of [
-    [x0, 1.27],
-    [1.73, x1],
-  ]) {
-    beam(a, b, 0.62);
-    beam(a, b, 1.02);
-    // croix de Saint-André sous les fenêtres
-    brace(a + 0.08, yS + 0.02, b - 0.08, 0.6);
-    brace(b - 0.08, yS + 0.02, a + 0.08, 0.6);
-  }
-  beam(1.27, 1.73, 0.8);
-  for (const x of [x0 + 0.03, 1.27, 1.73, x1 - 0.03]) post(x, y0, y1);
-  for (const x of [0.38, 0.86, 2.14, 2.62]) post(x, 0.62, 1.02);
-  for (const x of [0.62, 2.38, 1.5]) post(x, x === 1.5 ? 0.8 : 1.02, yT);
-  // colombages du côté
-  const sx = x1 + 0.014;
-  const beamX = (za: number, zz: number, y: number) => parts.push(box(0.03, tw, zz - za, TIMBER, [sx, y, (za + zz) / 2]));
-  const postX = (z: number, ya: number, yb: number) => parts.push(box(0.03, yb - ya, tw, TIMBER, [sx, (ya + yb) / 2, z]));
-  const braceX = (za: number, ya: number, zz: number, yb: number) =>
-    parts.push(box(0.028, Math.hypot(zz - za, yb - ya), tw, TIMBER, [sx - 0.002, (ya + yb) / 2, (za + zz) / 2], [Math.atan2(zz - za, yb - ya), 0, 0]));
-  beamX(zb, zf, yS);
-  beamX(zb, zf, 0.68);
-  beamX(zb, zf, yT);
-  for (const z of [zb + 0.03, cz, zf - 0.03]) postX(z, y0, y1);
-  braceX(zb + 0.08, yS + 0.02, cz - 0.06, 0.66);
-  braceX(zf - 0.08, yS + 0.02, cz + 0.06, 0.66);
-  braceX(cz + 0.06, 0.7, zf - 0.08, yT - 0.02);
-  windowX(parts, windows, x1, 0.94, (zb + cz) / 2, 0.3, 0.24, TRIM);
-  // pignon enduit, poinçon, œil-de-bœuf
-  const roof = gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.95, over: 0.18, side: 0.16, a: 0xb8603f, b: 0xa9553a, n: 8, ridge: 0x8c4a33, rive: TIMBER, gable: PLASTER });
-  parts.push(box(0.03, 0.9, tw, TIMBER, [sx, y1 + 0.45, cz]));
-  parts.push(box(0.03, tw, zf - zb - 0.2, TIMBER, [sx, y1 + 0.03, cz]));
-  windows.push(glassPane(0.18, 0.18, [x1 + 0.02, y1 + 0.38, cz - 0.3], Math.PI / 2));
-  parts.push(box(0.03, 0.26, 0.26, TRIM, [x1 + 0.01, y1 + 0.38, cz - 0.3]));
-  // épis de faîtage et lanternon d'aération (avec sa girouette)
-  for (const ex of [x0 - 0.12, x1 + 0.12]) {
-    parts.push(cyl(0.035, 0.05, 0.12, 6, 0x8c4a33, [ex, roof.ridgeY + 0.04, cz]));
-    parts.push(cone(0.04, 0.16, 6, 0x8c4a33, [ex, roof.ridgeY + 0.18, cz]));
-  }
-  parts.push(box(0.38, 0.3, 0.38, PLASTER, [1.5, roof.ridgeY + 0.08, cz]));
-  for (let i = 0; i < 3; i++) {
-    parts.push(box(0.28, 0.025, 0.03, TIMBER, [1.5, roof.ridgeY + 0.03 + i * 0.07, cz + 0.2], [0.5, 0, 0]));
-    parts.push(box(0.03, 0.025, 0.28, TIMBER, [1.7, roof.ridgeY + 0.03 + i * 0.07, cz], [0, 0, -0.5]));
-  }
-  parts.push(cone(0.34, 0.28, 4, 0xa9553a, [1.5, roof.ridgeY + 0.37, cz], [0, Math.PI / 4, 0]));
-  weathervane(parts, 1.5, roof.ridgeY + 0.5, cz, 0.75);
-  // trappe, fenêtres fleuries
-  henDoor(parts, 1.5, 0.16, 0.74, 0.38, zf + 0.025, TIMBER);
-  windowZ(parts, windows, 0.62, 0.82, zf + 0.03, 0.4, 0.3, TRIM, { flowers: true });
-  windowZ(parts, windows, 2.38, 0.82, zf + 0.03, 0.4, 0.3, TRIM, { flowers: true });
-  // roses trémières le long de la façade
-  for (const [hx, hz, c] of [
-    [0.3, 1.86, 0xe85d75],
-    [0.42, 1.9, 0xf3eee4],
-    [2.62, 1.88, 0xd9534f],
-  ] as const) {
-    parts.push(cyl(0.012, 0.016, 0.82, 4, 0x5f9a4a, [hx, 0.46, hz]));
-    parts.push(ico(0.08, 0, 0x6ea84f, [hx, 0.1, hz]));
-    for (let k = 0; k < 6; k++) parts.push(ico(0.045 - k * 0.004, 0, c, [hx + (k % 2 ? 0.03 : -0.03), 0.42 + k * 0.08, hz + 0.02]));
-  }
-  ramp(parts, 1.5, 0.1, 1.74, 2.12, 0.38, C.plank, C.woodDark);
-}
-
-/** Niveau 4 — bâtiment d'élevage moderne : panneaux isolés, bac acier, solaire, ventilation. */
-/** Palette commune aux poulaillers modernes (niveaux 4, 5 et 6) : ils forment une même famille. */
-const MODERN_PANEL = 0xeef1f4;
-const MODERN_SEAM = 0xd3d9e0;
-const MODERN_FRAME = 0x5b6170;
-const MODERN_BAND = 0x3d4a63;
-
+/**
+ * Niveau 4 — le poulailler se modernise sans changer de famille : bardage de mélèze à lames
+ * verticales sur longrine de béton, toit en bac acier rouge tuile (la couleur des toits précédents),
+ * bandeaux vitrés, deux panneaux solaires, un ventilateur, écran de contrôle et rampe de béton.
+ */
 export function coopModern(parts: Parts, windows: THREE.Mesh[]) {
-  const x0 = 0.1;
-  const x1 = 2.9;
-  const zb = 0.15;
-  const zf = 1.75;
-  const y0 = 0.1;
-  const y1 = 1.28;
+  const x0 = 0.14;
+  const x1 = 2.86;
+  const zb = 0.18;
+  const zf = 1.74;
+  const y0 = 0.12;
+  const y1 = 1.24;
   const cz = (zb + zf) / 2;
-  const PANEL = MODERN_PANEL;
-  const SEAM = MODERN_SEAM;
-  const FRAME = MODERN_FRAME;
-  parts.push(box(x1 - x0 + 0.06, y0, zf - zb + 0.06, 0x8e939b, [1.5, y0 / 2, cz]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, PANEL, [1.5, (y0 + y1) / 2, cz]));
-  for (let x = x0 + 0.35; x < x1 - 0.1; x += 0.35) parts.push(box(0.022, y1 - y0, 0.016, SEAM, [x, (y0 + y1) / 2, zf + 0.008]));
-  for (let z = zb + 0.32; z < zf - 0.1; z += 0.32) parts.push(box(0.016, y1 - y0, 0.022, SEAM, [x1 + 0.008, (y0 + y1) / 2, z]));
-  parts.push(box(x1 - x0 + 0.02, 0.1, zf - zb + 0.02, MODERN_BAND, [1.5, y1 - 0.05, cz]));
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.05, y1 - y0, 0.05, 0xc9ced4, [x, (y0 + y1) / 2, z]));
-  // bandeaux vitrés
-  windows.push(glassPane(2.3, 0.2, [1.5, 1.02, zf + 0.012]));
-  for (const y of [0.9, 1.14]) parts.push(box(2.38, 0.04, 0.04, FRAME, [1.5, y, zf + 0.02]));
-  for (let i = 0; i <= 6; i++) parts.push(box(0.03, 0.24, 0.035, FRAME, [0.35 + (i * 2.3) / 6, 1.02, zf + 0.025]));
-  windows.push(glassPane(1.24, 0.2, [x1 + 0.012, 1.02, cz], Math.PI / 2));
-  for (const y of [0.9, 1.14]) parts.push(box(0.04, 0.04, 1.32, FRAME, [x1 + 0.02, y, cz]));
-  for (let i = 0; i <= 3; i++) parts.push(box(0.035, 0.24, 0.03, FRAME, [x1 + 0.025, 1.02, cz - 0.62 + (i * 1.24) / 3]));
-  // ventilateurs d'extraction sur le côté
-  for (const z of [0.55, 1.35]) {
-    parts.push(cyl(0.2, 0.2, 0.07, 16, FRAME, [x1 + 0.035, 0.52, z], [0, 0, Math.PI / 2]));
-    parts.push(cyl(0.165, 0.165, 0.02, 16, 0x2a2f3a, [x1 + 0.07, 0.52, z], [0, 0, Math.PI / 2]));
-    for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) parts.push(box(0.012, 0.33, 0.018, 0xb7c0c7, [x1 + 0.082, 0.52, z], [a, 0, 0]));
-    parts.push(cyl(0.045, 0.045, 0.03, 10, 0xb7c0c7, [x1 + 0.088, 0.52, z], [0, 0, Math.PI / 2]));
-  }
-  // toit en bac acier, panneaux solaires, faîtière ventilée
-  const roof = gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.5, over: 0.12, side: 0.1, a: 0x939da7, b: 0x838d97, style: 'ribs', ridge: 0x6b7580, rive: 0x6b7580, gable: PANEL });
-  const r: V3 = [roof.slope, 0, 0];
-  for (const px of [0.62, 1.5, 2.38]) {
-    const [y, z] = roof.at(1, roof.len * 0.47, 0.1);
-    parts.push(box(0.8, 0.03, 0.66, 0xc9ced4, [px, y - 0.012, z], r));
-    parts.push(box(0.74, 0.03, 0.6, 0x22407a, [px, y, z], r));
-    const [gy, gz] = roof.at(1, roof.len * 0.47, 0.117);
-    for (const dx of [-0.185, 0, 0.185]) parts.push(box(0.012, 0.01, 0.6, 0x4a6fb5, [px + dx, gy, gz], r));
-    for (const ds of [-0.15, 0, 0.15]) {
-      const [ly, lz] = roof.at(1, roof.len * 0.47 + ds, 0.117);
-      parts.push(box(0.74, 0.01, 0.012, 0x4a6fb5, [px, ly, lz], r));
-    }
-  }
-  parts.push(box(2.5, 0.07, 0.2, 0x6b7580, [1.5, roof.ridgeY + 0.02, cz]));
-  for (let i = 0; i < 8; i++) parts.push(box(0.12, 0.05, 0.21, 0x3d4550, [0.4 + i * 0.31, roof.ridgeY + 0.02, cz]));
-  parts.push(cyl(0.12, 0.12, 0.03, 14, FRAME, [x1 + 0.015, y1 + 0.2, cz], [0, 0, Math.PI / 2]));
-  // gouttière et descente
-  const [ey, ez] = roof.at(1, roof.len, 0);
-  parts.push(box(x1 - x0 + 0.2, 0.06, 0.08, 0xc9ccd1, [1.5, ey - 0.045, ez - 0.02]));
-  parts.push(cyl(0.025, 0.025, ey - 0.1, 8, 0xc9ccd1, [x1 + 0.06, (ey + 0.05) / 2, zf + 0.06]));
-  parts.push(box(0.05, 0.04, ez - zf - 0.04, 0xc9ccd1, [x1 + 0.06, ey - 0.06, (ez + zf) / 2 + 0.02]));
+  larchBody(parts, x0, x1, zb, zf, y0, y1);
+  // bandeaux vitrés (au-dessus de la trappe automatique) et ventilateur sur le côté
+  glassBandZ(parts, windows, 0.3, 0.92, 0.88, zf, 3);
+  glassBandZ(parts, windows, 1.86, 2.7, 0.88, zf, 3);
+  glassBandX(parts, windows, 0.34, 1.06, 0.98, x1, 3);
+  fanX(parts, x1, 0.52, 1.4);
+  // toit en bac acier, pignon bardé, panneaux solaires, lanterneau d'aération
+  const H = 0.5;
+  const roof = gableRoof(parts, { cx: 1.5, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.13, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
+  gableBoardsX(parts, zb, zf, y1, H, x1, LARCH, LARCH2, 0.12);
+  for (const px of [1.02, 1.98]) solarPanel(parts, roof, px, 0.47, 0.8, 0.66);
+  parts.push(box(1.4, 0.08, 0.2, ANTHRACITE, [1.5, roof.ridgeY + 0.03, cz]));
+  for (let i = 0; i < 5; i++) parts.push(box(0.14, 0.05, 0.21, 0x2c3037, [0.98 + i * 0.26, roof.ridgeY + 0.03, cz]));
+  gutter(parts, roof, x0, x1, zf);
   // trappe assez haute pour un coq, écran de contrôle, rampe de béton rainurée jusqu'au sol
   // (le moteur de la trappe automatique est un kit à part, posé à l'achat : models.ts)
-  henDoor(parts, 1.5, 0.09, 0.62, 0.42, zf + 0.012, FRAME);
-  parts.push(box(0.22, 0.17, 0.02, 0x2a2f3a, [2.02, 0.62, zf + 0.012]));
-  windows.push(glassPane(0.17, 0.12, [2.02, 0.62, zf + 0.025], 0, 0.012));
-  ramp(parts, 1.5, 0.09, zf + 0.01, 2.17, 0.52, 0xc4c7cb, 0xaeb2b7);
+  henDoor(parts, 1.5, y0, 0.62, 0.42, zf + 0.028, ANTHRACITE);
+  parts.push(box(0.22, 0.17, 0.02, 0x2a2f3a, [2.02, 0.62, zf + 0.034]));
+  windows.push(glassPane(0.17, 0.12, [2.02, 0.62, zf + 0.047], 0, 0.012));
+  ramp(parts, 1.5, y0, zf + 0.04, 2.17, 0.5, 0xc4c7cb, 0xaeb2b7);
 }
 
 /**
@@ -538,10 +599,9 @@ function farmWindow(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z
 }
 
 /**
- * Niveau 5 — grand poulailler moderne (dessiné sur 4 × 2,5) : la suite directe du niveau 4, en plus
- * grand. Mêmes panneaux isolés, même bandeau bleu nuit et même toit en bac acier, avec des panneaux
- * solaires en plus, une faîtière ventilée, deux cheminées d'extraction et une petite trémie de grain,
- * annonce du silo du niveau 6. Trappe et rampe de béton au centre de la façade.
+ * Niveau 5 — grand poulailler moderne (dessiné sur 4 × 2,5) : le niveau 4 en plus grand. Même
+ * mélèze, même bac acier rouge tuile, quatre panneaux solaires, trois ventilateurs et deux cheminées
+ * d'extraction sur le faîtage.
  */
 export function coopModernLarge(parts: Parts, windows: THREE.Mesh[]) {
   const x0 = 0.12;
@@ -552,85 +612,29 @@ export function coopModernLarge(parts: Parts, windows: THREE.Mesh[]) {
   const y1 = 1.36;
   const cx = 2;
   const cz = (zb + zf) / 2;
-  // longrine de béton, panneaux isolés et leurs joints, bandeaux du haut et du bas
-  parts.push(box(x1 - x0 + 0.08, y0, zf - zb + 0.08, 0x8e939b, [cx, y0 / 2, cz]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, MODERN_PANEL, [cx, (y0 + y1) / 2, cz]));
-  for (let x = x0 + 0.32; x < x1 - 0.1; x += 0.32) parts.push(box(0.02, y1 - y0, 0.016, MODERN_SEAM, [x, (y0 + y1) / 2, zf + 0.008]));
-  for (let z = zb + 0.32; z < zf - 0.1; z += 0.32) parts.push(box(0.016, y1 - y0, 0.02, MODERN_SEAM, [x1 + 0.008, (y0 + y1) / 2, z]));
-  parts.push(box(x1 - x0 + 0.02, 0.1, zf - zb + 0.02, MODERN_BAND, [cx, y1 - 0.05, cz]));
-  parts.push(box(x1 - x0 + 0.02, 0.05, 0.04, MODERN_BAND, [cx, y0 + 0.05, zf + 0.02]));
-  parts.push(box(0.04, 0.05, zf - zb + 0.02, MODERN_BAND, [x1 + 0.02, y0 + 0.05, cz]));
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.05, y1 - y0, 0.05, 0xc9ced4, [x, (y0 + y1) / 2, z]));
-  // bandeaux vitrés sur la façade (coupés par la trappe) et le côté
-  for (const [a, b] of [
-    [0.34, 1.62],
-    [2.38, 3.66],
-  ]) {
-    windows.push(glassPane(b - a, 0.2, [(a + b) / 2, 1.06, zf + 0.012]));
-    for (const y of [0.94, 1.18]) parts.push(box(b - a + 0.06, 0.04, 0.04, MODERN_FRAME, [(a + b) / 2, y, zf + 0.02]));
-    for (let k = 0; k <= 4; k++) parts.push(box(0.03, 0.24, 0.035, MODERN_FRAME, [a + (k * (b - a)) / 4, 1.06, zf + 0.025]));
-  }
-  windows.push(glassPane(1.56, 0.2, [x1 + 0.012, 1.06, cz], Math.PI / 2));
-  for (const y of [0.94, 1.18]) parts.push(box(0.04, 0.04, 1.64, MODERN_FRAME, [x1 + 0.02, y, cz]));
-  for (let k = 0; k <= 4; k++) parts.push(box(0.035, 0.24, 0.03, MODERN_FRAME, [x1 + 0.025, 1.06, cz - 0.78 + (k * 1.56) / 4]));
-  // ventilateurs d'extraction sur le côté
-  for (const z of [0.62, 1.2, 1.78]) {
-    parts.push(cyl(0.2, 0.2, 0.07, 16, MODERN_FRAME, [x1 + 0.035, 0.52, z], [0, 0, Math.PI / 2]));
-    parts.push(cyl(0.165, 0.165, 0.02, 16, 0x2a2f3a, [x1 + 0.07, 0.52, z], [0, 0, Math.PI / 2]));
-    for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) parts.push(box(0.012, 0.33, 0.018, 0xb7c0c7, [x1 + 0.082, 0.52, z], [a, 0, 0]));
-    parts.push(cyl(0.045, 0.045, 0.03, 10, 0xb7c0c7, [x1 + 0.088, 0.52, z], [0, 0, Math.PI / 2]));
-  }
-  // toit en bac acier, panneaux solaires, faîtière ventilée, cheminées d'extraction
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.56, over: 0.14, side: 0.1, a: 0x939da7, b: 0x838d97, style: 'ribs', ridge: 0x6b7580, rive: 0x6b7580, gable: MODERN_PANEL });
-  const r: V3 = [roof.slope, 0, 0];
-  for (const px of [0.72, 1.57, 2.43, 3.28]) {
-    const [y, z] = roof.at(1, roof.len * 0.48, 0.1);
-    parts.push(box(0.76, 0.03, 0.7, 0xc9ced4, [px, y - 0.012, z], r));
-    parts.push(box(0.7, 0.03, 0.64, 0x22407a, [px, y, z], r));
-    const [gy, gz] = roof.at(1, roof.len * 0.48, 0.117);
-    for (const dx of [-0.175, 0, 0.175]) parts.push(box(0.012, 0.01, 0.64, 0x4a6fb5, [px + dx, gy, gz], r));
-    for (const ds of [-0.16, 0, 0.16]) {
-      const [ly, lz] = roof.at(1, roof.len * 0.48 + ds, 0.117);
-      parts.push(box(0.7, 0.01, 0.012, 0x4a6fb5, [px, ly, lz], r));
-    }
-  }
-  parts.push(box(x1 - x0 - 0.3, 0.07, 0.2, 0x6b7580, [cx, roof.ridgeY + 0.02, cz]));
-  for (let i = 0; i < 10; i++) parts.push(box(0.12, 0.05, 0.21, 0x3d4550, [0.5 + i * 0.334, roof.ridgeY + 0.02, cz]));
-  for (const px of [1.15, 2.85]) {
-    parts.push(cyl(0.11, 0.11, 0.34, 14, 0xb7c0c7, [px, roof.ridgeY + 0.14, cz]));
-    parts.push(cyl(0.17, 0.17, 0.035, 14, 0x8e939b, [px, roof.ridgeY + 0.33, cz]));
-    parts.push(cone(0.18, 0.09, 14, 0x8e939b, [px, roof.ridgeY + 0.39, cz]));
-  }
-  // gouttière et descente
-  const [ey, ez] = roof.at(1, roof.len, 0);
-  parts.push(box(x1 - x0 + 0.22, 0.06, 0.08, 0xc9ccd1, [cx, ey - 0.045, ez - 0.02]));
-  parts.push(cyl(0.025, 0.025, ey - 0.1, 8, 0xc9ccd1, [x1 + 0.06, (ey + 0.05) / 2, zf + 0.06]));
-  parts.push(box(0.05, 0.04, ez - zf - 0.04, 0xc9ccd1, [x1 + 0.06, ey - 0.06, (ez + zf) / 2 + 0.02]));
-  // trappe, écran de contrôle, rampe de béton rainurée (mêmes que le niveau 4)
-  henDoor(parts, cx, 0.12, 0.62, 0.44, zf + 0.012, MODERN_FRAME);
-  parts.push(box(0.22, 0.17, 0.02, 0x2a2f3a, [cx + 0.5, 0.62, zf + 0.012]));
-  windows.push(glassPane(0.17, 0.12, [cx + 0.5, 0.62, zf + 0.025], 0, 0.012));
-  ramp(parts, cx, 0.12, zf + 0.01, 2.62, 0.5, 0xc4c7cb, 0xaeb2b7);
-  // petite trémie à grain sur pieds et sa vis, contre le pignon arrière
-  const hx = 0.6;
-  const hz = zb - 0.02;
-  for (const dx of [-0.13, 0.13]) parts.push(box(0.04, 0.42, 0.04, 0x8e939b, [hx + dx, 0.21, hz - 0.02]));
-  parts.push(cone(0.2, 0.2, 14, 0xd9dee2, [hx, 0.5, hz - 0.02], [Math.PI, 0, 0]));
-  parts.push(cyl(0.21, 0.21, 0.6, 16, 0xeef1f3, [hx, 0.9, hz - 0.02]));
-  parts.push(cyl(0.213, 0.213, 0.02, 16, MODERN_BAND, [hx, 0.9, hz - 0.02]));
-  parts.push(cone(0.23, 0.2, 16, 0xc9ced3, [hx, 1.3, hz - 0.02]));
+  larchBody(parts, x0, x1, zb, zf, y0, y1);
+  glassBandZ(parts, windows, 0.34, 1.4, 0.9, zf, 4);
+  glassBandZ(parts, windows, 2.38, 3.66, 0.9, zf, 4);
+  glassBandX(parts, windows, 0.4, 1.4, 1.02, x1, 3);
+  for (const z of [0.62, 1.22, 1.82]) fanX(parts, x1, 0.52, z);
+  const H = 0.56;
+  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.14, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
+  gableBoardsX(parts, zb, zf, y1, H, x1, LARCH, LARCH2, 0.12);
+  for (const px of [0.72, 1.57, 2.43, 3.28]) solarPanel(parts, roof, px, 0.48, 0.76, 0.7);
+  parts.push(box(x1 - x0 - 0.3, 0.08, 0.2, ANTHRACITE, [cx, roof.ridgeY + 0.03, cz]));
+  for (let i = 0; i < 10; i++) parts.push(box(0.12, 0.05, 0.21, 0x2c3037, [0.5 + i * 0.334, roof.ridgeY + 0.03, cz]));
+  for (const px of [1.15, 2.85]) chimney(parts, px, roof.ridgeY, cz, 0.11, 0.34);
+  gutter(parts, roof, x0, x1, zf);
+  henDoor(parts, cx, y0, 0.62, 0.44, zf + 0.028, ANTHRACITE);
+  parts.push(box(0.22, 0.17, 0.02, 0x2a2f3a, [cx + 0.5, 0.62, zf + 0.034]));
+  windows.push(glassPane(0.17, 0.12, [cx + 0.5, 0.62, zf + 0.047], 0, 0.012));
+  ramp(parts, cx, y0, zf + 0.04, 2.62, 0.5, 0xc4c7cb, 0xaeb2b7);
 }
 
 /**
- * Niveau 6 — bâtiment avicole plein air (dessiné sur 5 × 3) : long bâtiment en panneaux isolants
- * sur longrine de béton, bandeaux vitrés, plusieurs trappes de sortie (celle du centre a sa rampe),
- * toit en bac acier avec cheminées d'extraction et panneaux solaires, silo à grain et local
- * technique au bout, avec sa vis d'alimentation.
+ * Niveau 6 — bâtiment avicole plein air (dessiné sur 5 × 3) : la même construction de mélèze et de
+ * bac acier rouge tuile, en long. Trois trappes de sortie (celle du centre a sa rampe), cheminées
+ * d'extraction, panneaux solaires, local technique au bout et silo à grain avec sa vis.
  */
 export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
   const x0 = 0.1;
@@ -641,67 +645,40 @@ export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
   const y1 = 1.32;
   const cx = (x0 + x1) / 2;
   const cz = (zb + zf) / 2;
-  const PANEL = MODERN_PANEL;
-  const SEAM = MODERN_SEAM;
-  const FRAME = MODERN_FRAME;
-  parts.push(box(x1 - x0 + 0.08, y0, zf - zb + 0.08, 0x9aa0a6, [cx, y0 / 2, cz]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, PANEL, [cx, (y0 + y1) / 2, cz]));
-  for (let x = x0 + 0.3; x < x1 - 0.1; x += 0.3) parts.push(box(0.02, y1 - y0, 0.014, SEAM, [x, (y0 + y1) / 2, zf + 0.007]));
-  for (let z = zb + 0.3; z < zf - 0.1; z += 0.3) parts.push(box(0.014, y1 - y0, 0.02, SEAM, [x1 + 0.007, (y0 + y1) / 2, z]));
-  parts.push(box(x1 - x0 + 0.02, 0.08, zf - zb + 0.02, MODERN_BAND, [cx, y1 - 0.04, cz]));
-  parts.push(box(x1 - x0 + 0.02, 0.06, 0.04, MODERN_BAND, [cx, y0 + 0.06, zf + 0.02]));
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.05, y1 - y0, 0.05, 0xc9ced4, [x, (y0 + y1) / 2, z]));
-  // bandeaux vitrés hauts (lumière naturelle) sur la façade et le côté
-  for (const [a, b] of [
-    [0.3, 1.95],
-    [3.05, 4.05],
-  ]) {
-    windows.push(glassPane(b - a, 0.18, [(a + b) / 2, 1.06, zf + 0.012]));
-    for (const y of [0.96, 1.16]) parts.push(box(b - a + 0.06, 0.035, 0.035, FRAME, [(a + b) / 2, y, zf + 0.02]));
-    for (let x = a; x <= b + 1e-3; x += (b - a) / 5) parts.push(box(0.03, 0.22, 0.03, FRAME, [x, 1.06, zf + 0.022]));
-  }
-  windows.push(glassPane(1.8, 0.18, [x1 + 0.012, 1.06, cz], Math.PI / 2));
-  for (const y of [0.96, 1.16]) parts.push(box(0.035, 0.035, 1.86, FRAME, [x1 + 0.02, y, cz]));
+  larchBody(parts, x0, x1, zb, zf, y0, y1);
+  glassBandZ(parts, windows, 0.3, 1.9, 0.9, zf, 5);
+  glassBandZ(parts, windows, 3.05, 4.05, 0.9, zf, 3);
+  // côté : le local technique occupe l'avant du pignon, vitrage et ventilateurs sont derrière
+  glassBandX(parts, windows, 0.4, 1.5, 1.02, x1, 3);
+  for (const z of [0.62, 1.22]) fanX(parts, x1, 0.52, z);
   // trappes de sortie : trois sur la façade (celle du centre a sa rampe, x = 2,5), volets relevés
   for (const x of [1.0, 2.5, 3.6]) {
-    henDoor(parts, x, 0.1, 0.64, 0.4, zf + 0.012, FRAME);
-    if (x !== 2.5) parts.push(box(0.44, 0.03, 0.1, 0x8e939b, [x, 0.69, zf + 0.06], [0.6, 0, 0]));
+    henDoor(parts, x, y0, 0.64, 0.4, zf + 0.028, ANTHRACITE);
+    if (x !== 2.5) parts.push(box(0.44, 0.03, 0.1, ANTHRACITE, [x, 0.69, zf + 0.08], [0.6, 0, 0]));
   }
-  ramp(parts, 2.5, 0.1, zf + 0.02, 3.1, 0.42, 0xb7c0c7, 0x8e939b);
+  ramp(parts, 2.5, y0, zf + 0.04, 3.1, 0.42, 0xc4c7cb, 0xaeb2b7);
   for (const x of [1.0, 3.6]) parts.push(box(0.5, 0.04, 0.32, 0xc4c7cb, [x, 0.02, zf + 0.2]));
-  // toit en bac acier : cheminées d'extraction, panneaux solaires, faîtière
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.5, over: 0.12, side: 0.1, a: 0x939da7, b: 0x838d97, style: 'ribs', ridge: 0x6b7580, rive: 0x6b7580, gable: PANEL });
-  const r: V3 = [roof.slope, 0, 0];
-  for (const px of [0.7, 1.55, 2.4, 3.25]) {
-    const [y, z] = roof.at(1, roof.len * 0.48, 0.1);
-    parts.push(box(0.78, 0.03, 0.7, 0xc9ced4, [px, y - 0.012, z], r));
-    parts.push(box(0.72, 0.03, 0.64, 0x22407a, [px, y, z], r));
-    const [gy, gz] = roof.at(1, roof.len * 0.48, 0.117);
-    for (const dx of [-0.18, 0, 0.18]) parts.push(box(0.012, 0.01, 0.64, 0x4a6fb5, [px + dx, gy, gz], r));
-  }
-  for (const px of [0.9, 2.17, 3.45]) {
-    parts.push(cyl(0.13, 0.13, 0.42, 14, 0xb7c0c7, [px, roof.ridgeY + 0.16, cz]));
-    parts.push(cyl(0.2, 0.2, 0.04, 14, 0x8e939b, [px, roof.ridgeY + 0.4, cz]));
-    parts.push(cone(0.21, 0.1, 14, 0x8e939b, [px, roof.ridgeY + 0.47, cz]));
-  }
-  const [ey, ez] = roof.at(1, roof.len, 0);
-  parts.push(box(x1 - x0 + 0.2, 0.06, 0.08, 0xc9ccd1, [cx, ey - 0.045, ez - 0.02]));
-  parts.push(cyl(0.025, 0.025, ey - 0.1, 8, 0xc9ccd1, [x1 + 0.06, (ey + 0.05) / 2, zf + 0.06]));
-  // local technique au bout (porte, fenêtre, climatiseur)
+  const H = 0.52;
+  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.12, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
+  gableBoardsX(parts, zb, zf, y1, H, x1, LARCH, LARCH2, 0.12);
+  for (const px of [0.7, 1.55, 2.4, 3.25]) solarPanel(parts, roof, px, 0.48, 0.78, 0.7);
+  for (const px of [0.9, 2.17, 3.45]) chimney(parts, px, roof.ridgeY, cz, 0.13, 0.42);
+  gutter(parts, roof, x0, x1, zf);
+  // local technique au bout (porte, climatiseur), même bardage
   const ax0 = x1 + 0.08;
   const ax1 = 4.92;
-  parts.push(box(ax1 - ax0, 0.95, 0.9, 0xe9ece8, [(ax0 + ax1) / 2, 0.475, zf - 0.5]));
-  parts.push(box(ax1 - ax0 + 0.1, 0.06, 1.0, 0x5f6870, [(ax0 + ax1) / 2, 0.98, zf - 0.5]));
-  parts.push(box(0.3, 0.62, 0.03, FRAME, [(ax0 + ax1) / 2, 0.33, zf - 0.04]));
-  parts.push(box(0.03, 0.03, 0.035, 0xd9b35a, [(ax0 + ax1) / 2 + 0.1, 0.33, zf - 0.02]));
-  parts.push(box(0.26, 0.16, 0.12, 0xd8dcdf, [ax1 + 0.06, 0.7, zf - 0.6]));
+  const az0 = zf - 0.95;
+  const az1 = zf - 0.05;
+  parts.push(box(ax1 - ax0, 0.95, az1 - az0, LARCH_CORE, [(ax0 + ax1) / 2, 0.475, (az0 + az1) / 2]));
+  boardsZ(parts, ax0, ax1, 0, 0.95, az1, LARCH, LARCH2, 0.12);
+  boardsX(parts, az0, az1, 0, 0.95, ax1, LARCH, LARCH2, 0.12);
+  parts.push(box(ax1 - ax0 + 0.1, 0.06, az1 - az0 + 0.1, ANTHRACITE, [(ax0 + ax1) / 2, 0.98, (az0 + az1) / 2]));
+  parts.push(box(0.3, 0.62, 0.03, ANTHRACITE, [(ax0 + ax1) / 2, 0.33, az1 + 0.035]));
+  parts.push(box(0.03, 0.03, 0.035, 0xd9b35a, [(ax0 + ax1) / 2 + 0.1, 0.33, az1 + 0.055]));
+  parts.push(box(0.12, 0.16, 0.26, 0xd8dcdf, [ax1 + 0.085, 0.7, az0 + 0.35]));
   // silo à grain sur pieds, échelle, vis d'alimentation vers le bâtiment
-  const sx = 4.55;
+  // (assez loin du pignon pour ne pas toucher le débord du toit)
+  const sx = 4.68;
   const sz = 0.75;
   for (const [dx, dz2] of [
     [-0.2, -0.2],
@@ -712,11 +689,11 @@ export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
     parts.push(box(0.04, 0.55, 0.04, 0x8e939b, [sx + dx, 0.27, sz + dz2]));
   parts.push(cone(0.3, 0.3, 18, 0xd9dee2, [sx, 0.68, sz], [Math.PI, 0, 0]));
   parts.push(cyl(0.31, 0.31, 1.45, 20, 0xeef1f3, [sx, 1.55, sz]));
-  for (let i = 0; i < 6; i++) parts.push(cyl(0.313, 0.313, 0.02, 20, i === 3 ? MODERN_BAND : 0xc9ced3, [sx, 0.92 + i * 0.25, sz]));
-  parts.push(cone(0.34, 0.32, 20, 0xc9ced3, [sx, 2.43, sz]));
+  for (let i = 0; i < 6; i++) parts.push(cyl(0.313, 0.313, 0.02, 20, i === 3 ? STEEL_ROOF : 0xc9ced3, [sx, 0.92 + i * 0.25, sz]));
+  parts.push(cone(0.32, 0.32, 20, 0xc9ced3, [sx, 2.43, sz]));
   for (const dx of [-0.07, 0.07]) parts.push(box(0.015, 1.9, 0.015, 0x8e939b, [sx + dx, 1.45, sz + 0.33]));
   for (let i = 0; i < 11; i++) parts.push(box(0.15, 0.012, 0.012, 0x8e939b, [sx, 0.6 + i * 0.17, sz + 0.33]));
-  parts.push(cyl(0.04, 0.04, 0.8, 8, 0x8e939b, [sx - 0.42, 1.3, sz], [0, 0, 1.0]));
+  parts.push(cyl(0.04, 0.04, 0.8, 8, 0x8e939b, [sx - 0.26, 1.42, sz], [0, 0, 1.0]));
 }
 
 // ============================================================ ABRIS À OIES ====

@@ -16,6 +16,8 @@ import { decodeGenes } from '../sim/genetics';
 
 export const SAVE_KEY = 'cocotte-co.save';
 export const BACKUP_KEY = 'cocotte-co.save.backup';
+/** Copie de la ferme remplacée par une autre (nouvelle partie, ferme en ligne…) : on peut la récupérer. */
+export const PREVIOUS_KEY = 'cocotte-co.save.previous';
 
 export interface Storage {
   getItem(k: string): string | null;
@@ -42,12 +44,71 @@ export function saveGame(s: GameState, st: Storage | null = store()): boolean {
   try {
     const json = serialize(s);
     const prev = st.getItem(SAVE_KEY);
-    if (prev) st.setItem(BACKUP_KEY, prev);
-    st.setItem(SAVE_KEY, json);
+    try {
+      if (prev) st.setItem(BACKUP_KEY, prev);
+      st.setItem(SAVE_KEY, json);
+    } catch {
+      // stockage plein : la copie de l'ancienne ferme laisse sa place à la partie en cours
+      st.removeItem(PREVIOUS_KEY);
+      st.removeItem(BACKUP_KEY);
+      st.setItem(SAVE_KEY, json);
+      if (prev) st.setItem(BACKUP_KEY, prev);
+    }
     return true;
   } catch {
     return false;
   }
+}
+
+/** Expérience (progression) d'une sauvegarde brute, sans tout relire. */
+function rawXp(raw: string | null): number {
+  if (!raw) return -1;
+  try {
+    const xp = (JSON.parse(raw) as { xp?: unknown }).xp;
+    return typeof xp === 'number' && Number.isFinite(xp) ? xp : 0;
+  } catch {
+    return -1;
+  }
+}
+
+/**
+ * Met de côté la ferme de cet appareil avant qu'une autre la remplace. On garde la plus avancée des
+ * fermes ainsi mises de côté : une suite d'erreurs ne peut pas effacer la vraie.
+ */
+export function keepPrevious(st: Storage | null = store()) {
+  try {
+    if (!st) return;
+    const cur = st.getItem(SAVE_KEY) ?? st.getItem(BACKUP_KEY);
+    if (!cur || !deserialize(cur)) return;
+    const kept = st.getItem(PREVIOUS_KEY);
+    if (kept && rawXp(kept) > rawXp(cur)) return;
+    st.setItem(PREVIOUS_KEY, cur);
+  } catch {
+    /* stockage plein ou indisponible : rien de plus à faire */
+  }
+}
+
+/** La ferme mise de côté, s'il y en a une. */
+export function loadPrevious(st: Storage | null = store()): GameState | null {
+  try {
+    const raw = st?.getItem(PREVIOUS_KEY);
+    return raw ? deserialize(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Échange la ferme en cours et la ferme mise de côté (pour récupérer celle-ci). */
+export function swapPrevious(current: GameState, st: Storage | null = store()): GameState | null {
+  const prev = loadPrevious(st);
+  if (!prev || !st) return null;
+  try {
+    const cur = serialize(current);
+    st.setItem(PREVIOUS_KEY, cur);
+  } catch {
+    return null;
+  }
+  return prev;
 }
 
 export function hasSave(st: Storage | null = store()) {
@@ -77,6 +138,7 @@ export function loadGame(st: Storage | null = store()): { state: GameState; sour
 }
 
 export function deleteSave(st: Storage | null = store()) {
+  keepPrevious(st);
   try {
     st?.removeItem(SAVE_KEY);
     st?.removeItem(BACKUP_KEY);

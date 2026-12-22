@@ -1,65 +1,86 @@
 // Interface du registre en ligne : nom de ferme unique, classement, visites.
 import { useEffect, useState } from 'preact/hooks';
-import { deserialize } from '../save/save';
-import { NAME_RE, OnlineError, SECRET_MIN, claimFarm, farmStats, identity, lastPushOk, loadBoard, pushFarm, restoreFarm, sendGreeting, setIdentity, type BoardRow, type BoardSort } from '../online/farms';
+import { deserialize, keepPrevious, loadPrevious, saveGame, swapPrevious } from '../save/save';
+import { NAME_RE, OnlineError, PIN_RE, SECRET_MIN, claimFarm, farmAvailable, farmStats, identity, lastPushOk, loadBoard, loginFarm, preferOnline, pushFarm, sendGreeting, setIdentity, type BoardRow, type BoardSort } from '../online/farms';
 import { ROLES, ROLE_ORDER } from '../config/staff';
 import { currentDay } from '../sim/core';
 import { adultCount } from '../sim/queries';
-import { fmtMoney, fmtSigned, levelDef, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
+import { farmLevel, fmtMoney, fmtSigned, levelDef, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
 import { season } from '../sim/seasons';
 import type { GameState } from '../sim/types';
 import { Btn, Icon, Tabs, useGame } from './common';
 
-export type FormMode = 'create' | 'join' | 'restore';
+/** « farm » : créer sa ferme, ou s'y reconnecter si le nom est le sien ; « restore » : se reconnecter seulement. */
+export type FormMode = 'farm' | 'restore';
 
-interface FormDone {
+export interface FormDone {
   name: string;
-  /** Ferme retrouvée en ligne (mode « restore », si elle a déjà été sauvegardée). */
+  /** true : nom libre, la ferme vient d'être créée ; false : connexion à une ferme existante. */
+  created: boolean;
+  /** Sauvegarde en ligne de la ferme retrouvée (absente si elle n'a jamais été envoyée). */
   state?: GameState;
 }
 
+/** Message clair pour chaque refus du serveur. */
+function loginError(msg: string, restore: boolean) {
+  if (msg === 'unknown') return 'Aucune ferme à ce nom. Vérifiez l’orthographe.';
+  if (msg === 'denied') return restore ? 'Code incorrect.' : 'Ce nom de ferme existe déjà et ce code ne correspond pas. Si c’est votre ferme, vérifiez le code ; sinon, choisissez un autre nom.';
+  if (msg === 'locked') return 'Trop d’essais de code : cette ferme est bloquée quelques minutes. Réessayez plus tard.';
+  return '';
+}
+
 /**
- * Formulaire nom de ferme + code secret. Créer / inscrire : le nom doit être libre (personne d'autre
- * ne peut le prendre). Retrouver : nom + code redonnent sa ferme sur n'importe quel appareil.
+ * Formulaire nom de ferme + code à 4 chiffres. Nom libre : la ferme est créée, et personne d'autre ne
+ * pourra le prendre. Nom déjà pris : c'est une connexion, et seul le bon code ouvre la ferme (un
+ * mauvais code bloque). « Retrouver » ne fait que la connexion (pas de création sur une faute de frappe).
  */
-export function OnlineForm({ mode, initialName = '', onDone, onCancel, onOffline, cancelLabel = 'Retour' }: { mode: FormMode; initialName?: string; onDone: (r: FormDone) => void; onCancel?: () => void; onOffline?: () => void; cancelLabel?: string }) {
+export function OnlineForm({ mode, initialName = '', submitLabel, onDone, onCancel, onOffline, cancelLabel = 'Retour' }: { mode: FormMode; initialName?: string; submitLabel?: string; onDone: (r: FormDone) => void; onCancel?: () => void; onOffline?: (name: string) => void; cancelLabel?: string }) {
   const [name, setName] = useState(initialName);
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const restore = mode === 'restore';
+  const cleanName = () => name.trim().replace(/\s+/g, ' ');
+
+  const login = async (n: string, created = false) => {
+    const r = await loginFarm(n, secret);
+    const state = r.save ? deserialize(r.save) : null;
+    // le nom tapé peut différer par les majuscules : on garde l'orthographe de la ferme
+    const exact = state && state.farmName.toLowerCase() === n.toLowerCase() ? state.farmName : r.name;
+    setIdentity({ name: exact, secret });
+    onDone({ name: exact, created, state: state ?? undefined });
+  };
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    const n = name.trim().replace(/\s+/g, ' ');
+    const n = cleanName();
     setError('');
     setOffline(false);
     if (!NAME_RE.test(n)) return setError('Le nom de la ferme doit faire 3 à 24 caractères (lettres, chiffres, espaces, - . _ ’).');
-    if (secret.length < SECRET_MIN) return setError(`Le code secret doit faire au moins ${SECRET_MIN} caractères.`);
+    if (restore ? secret.length < SECRET_MIN : !secret) return setError('Entrez le code de la ferme (4 chiffres).');
     setBusy(true);
     try {
-      if (restore) {
-        const save = await restoreFarm(n, secret);
-        const state = save ? deserialize(save) : null;
-        // le nom tapé peut différer par les majuscules : on garde l'orthographe de la ferme
-        const exact = state && state.farmName.toLowerCase() === n.toLowerCase() ? state.farmName : n;
-        setIdentity({ name: exact, secret });
-        onDone({ name: exact, state: state ?? undefined });
-      } else {
+      if (restore) return await login(n);
+      if (await farmAvailable(n)) {
+        // nouvelle ferme : le code est de 4 chiffres
+        if (!PIN_RE.test(secret)) return setError('Le code doit faire exactement 4 chiffres.');
         const r = await claimFarm(n, secret);
-        if (r === 'taken') return setError('Ce nom de ferme est déjà pris : choisissez-en un autre.');
-        if (r !== 'ok') return setError('Nom ou code refusé : vérifiez les caractères utilisés.');
-        setIdentity({ name: n, secret });
-        onDone({ name: n });
+        if (r === 'ok') {
+          setIdentity({ name: n, secret });
+          return onDone({ name: n, created: true });
+        }
+        if (r !== 'taken') return setError('Nom ou code refusé : vérifiez les caractères utilisés.');
       }
+      // le nom existe : c'est peut-être le sien, le code le dira
+      await login(n);
     } catch (err) {
       const msg = err instanceof OnlineError ? err.message : '';
-      if (msg === 'unknown') setError('Aucune ferme à ce nom.');
-      else if (msg === 'denied') setError('Code secret incorrect.');
+      const known = loginError(msg, restore);
+      if (known) setError(known);
       else {
         setOffline(true);
-        setError(onOffline ? 'Pas de connexion au serveur : le nom ne peut pas être réservé pour l’instant. Réessayez, ou commencez à jouer et inscrivez la ferme plus tard depuis les Réglages.' : 'Pas de connexion au serveur : impossible de continuer pour l’instant. Vérifiez votre réseau et réessayez.');
+        setError(onOffline ? 'Pas de connexion au serveur : la ferme ne peut pas être inscrite pour l’instant. Réessayez, ou commencez à jouer : l’inscription vous sera redemandée au prochain lancement.' : 'Pas de connexion au serveur : impossible de continuer pour l’instant. Vérifiez votre réseau et réessayez.');
       }
     } finally {
       setBusy(false);
@@ -69,22 +90,33 @@ export function OnlineForm({ mode, initialName = '', onDone, onCancel, onOffline
   return (
     <form class="ofarm" onSubmit={submit}>
       <label>
-        <span>{restore ? 'Nom de votre ferme' : 'Nom de votre ferme (unique)'}</span>
-        <input type="text" value={name} maxLength={24} autoFocus placeholder="Ferme des Coquelicots" autocomplete="off" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <span>Nom de votre ferme</span>
+        <input type="text" value={name} maxLength={24} autoFocus={!initialName} placeholder="Ferme des Coquelicots" autocomplete="off" autocapitalize="words" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
       </label>
       <label>
-        <span>{restore ? 'Votre code secret' : `Code secret (${SECRET_MIN} caractères minimum)`}</span>
-        <input type="password" value={secret} maxLength={64} placeholder="••••" autocomplete="off" onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
+        <span>{restore ? 'Code de la ferme' : 'Code à 4 chiffres'}</span>
+        <input
+          class="ofarm-pin"
+          type="password"
+          inputMode="numeric"
+          pattern={restore ? undefined : '[0-9]*'}
+          value={secret}
+          maxLength={restore ? 64 : 4}
+          autoFocus={!!initialName}
+          placeholder="••••"
+          autocomplete="off"
+          onInput={(e) => setSecret((e.target as HTMLInputElement).value.replace(restore ? /\s/g : /\D/g, ''))}
+        />
       </label>
-      {!restore && <small class="ofarm-hint">Ce nom et ce code sont vos seuls accès à votre ferme : notez-les bien, sans eux elle est perdue. N’utilisez pas un vrai mot de passe.</small>}
+      {!restore && <small class="ofarm-hint">Le nom et le code sont vos accès à la ferme, sur tous vos appareils : notez-les. Vous avez déjà une ferme ? Entrez son nom et son code, elle se recharge.</small>}
       {error && <p class="ofarm-err">{error}</p>}
       <div class="ofarm-actions">
         <Btn kind="primary" disabled={busy} type="submit">
-          {busy ? 'Un instant…' : restore ? 'Retrouver ma ferme' : mode === 'join' ? 'Inscrire ma ferme' : 'Créer ma ferme'}
+          {busy ? 'Un instant…' : submitLabel ?? (restore ? 'Retrouver ma ferme' : 'Valider')}
         </Btn>
         {offline && onOffline && (
-          <Btn kind="soft" onClick={onOffline}>
-            Jouer sans inscription
+          <Btn kind="soft" onClick={() => onOffline(cleanName())}>
+            Jouer hors ligne
           </Btn>
         )}
         {onCancel && (
@@ -97,11 +129,26 @@ export function OnlineForm({ mode, initialName = '', onDone, onCancel, onOffline
   );
 }
 
+/**
+ * Après connexion à une ferme existante : faut-il reprendre sa sauvegarde en ligne plutôt que la ferme
+ * de cet appareil ? Oui si c'est une autre ferme (on demandait celle-là) ; si c'est la même, seulement
+ * si la version en ligne est plus récente et au moins aussi avancée. La ferme écartée de l'appareil est
+ * mise de côté (Réglages › Sauvegarde), jamais effacée.
+ */
+export function takeOnline(r: FormDone, local: GameState | null): r is FormDone & { state: GameState } {
+  if (!r.state) return false;
+  if (!local) return true;
+  if (local.farmName.toLowerCase() !== r.name.toLowerCase()) return true;
+  return preferOnline(r.state, local);
+}
+
 /** Réglages : la sauvegarde en ligne de la ferme. */
 export function OnlineSettings() {
   const game = useGame();
   const id = identity();
   const [msg, setMsg] = useState('');
+  const [prev, setPrev] = useState(() => (game.persist ? loadPrevious() : null));
+  const [swapAsk, setSwapAsk] = useState(false);
   const last = lastPushOk();
   const ago = last ? Math.round((Date.now() - last) / 60000) : -1;
   return (
@@ -114,18 +161,29 @@ export function OnlineSettings() {
           </>
         ) : null}
         {id
-          ? 'Elle se sauvegarde toute seule, dans ce navigateur et en ligne. Pour la retrouver sur un autre appareil : « J’ai déjà une ferme en ligne » sur l’écran d’accueil, avec son nom et son code secret. Sans ce code, impossible de la récupérer : notez-le bien.'
-          : 'Elle se sauvegarde toute seule dans ce navigateur. Inscrivez-la en ligne avec un nom unique et un code secret pour la retrouver sur un autre appareil et entrer au classement.'}
+          ? 'Elle se sauvegarde toute seule, dans ce navigateur et en ligne. Sur un autre appareil, entrez son nom et son code : elle se recharge. Sans le code, impossible de la récupérer : notez-le bien.'
+          : 'Elle se sauvegarde toute seule dans ce navigateur. Inscrivez-la avec un nom unique et un code à 4 chiffres pour la retrouver sur un autre appareil et entrer au classement.'}
       </p>
       {!id && game.persist && (
         <OnlineForm
-          mode="join"
+          mode="farm"
+          submitLabel="Inscrire ma ferme"
           initialName={NAME_RE.test(game.state.farmName) ? game.state.farmName : ''}
-          onDone={({ name }) => {
-            game.state.farmName = name;
+          onDone={(r) => {
             game.save();
-            void pushFarm(game.state, true);
-            setMsg('Ferme inscrite en ligne ✓');
+            if (takeOnline(r, game.state)) {
+              keepPrevious();
+              r.state.farmName = r.name;
+              game.replaceState(r.state);
+              saveGame(r.state);
+              setPrev(loadPrevious());
+              setMsg('Ferme en ligne reprise ✓ La ferme de cet appareil est mise de côté ci-dessous.');
+            } else {
+              game.state.farmName = r.name;
+              game.save();
+              void pushFarm(game.state, true);
+              setMsg(r.created ? 'Ferme inscrite en ligne ✓' : 'Ferme reliée à son nom en ligne ✓');
+            }
             game.changed();
           }}
         />
@@ -145,6 +203,40 @@ export function OnlineSettings() {
         </Btn>
         <small class="muted">{msg || (ago < 0 ? 'Prochain envoi en ligne dans un instant.' : ago < 1 ? 'Dernier envoi en ligne : à l’instant.' : `Dernier envoi en ligne : il y a ${ago} min.`)}</small>
       </div>
+      {prev && (
+        <div class="prev-farm">
+          <p class="hint">
+            Ferme mise de côté sur cet appareil : <b>{prev.farmName}</b>, niveau {farmLevel(prev)}, enregistrée le {new Date(prev.savedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Elle a été remplacée par une autre ferme (nouvelle partie, ou ferme reprise en ligne) ; vous pouvez la récupérer.
+          </p>
+          <div class="actions">
+            <Btn
+              kind={swapAsk ? 'danger' : 'soft'}
+              onClick={() => {
+                if (!swapAsk) return setSwapAsk(true);
+                game.save();
+                const back = swapPrevious(game.state);
+                if (!back) return setMsg('Impossible de récupérer cette ferme.');
+                const me = identity();
+                if (me) back.farmName = me.name;
+                game.replaceState(back);
+                saveGame(back);
+                if (me) void pushFarm(back, true);
+                setPrev(loadPrevious());
+                setSwapAsk(false);
+                setMsg('Ferme récupérée ✓ La ferme d’avant est mise de côté à son tour.');
+                game.changed();
+              }}
+            >
+              {swapAsk ? 'Confirmer : échanger les deux fermes' : 'Récupérer cette ferme'}
+            </Btn>
+            {swapAsk && (
+              <Btn kind="ghost" onClick={() => setSwapAsk(false)}>
+                Annuler
+              </Btn>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

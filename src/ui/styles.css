@@ -7426,6 +7426,19 @@ body {
   outline: 2px solid #9db8ff;
   border-color: #9db8ff;
 }
+.ofarm input.ofarm-pin {
+  font-size: 22px;
+  letter-spacing: 0.5em;
+  text-align: center;
+  max-width: 220px;
+  font-variant-numeric: tabular-nums;
+}
+.prev-farm {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line2);
+  border-radius: 12px;
+}
 .ofarm-hint {
   font-size: 12px;
   line-height: 1.4;

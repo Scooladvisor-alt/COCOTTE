@@ -5,12 +5,12 @@ import { buildingThumb } from '../render/thumbs';
 import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
 import { BUILDINGS } from '../config/buildings';
 import { sound } from '../audio/sound';
-import { deleteSave, deserialize, hasSave, saveGame } from '../save/save';
+import { deleteSave, deserialize, hasSave, keepPrevious, saveGame } from '../save/save';
 import { fmtMoney, fmtSigned } from '../sim/economy';
 import { unlocksAt } from '../sim/progression';
 import { newFarm } from '../sim/starter';
-import { NAME_RE, OnlineError, clearIdentity, identity, onlineIsNewer, pushFarm, restoreFarm } from '../online/farms';
-import { OnlineForm } from './Online';
+import { NAME_RE, OnlineError, clearIdentity, identity, loginFarm, preferOnline, pushFarm } from '../online/farms';
+import { OnlineForm, takeOnline, type FormDone } from './Online';
 import { installMode, onInstallChange, promptInstall } from '../pwa/install';
 import type { GameState } from '../sim/types';
 import { Btn, Icon, useGame } from './common';
@@ -353,20 +353,17 @@ export function OfflineModal() {
 }
 
 /**
- * Page d'accueil : la ferme vivante en 3D isométrique derrière, et devant, juste l'essentiel —
- * le nom du jeu, une phrase, un bouton pour jouer.
- */
-/**
- * Accueil. L'inscription est obligatoire : chaque ferme a un nom unique et un code secret, et se
- * sauvegarde en ligne. Quatre cas : déjà inscrit ici (on reprend la sauvegarde la plus récente, celle
- * de ce navigateur ou celle en ligne si l'on a joué ailleurs), ancienne partie jamais inscrite (on
- * l'inscrit pour continuer), nouveau joueur (il choisit son nom), ou ferme existante à retrouver.
+ * Écran d'entrée du jeu. Tout le monde a une ferme inscrite : un nom unique et un code à 4 chiffres,
+ * sauvegardée ici et en ligne (classement, visites, autres appareils). Cas : déjà inscrit ici (on entre
+ * directement, avec la version la plus avancée), ferme de l'appareil jamais inscrite (on l'inscrit),
+ * nouveau joueur (il nomme sa ferme, ou se reconnecte à la sienne avec son code), ferme à retrouver.
+ * Aucune ferme n'est jamais effacée sans être mise de côté (Réglages › Sauvegarde).
  */
 export function TitleScreen() {
   const game = useGame();
   const s = game.state;
   const [confirm, setConfirm] = useState(false);
-  const [step, setStep] = useState<'home' | 'create' | 'join' | 'restore'>('home');
+  const [step, setStep] = useState<'home' | 'farm' | 'restore'>('home');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [installHelp, setInstallHelp] = useState(false);
@@ -375,23 +372,29 @@ export function TitleScreen() {
   // partie de démonstration (?nosave) : ni inscription ni sauvegarde
   const id = game.persist ? identity() : null;
   const local = game.persist && hasSave();
-  // le choix fait sur l'accueil (index.html) s'applique tout de suite, avant le premier affichage :
-  // « Créer ma ferme » ouvre le choix du nom (la ferme est inscrite et visitable), « Continuer ma ferme » la reprend
+  // le choix fait sur l'accueil (index.html) s'applique tout de suite, avant le premier affichage
   useLayoutEffect(() => {
     if (intentDone.current || game.started) return;
     intentDone.current = true;
     const intent = game.intent;
     game.intent = 'menu';
+    if (!game.persist) {
+      if (intent === 'new' || intent === 'continue') begin();
+      return;
+    }
     // la ferme a été préparée pendant le chargement (boot.ts) : on y entre directement
-    if (intent === 'continue' && local) resumeLocal();
+    if (intent === 'continue' && local && id) resumeLocal();
     else if (intent === 'continue' && id) void cont();
-    else if (intent === 'new' && !local && !id) play();
-    else if (intent === 'restore' && game.persist) setStep('restore');
+    // ferme de l'appareil pas encore inscrite, ou nouveau joueur : il nomme sa ferme d'abord
+    else if (intent === 'continue' && local) setStep('farm');
+    else if (intent === 'new' && !local && !id) setStep('farm');
+    else if (intent === 'restore') setStep('restore');
   }, []);
   if (game.started) return null;
 
   const begin = (name?: string) => {
     sound.unlock();
+    // l'ancienne ferme de l'appareil est mise de côté (récupérable), pas perdue
     if (game.persist) deleteSave();
     const fresh = newFarm();
     if (name) fresh.farmName = name;
@@ -401,96 +404,125 @@ export function TitleScreen() {
     game.save();
     if (game.persist && identity()) void pushFarm(game.state, true);
   };
-  /** Reprend une ferme arrivée du serveur, avec le temps écoulé depuis sa dernière sauvegarde. */
+  /** Reprend une ferme arrivée du serveur ; celle de l'appareil est mise de côté. */
   const resumeOnline = (state: GameState, name: string) => {
     sound.unlock();
     state.farmName = name;
+    if (game.persist) {
+      keepPrevious();
+      saveGame(state);
+    }
     game.replaceState(state);
-    if (game.persist) saveGame(state);
     game.start();
   };
-  const resumeLocal = () => game.start();
+  const resumeLocal = () => {
+    sound.unlock();
+    game.start();
+  };
+  /** La ferme de l'appareil prend le nom inscrit (et son blason) et part en ligne. */
+  const adoptLocal = (name: string) => {
+    s.farmName = name;
+    if (!s.logo) s.logo = logo;
+    resumeLocal();
+    game.save();
+    void pushFarm(s, true);
+  };
+
+  /** Nom et code validés (ferme créée ou reconnectée). */
+  const onFarm = (r: FormDone) => {
+    setNote('');
+    if (!local) return r.state ? resumeOnline(r.state, r.name) : begin(r.name);
+    if (r.created) {
+      // ferme de l'appareil jamais inscrite : elle prend ce nom ; « Nouvelle partie » : on repart de zéro
+      return confirm ? begin(r.name) : adoptLocal(r.name);
+    }
+    if (takeOnline(r, s)) return resumeOnline(r.state, r.name);
+    adoptLocal(r.name);
+  };
 
   const play = () => {
     sound.unlock();
     if (!game.persist) return begin();
-    setStep('create');
+    setStep('farm');
   };
   const startNew = () => {
     sound.unlock();
     if (!confirm) return setConfirm(true);
     // déjà inscrit : la nouvelle ferme garde son nom (et remplacera l'ancienne en ligne)
     if (id) return begin(id.name);
-    setStep('create');
+    setStep('farm');
   };
   const cont = async () => {
     sound.unlock();
     setNote('');
-    if (!id) return setStep('join');
+    if (!id) return setStep('farm');
     setBusy(true);
     try {
-      const save = await restoreFarm(id.name, id.secret, 7000);
+      const { save } = await loginFarm(id.name, id.secret, 7000);
       const online = save ? deserialize(save) : null;
-      if (online && (!local || onlineIsNewer(online.savedAt, s.savedAt))) resumeOnline(online, id.name);
+      if (online && preferOnline(online, local ? s : null)) resumeOnline(online, id.name);
       else if (local) resumeLocal();
       else begin(id.name); // inscrite mais jamais sauvegardée : elle commence ici
     } catch (e) {
       const msg = e instanceof OnlineError ? e.message : '';
       if (msg === 'unknown' || msg === 'denied') {
-        // la ferme n'existe plus en ligne, ou le code a changé : il faut se réinscrire
+        // la ferme n'existe plus en ligne, ou le code a changé : il faut se reconnecter
         clearIdentity();
-        setNote(msg === 'unknown' ? 'Cette ferme n’existe plus en ligne : inscrivez-la de nouveau.' : 'Le code secret enregistré ici est refusé : entrez le bon.');
-        setStep(msg === 'denied' ? 'restore' : local ? 'join' : 'create');
-      } else if (local) resumeLocal(); // pas de réseau : on joue, la ferme repartira en ligne au retour
-      else setNote('Pas de connexion : impossible de charger votre ferme. Vérifiez votre réseau et réessayez.');
+        setNote(msg === 'unknown' ? 'Cette ferme n’existe plus en ligne : inscrivez-la de nouveau.' : 'Le code enregistré ici est refusé : entrez le bon code.');
+        setStep(msg === 'denied' ? 'restore' : 'farm');
+      } else if (local) resumeLocal(); // pas de réseau (ou ferme bloquée un moment) : on joue, elle repartira en ligne
+      else setNote(msg === 'locked' ? 'Trop d’essais de code sur cette ferme : réessayez dans quelques minutes.' : 'Pas de connexion : impossible de charger votre ferme. Vérifiez votre réseau et réessayez.');
     } finally {
       setBusy(false);
     }
   };
+  const toSite = () => location.assign('/');
 
   if (step !== 'home') {
-    const texts = {
-      create: ['Votre ferme', 'Choisissez le nom de votre ferme : il est unique, personne d’autre ne pourra le prendre. Votre ferme est sauvegardée en ligne : les autres éleveurs la retrouvent dans le classement et peuvent venir la visiter.'],
-      join: ['Inscrivez votre ferme', 'Pour continuer à jouer, votre ferme a besoin d’un nom unique et d’un code secret : elle sera sauvegardée en ligne et apparaîtra dans le classement.'],
-      restore: ['Retrouver ma ferme', `Entrez le nom de votre ferme et votre code secret.${local ? ' Elle remplacera la partie enregistrée sur cet appareil.' : ''}`],
-    } as const;
+    const joining = step === 'farm' && local && !confirm;
+    const title = step === 'restore' ? 'Retrouver ma ferme' : joining ? 'Inscrivez votre ferme' : 'Votre ferme';
+    const lead =
+      step === 'restore'
+        ? `Entrez le nom de votre ferme et son code.${local ? ' Si c’est une autre ferme que celle de cet appareil, celle-ci sera mise de côté, récupérable dans les Réglages.' : ''}`
+        : joining
+          ? 'Avant de continuer, donnez un nom à votre ferme et choisissez un code à 4 chiffres : elle sera sauvegardée en ligne, au classement, et les autres éleveurs pourront la visiter. Rien n’est perdu, vous reprenez là où vous en étiez.'
+          : 'Donnez un nom à votre ferme et choisissez un code à 4 chiffres. Le nom est unique : votre ferme apparaît au classement et les autres éleveurs peuvent venir la visiter.';
     return (
       <div class="landing">
         <div class="ld-veil" />
         <main class="ld-hero ld-form">
-          <h1 class="ld-title small">{texts[step][0]}</h1>
-          <p class="ld-lead">{texts[step][1]}</p>
+          <h1 class="ld-title small">{title}</h1>
+          <p class="ld-lead">{lead}</p>
           {note && <p class="ofarm-err">{note}</p>}
-          {(step === 'create' || step === 'join') && (
+          {step === 'farm' && !joining && (
             <div class="crest-block">
               <p class="crest-label">Votre blason</p>
               <CrestPicker value={logo} onPick={setLogo} />
             </div>
           )}
           <OnlineForm
-            mode={step}
-            initialName={step === 'join' && NAME_RE.test(s.farmName) ? s.farmName : ''}
-            onDone={({ name, state }) => {
-              if (step === 'create') return begin(name);
-              if (step === 'restore') return state ? resumeOnline(state, name) : begin(name);
-              // ancienne partie : elle prend le nom et le blason choisis, et continue
-              s.farmName = name;
-              s.logo = logo;
-              resumeLocal();
-              void pushFarm(s, true);
-            }}
+            mode={step === 'restore' ? 'restore' : 'farm'}
+            submitLabel={step === 'restore' ? undefined : joining ? 'Inscrire et continuer' : 'Entrer dans ma ferme'}
+            initialName={joining && NAME_RE.test(s.farmName) ? s.farmName : ''}
+            onDone={onFarm}
             onOffline={
-              step === 'create'
-                ? () => begin() // pas de réseau : on joue tout de suite, l'inscription se fera depuis les Réglages
+              step === 'farm'
+                ? (name) => {
+                    // pas de réseau : on joue tout de suite ; l'inscription sera redemandée au prochain lancement
+                    if (joining) return resumeLocal();
+                    begin(NAME_RE.test(name) ? name : undefined);
+                  }
                 : undefined
             }
             onCancel={() => {
               setNote('');
-              // ferme déjà commencée sur cet appareil : on peut la reprendre sans l'inscrire (proposé à nouveau la prochaine fois)
-              if (step === 'join' && local) return resumeLocal();
-              setStep('home');
+              if (confirm) {
+                setConfirm(false);
+                return setStep('home');
+              }
+              toSite();
             }}
-            cancelLabel={step === 'join' && local ? 'Continuer sans inscription' : 'Retour'}
+            cancelLabel={confirm ? 'Annuler' : 'Retour à l’accueil'}
           />
         </main>
       </div>

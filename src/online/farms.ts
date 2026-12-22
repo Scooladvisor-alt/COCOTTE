@@ -15,6 +15,8 @@ const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? 's
 
 export const NAME_RE = /^[A-Za-zÀ-ÿ0-9 _'’.-]{3,24}$/;
 export const SECRET_MIN = 4;
+/** Le code d'une nouvelle ferme : 4 chiffres (les fermes plus anciennes gardent leur code). */
+export const PIN_RE = /^\d{4}$/;
 
 const ID_KEY = 'cocotte.online';
 
@@ -106,8 +108,35 @@ export const farmAvailable = (name: string) => rpc<boolean>('farm_available', { 
 /** Réserve le nom avec son code secret : 'ok', 'taken' (déjà pris) ou 'invalid'. */
 export const claimFarm = (name: string, secret: string) => rpc<'ok' | 'taken' | 'invalid'>('claim_farm', { p_name: name, p_secret: secret });
 
-/** Retrouve sa ferme (sauvegarde) avec le nom et le code ; erreur 'unknown' ou 'denied'. */
-export const restoreFarm = (name: string, secret: string, timeoutMs?: number) => rpc<string | null>('restore_farm', { p_name: name, p_secret: secret }, timeoutMs);
+/** Ancienne fonction de connexion (avant login_farm) : erreur 'unknown' ou 'denied'. */
+const restoreFarm = (name: string, secret: string, timeoutMs?: number) => rpc<string | null>('restore_farm', { p_name: name, p_secret: secret }, timeoutMs);
+
+/**
+ * Se connecte à sa ferme avec son nom et son code : renvoie le nom exact et la sauvegarde en ligne
+ * (null si la ferme n'a encore jamais été envoyée). Erreurs (OnlineError) : 'unknown' (pas de ferme à
+ * ce nom), 'denied' (mauvais code), 'locked' (trop d'essais, ferme bloquée un moment) ou 'network'.
+ * Passe par login_farm, qui compte les erreurs de code ; restore_farm si la base n'est pas encore à jour.
+ */
+export async function loginFarm(name: string, secret: string, timeoutMs?: number): Promise<{ name: string; save: string | null }> {
+  try {
+    const r = await rpc<{ status: string; name?: string; save?: string | null }>('login_farm', { p_name: name, p_secret: secret }, timeoutMs);
+    if (!r || r.status !== 'ok') throw new OnlineError(r?.status ?? 'network');
+    return { name: r.name ?? name, save: r.save ?? null };
+  } catch (e) {
+    if (!(e instanceof OnlineError) || !/could not find the function|schema cache/i.test(e.message)) throw e;
+    return { name, save: await restoreFarm(name, secret, timeoutMs) };
+  }
+}
+
+/**
+ * Faut-il reprendre la ferme en ligne plutôt que celle de cet appareil ? Seulement si elle est plus
+ * récente (jouée ailleurs depuis) ET au moins aussi avancée : une ferme neuve créée par erreur sous le
+ * même nom ne remplace jamais une ferme qui a progressé (celle-ci repart en ligne à la place).
+ */
+export function preferOnline(online: { savedAt: number; xp: number }, local: { savedAt: number; xp: number } | null) {
+  if (!local) return true;
+  return onlineIsNewer(online.savedAt, local.savedAt) && online.xp + 0.5 >= local.xp;
+}
 
 export const loadBoard = (sort: BoardSort, limit = 50) => rpc<BoardRow[]>('get_board', { p_sort: sort, p_limit: limit });
 
@@ -185,7 +214,7 @@ export async function pushFarm(s: GameState, force = false): Promise<'ok' | 'den
       }, 21_000) as unknown as number;
     }
     if (r === 'ok') lastOk = Date.now();
-    return r === 'ok' ? 'ok' : r === 'denied' ? 'denied' : 'skipped';
+    return r === 'ok' ? 'ok' : r === 'denied' ? 'denied' : 'skipped'; // 'locked' : trop d'essais, on réessaiera
   } catch {
     lastPush = 0;
     return 'error';

@@ -6,7 +6,7 @@ import { autoEnclose } from '../src/sim/fences';
 import { waterCapacity } from '../src/sim/stocks';
 import { BREEDS, BREED_ORDER, GOOSE_NAMES, isGoose } from '../src/config/breeds';
 import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
-import { BACKUP_KEY, SAVE_KEY, deserialize, loadGame, saveGame, serialize, type Storage } from '../src/save/save';
+import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
 import { canPlace } from '../src/sim/buildings';
 import { makeBuilding } from '../src/sim/state';
@@ -52,7 +52,7 @@ import {
   sellerAutoOn,
   setPetPriority,
 } from '../src/sim/petshop';
-import { onlineIsNewer } from '../src/online/farms';
+import { PIN_RE, onlineIsNewer, preferOnline } from '../src/online/farms';
 import { canAfford, farmLevel, spend, today } from '../src/sim/economy';
 import { addToStorage, ageEggs, collectNest, layEgg, takeFromStorage } from '../src/sim/eggs';
 import {
@@ -3955,6 +3955,50 @@ describe('Inscription et sauvegarde en ligne', () => {
     expect(onlineIsNewer(now + 60_000, now)).toBe(true);
     // à quelques secondes près (envoi en cours), on garde celle de l'appareil
     expect(onlineIsNewer(now + 3000, now)).toBe(false);
+  });
+
+  it('une ferme neuve plus récente ne remplace jamais une ferme qui a progressé', () => {
+    const now = 1_800_000_000_000;
+    // jouée ailleurs depuis, et plus avancée : on la reprend
+    expect(preferOnline({ savedAt: now + 60_000, xp: 120 }, { savedAt: now, xp: 100 })).toBe(true);
+    // plus récente mais neuve (recommencée par erreur sous le même nom) : on garde celle de l'appareil
+    expect(preferOnline({ savedAt: now + 60_000, xp: 0 }, { savedAt: now, xp: 100 })).toBe(false);
+    // plus ancienne : on garde celle de l'appareil
+    expect(preferOnline({ savedAt: now - 60_000, xp: 500 }, { savedAt: now, xp: 100 })).toBe(false);
+    // rien sur l'appareil : la ferme en ligne
+    expect(preferOnline({ savedAt: now, xp: 0 }, null)).toBe(true);
+  });
+
+  it('le code d’une nouvelle ferme fait exactement 4 chiffres', () => {
+    expect(PIN_RE.test('0427')).toBe(true);
+    for (const bad of ['123', '12345', '12a4', '', ' 1234']) expect(PIN_RE.test(bad)).toBe(false);
+  });
+
+  it('une ferme remplacée est mise de côté et se récupère', () => {
+    const st = memoryStorage();
+    const big = newFarm(5);
+    big.farmName = 'Grande ferme';
+    big.xp = 900;
+    saveGame(big, st);
+    // nouvelle partie : la grande ferme est mise de côté, pas effacée
+    deleteSave(st);
+    expect(st.getItem(SAVE_KEY)).toBeNull();
+    expect(loadPrevious(st)?.farmName).toBe('Grande ferme');
+    const fresh = newFarm(6);
+    fresh.farmName = 'Petite ferme';
+    saveGame(fresh, st);
+    // une seconde erreur ne remplace pas la ferme la plus avancée mise de côté
+    deleteSave(st);
+    expect(loadPrevious(st)?.xp).toBe(900);
+    // on la récupère : l'autre prend sa place de côté
+    saveGame(fresh, st);
+    const back = swapPrevious(fresh, st)!;
+    expect(back.farmName).toBe('Grande ferme');
+    expect(deserialize(st.getItem(PREVIOUS_KEY)!)?.farmName).toBe('Petite ferme');
+    // rien à mettre de côté si l'appareil n'a pas de ferme
+    const empty = memoryStorage();
+    keepPrevious(empty);
+    expect(empty.getItem(PREVIOUS_KEY)).toBeNull();
   });
 
   it('la sauvegarde contient tout pour reprendre ailleurs : orientation, trappe, poussinière', () => {

@@ -21,6 +21,8 @@ function hasLocalFarm() {
 }
 
 function intentFrom(value: string | null): BootIntent {
+  // « Créer ma ferme » alors qu'une ferme existe déjà ici : on la reprend (jamais d'effacement par un lien)
+  if (value === 'new' && hasLocalFarm()) return 'continue';
   if (value && (INTENTS as string[]).includes(value)) return value as BootIntent;
   return hasLocalFarm() ? 'continue' : 'new';
 }
@@ -126,10 +128,24 @@ function classify(err: unknown): Failure {
   return 'init';
 }
 
+// Animations de l'accueil : chargées à part, seulement quand l'accueil est affiché
+let stopLanding: (() => void) | null = null;
+if (!root.classList.contains('jeu')) {
+  import('./landing')
+    .then((m) => {
+      if (!started) stopLanding = m.startLanding();
+    })
+    .catch(() => root.classList.remove('anim'));
+}
+
 /** Lance le jeu (une seule fois par page). */
 function play(intent: BootIntent) {
   if (started) return;
   started = true;
+  stopLanding?.();
+  stopLanding = null;
+  root.classList.remove('anim', 'anim-on');
+  window.scrollTo(0, 0);
   root.classList.add('jeu');
   showLoading();
   slowTimer = window.setTimeout(() => showFailure('slow', intent), 25000);
@@ -165,7 +181,8 @@ for (const el of document.querySelectorAll<HTMLAnchorElement>('[data-play], #pla
 // Lancement direct : application installée, lien ?jouer, partie de démonstration ?nosave
 if (root.classList.contains('jeu')) {
   const q = new URLSearchParams(location.search);
-  play(q.has('jouer') ? intentFrom(q.get('jouer')) : 'menu');
+  // (sans précision : on reprend sa ferme, ou on en crée une, comme avec le bouton de l'accueil)
+  play(intentFrom(q.get('jouer')));
 }
 
 // Application installable : le service worker garde le jeu en cache pour qu'il s'ouvre vite et sans

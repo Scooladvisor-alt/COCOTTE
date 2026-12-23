@@ -29,6 +29,8 @@ export interface BuildingLevel {
   flow?: number;
   /** Étal : multiplicateur de quantité achetée par client. */
   qtyMult?: number;
+  /** Guichets de l'étal (un de plus avec un vendeur). */
+  counters?: number;
   /** Bain de poussière : bonus de bien-être. */
   wellbeing?: number;
   /** Compost : vers et insectes produits par jour (portions). */
@@ -78,12 +80,12 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     movable: true,
     icon: '🏠',
     levels: [
-      { name: 'Cabane', cost: 3500, reqLevel: 1, upkeep: 20, capacity: 8, comfort: 0.35, dirtFactor: 1 },
-      { name: 'Poulailler en bois', cost: 6500, reqLevel: 2, upkeep: 45, capacity: 16, comfort: 0.55, dirtFactor: 1, perk: 'Accueille les Araucana' },
-      { name: 'Poulailler isolé', cost: 22000, reqLevel: 3, upkeep: 100, capacity: 28, comfort: 0.78, dirtFactor: 0.9, perk: 'Accueille les Marans' },
-      { name: 'Poulailler moderne', cost: 63000, reqLevel: 5, upkeep: 200, capacity: 45, comfort: 1, dirtFactor: 0.6, perk: 'Ventilation : s’encrasse moins vite' },
-      { name: 'Grand poulailler moderne', cost: 170000, reqLevel: 7, upkeep: 320, capacity: 80, comfort: 1, dirtFactor: 0.5, w: 8, d: 5, perk: 'Le poulailler moderne en grand (8 × 5 cases) : 80 places, ventilation renforcée' },
-      { name: 'Bâtiment avicole plein air', cost: 390000, reqLevel: 9, upkeep: 520, capacity: 140, comfort: 1, dirtFactor: 0.4, w: 10, d: 6, perk: 'Grand bâtiment de 10 × 6 cases : 140 places, silo et ventilation' },
+      { name: 'Cabane', cost: 3500, reqLevel: 1, upkeep: 20, capacity: 12, comfort: 0.35, dirtFactor: 1 },
+      { name: 'Poulailler en bois', cost: 6500, reqLevel: 2, upkeep: 45, capacity: 24, comfort: 0.55, dirtFactor: 1, perk: 'Accueille les Araucana' },
+      { name: 'Poulailler isolé', cost: 22000, reqLevel: 3, upkeep: 100, capacity: 45, comfort: 0.78, dirtFactor: 0.9, perk: 'Accueille les Marans' },
+      { name: 'Poulailler moderne', cost: 48000, reqLevel: 5, upkeep: 200, capacity: 75, comfort: 1, dirtFactor: 0.6, perk: 'Ventilation : s’encrasse moins vite' },
+      { name: 'Grand poulailler moderne', cost: 140000, reqLevel: 7, upkeep: 320, capacity: 120, comfort: 1, dirtFactor: 0.5, w: 8, d: 5, perk: 'Le poulailler moderne en grand (8 × 5 cases) : 120 places, ventilation renforcée' },
+      { name: 'Bâtiment avicole plein air', cost: 350000, reqLevel: 9, upkeep: 520, capacity: 200, comfort: 1, dirtFactor: 0.4, w: 10, d: 6, perk: 'Grand bâtiment de 10 × 6 cases : 200 places, silo et ventilation' },
     ],
   },
   nest: {
@@ -420,10 +422,12 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     movable: false,
     icon: '🧺',
     levels: [
-      { name: 'Étal en bois', cost: 0, reqLevel: 1, upkeep: 10, capacity: 0, flow: 0.9, qtyMult: 1 },
-      { name: 'Échoppe', cost: 21000, reqLevel: 3, upkeep: 30, capacity: 0, flow: 1.6, qtyMult: 1.25, perk: 'Vente en boîtes : paniers plus gros' },
-      { name: 'Boutique de la ferme', cost: 77000, reqLevel: 6, upkeep: 80, capacity: 0, flow: 2.8, qtyMult: 1.5, perk: 'Clientèle fidèle' },
-      { name: 'Magasin de la ferme', cost: 335000, reqLevel: 9, upkeep: 180, capacity: 0, flow: 4.2, qtyMult: 1.8, perk: 'Un vrai magasin à votre nom : long comptoir, trois guichets, vitrines et terrasse' },
+      { name: 'Étal en bois', cost: 0, reqLevel: 1, upkeep: 10, capacity: 0, flow: 1.5, qtyMult: 1 },
+      { name: 'Étal couvert', cost: 9000, reqLevel: 2, upkeep: 18, capacity: 0, flow: 2, qtyMult: 1.1, perk: 'Un vrai toit à deux pans et un store et plus de place pour les œufs' },
+      { name: 'Échoppe en bois', cost: 24000, reqLevel: 3, upkeep: 32, capacity: 0, flow: 2.6, qtyMult: 1.25, perk: 'Fermée sur trois côtés, avec étagères : vente en boîtes, paniers plus gros' },
+      { name: 'Grande échoppe', cost: 60000, reqLevel: 5, upkeep: 60, capacity: 0, flow: 3.2, qtyMult: 1.4, counters: 2, perk: 'Deux guichets sous un large auvent : la file avance deux fois plus vite' },
+      { name: 'Boutique de la ferme', cost: 130000, reqLevel: 7, upkeep: 100, capacity: 0, flow: 3.8, qtyMult: 1.55, counters: 2, perk: 'Porte vitrée, vitrines garnies et perron : une clientèle fidèle' },
+      { name: 'Magasin de la ferme', cost: 335000, reqLevel: 9, upkeep: 180, capacity: 0, flow: 4.6, qtyMult: 1.8, counters: 3, perk: 'Un vrai magasin à votre nom : long comptoir, trois guichets, vitrines et terrasse' },
     ],
   },
 };
@@ -537,12 +541,45 @@ export function petLayout(level = 1) {
   };
 }
 
-/**
- * Où se passe la vente selon le niveau de l'étal. cx, stopZ, gap : milieu des guichets, où s'arrêtent
- * les clients, écart entre guichets ; sellerZ : rangée des vendeurs (au magasin : derrière le long
- * comptoir) ; center, w, d : le bâtiment, pour la caméra et le halo de sélection.
- */
-export function standLayout(level = 1) {
-  if (level >= 4) return { cx: 20, stopZ: 35.35, gap: 1.1, sellerZ: 34.4, center: { x: 20, z: 33.4 }, w: 8.6, d: 4.2 };
-  return { cx: STAND_POS.x + 1, stopZ: STAND_POS.z + 1.25, gap: 0.62, sellerZ: 0, center: { x: STAND_POS.x + 1, z: STAND_POS.z + 0.3 }, w: 2, d: 1 };
+/** Où se passe la vente, selon le niveau de l'étal (coordonnées du monde). */
+export interface StandLayout {
+  /** Milieu des guichets, ligne où s'arrêtent les clients, écart entre guichets. */
+  cx: number;
+  stopZ: number;
+  gap: number;
+  /** Boutique et magasin : un long comptoir devant la façade, les vendeurs derrière (rangée sellerZ). */
+  shop: boolean;
+  sellerZ: number;
+  /** Le bâtiment (pour la caméra et le halo de sélection) et sa hauteur (étiquette). */
+  center: { x: number; z: number };
+  w: number;
+  d: number;
+  height: number;
+  /** Ce qu'on ne traverse pas : murs et comptoirs, [x0, x1, z0, z1]. */
+  solids: Array<[number, number, number, number]>;
+  /** Vitrine de l'œuf d'or. */
+  gold: [number, number, number];
 }
+/** Étals sans vendeurs au comptoir : un seul bloc, du sol au toit, centré sur x = 18,2. */
+const openStand = (w: number, front: number, gap: number, height: number): StandLayout => ({
+  cx: 18.2,
+  stopZ: front + 0.48,
+  gap,
+  shop: false,
+  sellerZ: front - 0.4,
+  center: { x: 18.2, z: (31.7 + front) / 2 },
+  w,
+  d: front - 31.7,
+  height,
+  solids: [[18.2 - w / 2 - 0.1, 18.2 + w / 2 + 0.1, 31.6, front + 0.1]],
+  gold: [18.2 - w / 2 - 0.42, 0, front - 0.1],
+});
+const STAND_LAYOUTS: StandLayout[] = [
+  openStand(2.4, 32.6, 0.62, 2.1),
+  openStand(2.8, 32.75, 0.62, 2.4),
+  openStand(3.2, 33, 0.62, 2.6),
+  openStand(4.4, 33.35, 1.2, 2.9),
+  { cx: 18.6, stopZ: 34.98, gap: 1.1, shop: true, sellerZ: 34.03, center: { x: 18.9, z: 33.1 }, w: 6.2, d: 3.6, height: 3.2, solids: [[15.8, 22, 31.4, 33.65], [16.8, 20.4, 34.22, 34.72]], gold: [16.42, 0.07, 34.45] },
+  { cx: 20, stopZ: 35.35, gap: 1.1, shop: true, sellerZ: 34.4, center: { x: 20, z: 33.4 }, w: 8.6, d: 4.2, height: 3.6, solids: [[15.8, 24.2, 31.4, 34.05], [17.5, 22.5, 34.6, 35.1]], gold: [23.8, 0.09, 34.7] },
+];
+export const standLayout = (level = 1): StandLayout => STAND_LAYOUTS[Math.max(1, Math.min(STAND_LAYOUTS.length, level)) - 1];

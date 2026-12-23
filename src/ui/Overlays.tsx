@@ -6,6 +6,7 @@ import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
 import { BUILDINGS } from '../config/buildings';
 import { sound } from '../audio/sound';
 import { deleteSave, deserialize, hasSave, keepPrevious, saveGame } from '../save/save';
+import { fmtClock } from '../sim/core';
 import { fmtMoney, fmtSigned } from '../sim/economy';
 import { unlocksAt } from '../sim/progression';
 import { newFarm } from '../sim/starter';
@@ -637,17 +638,49 @@ function InstallHelp({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Fondu au noir pendant « Passer la nuit ». */
-export function NightFade() {
+/**
+ * « Passer la nuit » : au-dessus de la ferme, le ciel s'assombrit, la lune passe d'un bord à l'autre
+ * pendant que l'heure défile, puis le soleil se lève. La vue est mise à jour à chaque image par
+ * Game.nightFrame (sans passer par Preact).
+ */
+export function NightFall() {
   const game = useGame();
+  const root = useRef<HTMLDivElement>(null);
+  const clock = useRef<HTMLElement>(null);
+  const word = useRef<HTMLElement>(null);
+  useEffect(() => {
+    game.nightView = {
+      show(p, time) {
+        const el = root.current;
+        if (!el) return;
+        const [hh, mm] = time.split(/\D+/).map(Number);
+        const h = (hh + (mm || 0) / 60 + 12) % 24; // 20 h → 8, minuit → 12, 6 h 30 → 18,5
+        const ramp = (a: number, b: number) => Math.max(0, Math.min(1, (h - a) / (b - a)));
+        const set = (k: string, v: number) => el.style.setProperty(k, v.toFixed(3));
+        set('--p', p);
+        set('--arc', Math.sin(Math.PI * p));
+        set('--dusk', 1 - ramp(8.4, 10));
+        set('--deep', ramp(8, 9.6) * (1 - ramp(16.4, 18.1)));
+        set('--dawn', ramp(16.6, 18.3));
+        if (clock.current) clock.current.textContent = time;
+        if (word.current) word.current.textContent = h > 17.2 ? 'Le jour se lève' : 'La ferme dort';
+      },
+    };
+    return () => {
+      game.nightView = null;
+    };
+  }, [game]);
   return (
-    <div class={`night-fade ${game.skipping ? 'on' : ''}`} aria-hidden={!game.skipping}>
-      <div>
-        <span>
-          <Icon name="moon" size={40} />
-        </span>
-        <b>La nuit passe…</b>
-        <small>Les poules dorment au poulailler</small>
+    <div ref={root} class={`nightfall ${game.skipping ? 'on' : ''}`} aria-hidden={!game.skipping}>
+      <i class="nf-sky dusk" />
+      <i class="nf-sky deep" />
+      <i class="nf-sky dawn" />
+      <i class="nf-stars" />
+      <i class="nf-sun" />
+      <i class="nf-moon" />
+      <div class="nf-time">
+        <b ref={clock}>{fmtClock(game.state.clock.t)}</b>
+        <span ref={word}>La ferme dort</span>
       </div>
     </div>
   );

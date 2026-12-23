@@ -12,7 +12,7 @@ import { DOG } from '../config/balance';
 import { BREEDS, isGoose, skinName } from '../config/breeds';
 import { BUILDINGS, type BuildingLevel } from '../config/buildings';
 import * as A from '../sim/actions';
-import { cleaningCost } from '../sim/buildings';
+import { cleaningCost, coopInExcess } from '../sim/buildings';
 import { farmLevel, fmtMoney, maxParcelsOf } from '../sim/economy';
 import { parcelGrass } from '../sim/grass';
 import { actLabel, eggsPerDayOf, henStatus, henValue, productivity } from '../sim/hens';
@@ -814,6 +814,7 @@ function levelDiff(type: Building['type'], cur: BuildingLevel, next: BuildingLev
   if (type === 'petshop') out.push(`Parcs ${cur.capacity} → ${next.capacity} volailles`, `Clients ${cur.flow}/h → ${next.flow}/h`);
   if (type === 'nursery') out.push('Couveuses : 1 → 2 emplacements', `Capacité ${cur.capacity} → ${next.capacity} poussins`, `Croissance +${Math.round(((cur.growth ?? 1) - 1) * 100)} % → +${Math.round(((next.growth ?? 1) - 1) * 100)} %`);
   if (type === 'stand') out.push(`Clients ${cur.flow}/h → ${next.flow}/h`, `Paniers ×${cur.qtyMult} → ×${next.qtyMult}`);
+  if (type === 'stand' && (next.counters ?? 1) > (cur.counters ?? 1)) out.push(`Guichets ${cur.counters ?? 1} → ${next.counters}`);
   if (next.perk) out.push(next.perk);
   const w0 = cur.w ?? BUILDINGS[type].w;
   const w1 = next.w ?? BUILDINGS[type].w;
@@ -860,6 +861,11 @@ function BuildingCard({ b }: { b: Building }) {
             <span>Confort</span>
             <b>{Math.round((L.comfort ?? 0) * 100)} %</b>
           </div>
+          {coopInExcess(s, b) && (
+            <p class="hint warn">
+              Trop de poulaillers sur cette parcelle ({PARCELS.coopsPerParcel} au maximum désormais). Vous pouvez le garder ; si vous le démontez, tout ce qu’il a coûté vous est rendu.
+            </p>
+          )}
           <Need label="Propreté" value={b.cleanliness} />
           <div class="kv">
             <span>Trappe{b.autoDoor ? ' automatique' : ''}</span>

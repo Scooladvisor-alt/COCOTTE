@@ -1,5 +1,5 @@
 // Bâtiments : validation de placement, remplissages automatiques, encrassement.
-import { AUTO_DOOR, COOP_HYGIENE, GRID_H, GRID_W, NATURE, TIME, inTruckBay } from '../config/balance';
+import { AUTO_DOOR, COOP_HYGIENE, GRID_H, GRID_W, GRID_Z0, NATURE, PARCELS, TIME, WORLD, inTruckBay } from '../config/balance';
 import { seasonIndex } from './seasons';
 import { BUILDINGS, sizeOf, solidCell } from '../config/buildings';
 import { GATE, accessCells, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType } from './core';
@@ -11,6 +11,26 @@ export interface PlaceCheck {
   ok: boolean;
   reason?: string;
 }
+
+/** Parcelle où se trouve un bâtiment : celle de son centre (« colonne,rangée »). */
+export function parcelOfBuilding(b: { type: BuildingType; x: number; z: number; level: number; rot?: number }) {
+  const { w, d } = sizeOf(b.type, b.level, b.rot ?? 0);
+  return `${Math.floor((b.x + w / 2) / WORLD.PARCEL)},${Math.floor((b.z + d / 2 - GRID_Z0) / WORLD.PARCEL)}`;
+}
+/** Poulaillers posés sur cette parcelle. */
+export const coopsOnParcel = (s: GameState, parcel: string, ignoreId = -1) => s.buildings.filter((b) => b.type === 'coop' && b.id !== ignoreId && parcelOfBuilding(b) === parcel).length;
+/** Reste-t-il une parcelle à vous où poser un poulailler de plus ? */
+export const coopSiteFree = (s: GameState) => s.parcels.some((p) => coopsOnParcel(s, p) < PARCELS.coopsPerParcel);
+/**
+ * Y a-t-il trop de poulaillers sur la parcelle de celui-ci ? (Parties d'avant la limite.) Ils restent
+ * tous utilisables ; tant qu'il y en a trop, en démolir un est remboursé en entier.
+ */
+export function coopInExcess(s: GameState, b: Building) {
+  if (b.type !== 'coop') return false;
+  const parcel = parcelOfBuilding(b);
+  return coopsOnParcel(s, parcel) > PARCELS.coopsPerParcel;
+}
+export const COOP_LIMIT = `${PARCELS.coopsPerParcel} poulaillers au maximum par parcelle : agrandissez les vôtres`;
 
 /**
  * Vérifie qu'un bâtiment peut être posé en (x,z) : sur des cases possédées et libres,
@@ -33,6 +53,12 @@ export function canPlace(s: GameState, type: BuildingType, x: number, z: number,
       if (inTruckBay(cx, cz)) return { ok: false, reason: 'Laissez libre le chemin du camion' };
       fp.add(cellIndex(cx, cz));
     }
+  // deux poulaillers au plus par parcelle (un poulailler déjà sur la parcelle y bouge et y grandit librement)
+  if (type === 'coop') {
+    const parcel = parcelOfBuilding({ type, x, z, level, rot });
+    const own = ignoreId >= 0 ? s.buildings.find((b) => b.id === ignoreId) : undefined;
+    if ((!own || parcelOfBuilding(own) !== parcel) && coopsOnParcel(s, parcel, ignoreId) >= PARCELS.coopsPerParcel) return { ok: false, reason: COOP_LIMIT };
+  }
   // pas de grillage au travers de l'emprise
   for (let j = 0; j < def.d; j++)
     for (let i = 0; i < def.w; i++) {

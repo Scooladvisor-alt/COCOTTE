@@ -1,4 +1,4 @@
-import { EGG_ORDER, EGG_TYPES, GRASS, GRID_H, GRID_W, GRID_Z0, HOUR, SAVE_VERSION, START, TIME, WATER, WORLD } from '../config/balance';
+import { BOOST, EGG_ORDER, EGG_TYPES, GRASS, GRID_H, GRID_W, GRID_Z0, HOUR, SAVE_VERSION, START, TIME, WATER, WORLD } from '../config/balance';
 import { eggRefNow } from './realMarkets';
 import { BUILDINGS, STAND_POS } from '../config/buildings';
 import type { Building, BuildingType, EggType, GameState } from './types';
@@ -118,6 +118,7 @@ export function createNewGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0)
     missionIndex: 0,
     missionsDone: [],
     tutorial: { step: 0, done: false },
+    boost: { left: 0, wait: BOOST.firstWait },
     settings: {
       sound: true,
       music: true,

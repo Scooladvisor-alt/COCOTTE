@@ -454,7 +454,7 @@ export interface Delivery {
 
 /** Bouton proposé dans une notification (ex. : livrer une commande dont le stock est prêt). */
 export interface NotifyAction {
-  kind: 'deliverOrder';
+  kind: 'deliverOrder' | 'startBoost';
   id: number;
   label: string;
 }
@@ -790,6 +790,8 @@ export interface GameState {
   missionIndex: number;
   missionsDone: string[];
   tutorial: { step: number; done: boolean };
+  /** Boost ×2 : temps restant s'il tourne, sinon attente avant le prochain (0 : il est offert). */
+  boost: { left: number; wait: number };
   settings: Settings;
   /** Horodatage réel de la dernière sauvegarde (ms). */
   savedAt: number;
@@ -800,6 +802,9 @@ export type GameEvent =
   | { kind: 'eggLaid'; eggId: number; x: number; z: number; ground: boolean }
   | { kind: 'eggsCollected'; count: number; x: number; z: number }
   | { kind: 'sale'; amount: number; qty: number; x: number; z: number; channel: IncomeCat }
+  /** Commande partie chez le client (auto : d'elle-même, dès que le stock a suffi). */
+  | { kind: 'orderDelivered'; id: number; client: string; type: EggType; qty: number; amount: number; auto: boolean }
+  | { kind: 'boost'; state: 'ready' | 'over' }
   | { kind: 'money'; amount: number; x: number; z: number; label?: string }
   | { kind: 'purchase'; amount: number; label: string }
   | { kind: 'build'; buildingId: number }

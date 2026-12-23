@@ -32,6 +32,10 @@ export interface NurseryPlan {
   drinkers: Array<[number, number, number]>;
   /** Emplacements des couveuses. */
   seats: IncubatorSeat[];
+  /** Dallage devant la trappe, au pied de la façade (sans herbe). */
+  terrace: { x0: number; x1: number; z0: number; z1: number };
+  /** Ce qu'il y a dans le parc (ballot de paille, cabane, rondins…) : centre et rayon au sol. */
+  props: Record<'straw' | 'hut' | 'logs', [number, number, number]> & Partial<Record<'sand' | 'perch', [number, number, number]>>;
 }
 
 const PLANS: Record<number, NurseryPlan> = {
@@ -41,9 +45,12 @@ const PLANS: Record<number, NurseryPlan> = {
     doorX: 3.5,
     inside: [3.5, 1.3],
     gate: [3.5, 5.72],
-    feeders: [[1.9, 3.9, 0.17]],
-    drinkers: [[5.1, 3.9, 0.15]],
+    // (au milieu d'une case : l'herbe s'arrête autour de leur dalle)
+    feeders: [[2.5, 4.5, 0.17]],
+    drinkers: [[4.5, 4.5, 0.15]],
     seats: [{ x: 6.2, z: 1.35, rot: 1, k: 0.95 }],
+    terrace: { x0: 2, x1: 5, z0: 2.2, z1: 3 },
+    props: { straw: [1.0, 3.1, 0.36], hut: [5.86, 3.12, 0.4], logs: [0.98, 5.0, 0.32] },
   },
   2: {
     house: { x0: 2, x1: 8, z0: 0.3, z1: 2.9 },
@@ -52,17 +59,19 @@ const PLANS: Record<number, NurseryPlan> = {
     inside: [5, 1.7],
     gate: [5, 7.72],
     feeders: [
-      [2.4, 4.7, 0.2],
-      [7.4, 6.2, 0.2],
+      [2.5, 4.5, 0.2],
+      [6.5, 6.5, 0.2],
     ],
     drinkers: [
-      [7.6, 4.5, 0.17],
-      [2.5, 6.3, 0.17],
+      [7.5, 4.5, 0.17],
+      [3.5, 6.5, 0.17],
     ],
     seats: [
       { x: 9.0, z: 1.6, rot: 1, k: 1 },
       { x: 1.0, z: 2.35, rot: 0, k: 0.86 },
     ],
+    terrace: { x0: 3, x1: 7, z0: 2.9, z1: 4 },
+    props: { straw: [1.05, 3.85, 0.36], hut: [8.8, 3.9, 0.46], logs: [1.0, 7.0, 0.32], sand: [8.5, 6.5, 0.46], perch: [1.05, 5.4, 0.3] },
   },
 };
 export const nurseryPlan = (level: number) => PLANS[level] ?? PLANS[1];
@@ -71,6 +80,21 @@ export const nurseryPlan = (level: number) => PLANS[level] ?? PLANS[1];
 export const NURSERY_RING = 8;
 /** Distance du bec au bord de la nourriture : les pattes restent à cet écart. */
 export const NURSERY_REACH = 0.17;
+/** Demi-largeur d'un poussin : il ne s'approche pas davantage de ce qu'il y a dans le parc. */
+const CHICK_RADIUS = 0.13;
+
+const obstacles = new Map<NurseryPlan, Array<[number, number, number]>>();
+/** Ce que les poussins contournent dans leur parc : centre et distance à garder (repère local). */
+export function nurseryObstacles(plan: NurseryPlan) {
+  let list = obstacles.get(plan);
+  if (!list) {
+    list = [...plan.feeders, ...plan.drinkers, ...Object.values(plan.props)].map(([x, z, r]) => [x, z, r + CHICK_RADIUS]);
+    obstacles.set(plan, list);
+  }
+  return list;
+}
+/** Cette place du parc est-elle libre (rien dessus) ? */
+export const nurseryClear = (plan: NurseryPlan, x: number, z: number) => nurseryObstacles(plan).every(([ox, oz, r]) => (x - ox) ** 2 + (z - oz) ** 2 >= r * r - 1e-6);
 
 /** Âge de quitter la poussinière : il reste si peu de croissance qu'ils vont bientôt pondre. */
 export const readyToLeave = (h: Pick<Hen, 'young'>) => (h.young ?? 0) <= BREEDING.nurseryLeaveDays;

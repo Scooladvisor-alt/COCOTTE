@@ -3,7 +3,7 @@ import type { Game } from '../game';
 import { GameCtx, useGame } from './common';
 import { Dock, LeftPanel, TopRight } from './Hud';
 import { Inspector } from './Inspector';
-import { LevelUpModal, NightFade, OfflineModal, PlacementBar, PredatorAlert, TitleScreen, Toasts, Tutorial } from './Overlays';
+import { LevelUpModal, NightFall, OfflineModal, PlacementBar, PredatorAlert, TitleScreen, Toasts, Tutorial } from './Overlays';
 import { PanelHost } from './Panels';
 import { ShowResultModal } from './Show';
 import { CloudVeil, GreetingsCard, VisitBar, VisitDock, VisitStats } from './Online';
@@ -36,7 +36,7 @@ function Hud() {
       <Toasts />
       <LevelUpModal />
       <OfflineModal />
-      <NightFade />
+      <NightFall />
       <ShowResultModal />
       {game.state.money < 0 && <div class="debt-banner">Compte à découvert : vendez des œufs pour éviter les agios</div>}
     </>

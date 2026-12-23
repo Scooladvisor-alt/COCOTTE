@@ -29,6 +29,15 @@ export const TIME = {
   WAKE_HOUR: 6.5,
   SPEEDS: [0, 1, 3, 10] as const,
 };
+/** Boost offert de temps en temps : trois minutes à vitesse double (secondes réelles de jeu). */
+export const BOOST = {
+  speed: 2,
+  seconds: 180,
+  /** Le premier arrive vite, juste après la prise en main. */
+  firstWait: 120,
+  /** Attente avant le suivant. */
+  wait: [480, 720] as [number, number],
+};
 export const HOUR = TIME.DAY / 24;
 /** Secondes de jour (hors nuit) par journée — base du rythme de ponte. */
 export const DAYTIME_SECONDS = (TIME.NIGHT_START - TIME.NIGHT_END) * HOUR;
@@ -646,7 +655,7 @@ export const XP = {
 /** Fonctionnalités débloquées par niveau. */
 export const UNLOCKS = {
   wholesale: 2,
-  orders: 3,
+  orders: 2,
   autoGrain: 3,
   contracts: 5,
   autoWholesale: 6,
@@ -943,7 +952,9 @@ export const PARCELS = {
   basePrice: 45000,
   growth: 1.5,
   /** Nombre de poules que peut accueillir une parcelle confortablement (limite dure). */
-  hensPerParcel: 70,
+  hensPerParcel: 100,
+  /** Poulaillers par parcelle : on agrandit les siens plutôt que d'en aligner partout. */
+  coopsPerParcel: 2,
 };
 export function parcelPrice(owned: number): number {
   return Math.round(PARCELS.basePrice * Math.pow(PARCELS.growth, Math.max(0, owned - 1)) / 100) * 100;
@@ -978,7 +989,7 @@ export const MARKETS = {
 };
 
 export const AUTOSAVE_SECONDS = 15;
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /**
  * Mentions légales (obligatoires en France, même pour un site personnel non commercial).

@@ -22,6 +22,7 @@ import { dogUpkeep, updateDog } from './dog';
 import { updateVaults } from './vault';
 import { updateDeliveries } from './actions';
 import { petSellerWage, petShopHourly, updateBirdLoad, updatePetCustomers } from './petshop';
+import { boostTime } from './boost';
 import { autoDeliverEggs, autoWholesale, checkOrdersReady, deliverContracts, marketNewDay, updateCustomers } from './market';
 import { checkMissions } from './progression';
 import { dailyWages, hasRole, onDuty, resetWorkersDay, separateBodies, updateWorkers, workerSkillsHourly } from './workers';
@@ -243,7 +244,7 @@ export function step(s: GameState, dt: number) {
  */
 export function advance(s: GameState, realDt: number, maxSteps = 240) {
   const a = acc(s);
-  a.real += Math.min(realDt, 0.25) * s.clock.speed;
+  a.real += boostTime(s, Math.min(realDt, 0.25));
   let n = 0;
   while (a.real >= TIME.STEP && n < maxSteps) {
     step(s, TIME.STEP);
@@ -261,7 +262,7 @@ export function advance(s: GameState, realDt: number, maxSteps = 240) {
  */
 export function advanceRealtime(s: GameState, realSeconds: number) {
   const a = acc(s);
-  a.real += Math.min(Math.max(0, realSeconds) * s.clock.speed, TIME.OFFLINE_MAX_DAYS * TIME.DAY);
+  a.real += Math.min(boostTime(s, Math.max(0, realSeconds)), TIME.OFFLINE_MAX_DAYS * TIME.DAY);
   let n = 0;
   while (a.real >= TIME.STEP) {
     const dt = a.real >= TIME.OFFLINE_STEP ? TIME.OFFLINE_STEP : TIME.STEP;
@@ -325,27 +326,57 @@ export interface NightSummary {
   money: number;
 }
 
+/** Une nuit en train de passer : elle se calcule par tranches, pour que l'écran reste fluide. */
+export interface NightRun {
+  from: number;
+  target: number;
+  /** Avance d'au plus n pas. Renvoie true une fois le matin venu. */
+  advance(n: number): boolean;
+  /** Part de la nuit déjà passée (0 à 1). */
+  progress(): number;
+  summary(): NightSummary;
+}
+
 /**
- * Fait passer la nuit d'un coup jusqu'au réveil (6 h 30), avec exactement les mêmes règles que
- * le jeu (pas fixes) : les poules dorment, la journée est clôturée à minuit, les œufs du matin
- * sont pondus… Aucun prédateur n'attaque pendant ce temps (le joueur ne peut pas défendre).
+ * Fait passer la nuit jusqu'au réveil (6 h 30), avec les mêmes règles que le jeu : les poules
+ * dorment, la journée est clôturée à minuit, les œufs du matin sont pondus… Pas de temps un peu plus
+ * longs (ceux de l'arrière-plan) : une nuit entière se calcule en une fraction de seconde. Aucun
+ * prédateur n'attaque pendant ce temps (le joueur ne peut pas défendre).
  */
-export function skipNight(s: GameState): NightSummary | null {
+export function beginNight(s: GameState): NightRun | null {
   if (!canSkipNight(s)) return null;
-  const dayStart = Math.floor(s.clock.t / TIME.DAY) * TIME.DAY;
+  const from = s.clock.t;
+  const dayStart = Math.floor(from / TIME.DAY) * TIME.DAY;
   let target = dayStart + TIME.WAKE_HOUR * HOUR;
   if (currentHour(s) >= TIME.WAKE_HOUR) target += TIME.DAY;
   const before = { money: s.money, laid: s.stats.eggsLaid, hatched: s.stats.chicksHatched, lost: s.stats.hensDied + s.stats.hensTaken };
-  setPredatorsQuiet(s, true);
-  try {
-    while (s.clock.t < target - 1e-6) step(s, Math.min(TIME.STEP, target - s.clock.t));
-  } finally {
-    setPredatorsQuiet(s, false);
-  }
+  const done = () => s.clock.t >= target - 1e-6;
   return {
-    eggsLaid: s.stats.eggsLaid - before.laid,
-    hatched: s.stats.chicksHatched - before.hatched,
-    hensLost: s.stats.hensDied + s.stats.hensTaken - before.lost,
-    money: s.money - before.money,
+    from,
+    target,
+    advance(n) {
+      setPredatorsQuiet(s, true);
+      try {
+        for (let i = 0; i < n && !done(); i++) step(s, Math.min(TIME.OFFLINE_STEP, target - s.clock.t));
+      } finally {
+        setPredatorsQuiet(s, false);
+      }
+      return done();
+    },
+    progress: () => Math.min(1, (s.clock.t - from) / (target - from)),
+    summary: () => ({
+      eggsLaid: s.stats.eggsLaid - before.laid,
+      hatched: s.stats.chicksHatched - before.hatched,
+      hensLost: s.stats.hensDied + s.stats.hensTaken - before.lost,
+      money: s.money - before.money,
+    }),
   };
+}
+
+/** La nuit entière d'un coup (voir beginNight). */
+export function skipNight(s: GameState): NightSummary | null {
+  const run = beginNight(s);
+  if (!run) return null;
+  while (!run.advance(1000));
+  return run.summary();
 }

@@ -5,6 +5,7 @@ import { hatchWanted } from '../sim/petshop';
 import { COOP_SCALE, PET_POS, penGate, STAND_POS, petLayout, sizeOf, standLayout, HALL_ALLEY, HALL_COURT, HALL_DOOR, HALL_FRONT } from '../config/buildings';
 import { nurseryPlan, incubatorSeat } from '../sim/nursery';
 import { nurseryGateOpen } from '../sim/hens';
+import { gameSpeed } from '../sim/boost';
 import { feedPose, type FeedPose } from '../sim/feeding';
 import { vaultOf } from '../sim/vault';
 import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter, parcelCenter, parcelCoords, parcelKeyOfCell, rt, toLocal } from '../sim/core';
@@ -877,14 +878,15 @@ export class FarmRenderer {
         for (let z = b.z; z < b.z + fp.d; z++) for (let x = b.x; x < b.x + fp.w; x++) if (inGrid(x, z)) parkLawn.add(cellIndex(x, z));
       }
       if (b.type !== 'nursery') continue;
-      const { house, seats } = nurseryPlan(b.level);
+      const { house, seats, terrace, feeders, drinkers, props } = nurseryPlan(b.level);
+      // (l'herbe s'arrête au pied du mur, au dallage de la trappe et sous les dalles des mangeoires)
+      const slabs = [...feeders, ...drinkers, ...(props.sand ? [props.sand] : [])];
       const fp = sizeOf(b.type, b.level, b.rot);
       for (let z = b.z; z < b.z + fp.d; z++)
         for (let x = b.x; x < b.x + fp.w; x++) {
           const [lx, lz] = toLocal(b, x + 0.5, z + 0.5);
-          const roofed = lx > house.x0 - 0.35 && lx < house.x1 + 0.35 && lz > house.z0 - 0.35 && lz < house.z1 + 0.35;
-          // ni sur le dallage des couveuses
-          const paved = seats.some((q) => Math.abs(lx - q.x) < ((q.rot % 2 ? 1.14 : 2.14) * q.k) / 2 + 0.35 && Math.abs(lz - q.z) < ((q.rot % 2 ? 2.14 : 1.14) * q.k) / 2 + 0.35);
+          const roofed = lx > house.x0 && lx < house.x1 && lz > house.z0 && lz < house.z1;
+          const paved = (lx > terrace.x0 && lx < terrace.x1 && lz > terrace.z0 && lz < terrace.z1) || slabs.some(([x2, z2]) => Math.abs(lx - x2) < 0.45 && Math.abs(lz - z2) < 0.45) || seats.some((q) => Math.abs(lx - q.x) < ((q.rot % 2 ? 1.14 : 2.14) * q.k) / 2 + 0.35 && Math.abs(lz - q.z) < ((q.rot % 2 ? 2.14 : 1.14) * q.k) / 2 + 0.35);
           if (!roofed && !paved && inGrid(x, z)) parkLawn.add(cellIndex(x, z));
         }
     }
@@ -1181,9 +1183,9 @@ export class FarmRenderer {
       this.goldShowcase = g;
     }
     const g = this.goldShowcase;
-    // devant l'étal, du côté de la file des clients ; au magasin, sur la terrasse, près de la porte
-    if (v.setSign) g.position.set(6.6, 0.09, 3.1);
-    else g.position.set(2.45, 0, 1.25);
+    // à côté de l'étal, à l'opposé de la file des clients ; au magasin, sur la terrasse, près de la porte
+    const [gx, gy, gz] = standLayout(v.level).gold;
+    g.position.set(gx - STAND_POS.x, gy, gz - STAND_POS.z + 0.2);
     // l'étal est reconstruit à chaque amélioration (et au lancement de la partie) : la vitrine suit
     if (g.parent !== v.group) v.group.add(g);
     g.visible = n > 0;
@@ -2188,7 +2190,7 @@ export class FarmRenderer {
       for (const [id, , nestId] of r.gulped ?? []) {
         if (v.gulpSeen.has(id)) continue;
         v.gulpSeen.add(id);
-        const dur = (p && p.eggId === id ? p.dur * 0.92 : r.level === 3 ? 0.4 : 0.6) / Math.max(1, s.clock.speed);
+        const dur = (p && p.eggId === id ? p.dur * 0.92 : r.level === 3 ? 0.4 : 0.6) / Math.max(1, gameSpeed(s));
         this.startGulp(s, r, v, id, nestId, Math.max(0.12, dur));
       }
       this.gulpFrom.delete(r.id);
@@ -2822,9 +2824,9 @@ export class FarmRenderer {
     this.decor.update(this.time, dt, smoothstep(4.8, 7.2, hh) * (1 - smoothstep(19.2, 21.8, hh)));
     this.village.update(this.time, dt, smoothstep(4.8, 7.2, hh) * (1 - smoothstep(19.2, 21.8, hh)));
     // la circulation suit le temps du jeu (figée en pause, pressée en accéléré)
-    this.street.update(dt * Math.min(2, s.clock.speed), hh, smoothstep(4.8, 7.2, hh) * (1 - smoothstep(19.2, 21.8, hh)));
+    this.street.update(dt * Math.min(2, gameSpeed(s)), hh, smoothstep(4.8, 7.2, hh) * (1 - smoothstep(19.2, 21.8, hh)));
     // de temps en temps, des sangliers ou des biches longent la ferme
-    this.wildlife.update(s, dt * Math.min(3, s.clock.speed), hh);
+    this.wildlife.update(s, dt * Math.min(3, gameSpeed(s)), hh);
     // le camion du couvoir qui livre les lots de poules (la circulation reste derrière lui)
     this.truck.update(s);
     this.particles.update(dt);

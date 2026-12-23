@@ -1,6 +1,6 @@
 import { FarmLogo } from './FarmLogo';
 import { useState } from 'preact/hooks';
-import { GRAIN_SACKS, TIME, UNLOCKS, sackPrice, waterPrice } from '../config/balance';
+import { BOOST, GRAIN_SACKS, TIME, UNLOCKS, sackPrice, waterPrice } from '../config/balance';
 import { grainCapacity, grainDays, grainPerDay, waterCapacity, waterDays, waterPerDay } from '../sim/stocks';
 import { ROLES } from '../config/staff';
 import { startLabel } from '../sim/workers';
@@ -9,6 +9,7 @@ import { sound } from '../audio/sound';
 import { music } from '../audio/music';
 import * as A from '../sim/actions';
 import { canSkipNight } from '../sim/simulation';
+import { boostHeld, boostReady } from '../sim/boost';
 import { dailyDue, totalDebt } from '../sim/bank';
 import { season, seasonDay } from '../sim/seasons';
 import { ShowLine } from './Show';
@@ -305,6 +306,33 @@ function Row(props: { label: string; value: string; ratio: number; tone: 'blue' 
   );
 }
 
+/** Le boost ×2 : le bouton quand il est offert, puis son compte à rebours. */
+function Boost() {
+  const game = useGame();
+  const s = game.state;
+  if (s.boost.left > 0) {
+    const held = boostHeld(s);
+    const left = Math.ceil(s.boost.left);
+    return (
+      <div class={`boost on ${held ? 'held' : ''}`} title={held ? 'Le boost attend que les prédateurs soient partis' : 'Le temps passe deux fois plus vite'} style={{ '--left': s.boost.left / BOOST.seconds }}>
+        <b>×{BOOST.speed}</b>
+        <span>
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+        </span>
+      </div>
+    );
+  }
+  if (!boostReady(s)) return null;
+  return (
+    <button class="boost offer" title="Trois minutes à vitesse double, offertes : lancez-le quand vous voulez" onClick={() => game.startBoost()}>
+      <Icon name="fast" size={15} />
+      <b>
+        <span>Boost </span>×{BOOST.speed} <em>offert</em>
+      </b>
+    </button>
+  );
+}
+
 export function TopRight() {
   const game = useGame();
   const s = game.state;
@@ -344,6 +372,7 @@ export function TopRight() {
             </button>
           ))}
         </div>
+        <Boost />
         {canSkipNight(s) && (
           <button class="skip-night" title="Passer directement au matin, 6 h 30 (N)" disabled={game.skipping} onClick={() => game.skipNight()}>
             <Icon name="moon" size={14} />

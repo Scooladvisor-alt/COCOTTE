@@ -1,6 +1,6 @@
 // Sauvegarde locale robuste : double emplacement (principal + secours), versionnage,
 // et assainissement complet des données lues (valeurs manquantes, corrompues ou obsolètes).
-import { DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, SAVE_VERSION, TIME, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
+import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, SAVE_VERSION, TIME, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
 import { BREEDS, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS } from '../config/buildings';
 import { MISSIONS } from '../config/missions';
@@ -210,6 +210,14 @@ function migrate(raw: Raw): Raw {
     for (const d of arr(raw.deliveries)) {
       stretch(d, 'eta');
       stretch(d, 'leave');
+    }
+  }
+  // v11 -> v12 : l'étal grandit en six étapes au lieu de quatre. Chacun garde l'équivalent de ce
+  // qu'il avait (l'échoppe, la boutique et le magasin restent les mêmes commerces, un cran plus loin)
+  if (v < 12) {
+    for (const b of arr(raw.buildings)) {
+      const r = obj(b);
+      if (r.type === 'stand' && typeof r.level === 'number') r.level = [1, 1, 3, 5, 6][clamp(Math.round(r.level), 0, 4)];
     }
   }
   return raw;
@@ -732,6 +740,9 @@ export function sanitize(input: unknown): GameState | null {
   s.missionIndex = done.size ? (firstOpen < 0 ? MISSIONS.length : firstOpen) : int(raw.missionIndex, 0, 0, MISSIONS.length);
   const tut = obj(raw.tutorial);
   s.tutorial = { step: int(tut.step, 0, 0, 50), done: bool(tut.done, false) };
+  // (absent d'une ancienne partie : le premier boost est offert tout de suite)
+  const boost = obj(raw.boost);
+  s.boost = { left: num(boost.left, 0, 0, BOOST.seconds), wait: num(boost.wait, 0, 0, BOOST.wait[1]) };
   const set = obj(raw.settings);
   s.settings = {
     sound: bool(set.sound, true),

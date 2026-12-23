@@ -1,7 +1,7 @@
 // Le personnel : des salariés visibles qui se déplacent dans la ferme et font réellement
 // le travail (ramassage, remplissage, nettoyage, soins, arrosage, vente au comptoir).
 import { BIRD_ORDERS, PETSHOP, WORKER_SKILLS, FRESHNESS, TIME, GRAIN_SACKS, GRID_H, GRID_W, PREDATORS, WORLD, clamp, gradeOf, sackPrice } from '../config/balance';
-import { BUILDINGS, STAND_POS, sizeOf, standLayout, HALL_ALLEY, HALL_DOOR } from '../config/buildings';
+import { BUILDINGS, sizeOf, standLayout, HALL_ALLEY, HALL_DOOR } from '../config/buildings';
 import { ROLES, STAFF, WORKER_NAMES } from '../config/staff';
 import { buildingCenter, canStand, cellIndex, coopDoor, cellX, cellZ, crossesFence, currentDay, facadeHeading, frontOf, toWorld, currentHour, emit, inGrid, isWalkable, nearestWalkable, newId, notify, pick, planPath, rand, randRange, rt, isShelter } from './core';
 import { PREDATOR_INFO, damagePredator, distanceToFarm, predatorAimY } from './predators';
@@ -31,20 +31,19 @@ const TO_GATE: Array<[number, number]> = [...TO_LANE, [14.5, LANE_Z], [14.5, 30.
 const SELLER_GAP = 0.75;
 const SELLERS_PER_ROW = 4;
 export function sellerSpot(s: GameState, w?: Worker): [number, number] {
-  const level = standLevel(s);
+  const { shop, cx, w: wide, sellerZ } = standLayout(standLevel(s));
   const i = w ? Math.max(0, workersOf(s, 'seller').indexOf(w)) : 0;
   // au magasin : côte à côte derrière le long comptoir, en rang centré. Ils y entrent par l'ouest :
   // le premier arrivé va le plus à l'est, si bien que personne n'a à passer devant un collègue.
-  if (level >= 4) {
-    const { cx, sellerZ } = standLayout(level);
+  if (shop) {
     const m = Math.max(1, workersOf(s, 'seller').length);
     return [cx + ((m - 1) / 2 - i) * SELLER_GAP, sellerZ];
   }
-  const [x, z]: [number, number] =
-    level === 1 ? [STAND_POS.x + 2.35, STAND_POS.z + 0.4] : level === 2 ? [STAND_POS.x + 2.45, STAND_POS.z + 0.6] : [STAND_POS.x + 2.6, STAND_POS.z + 1.05];
-  return [x + (i % SELLERS_PER_ROW) * SELLER_GAP, z - Math.floor(i / SELLERS_PER_ROW) * SELLER_GAP];
+  return [cx + wide / 2 + 0.45 + (i % SELLERS_PER_ROW) * SELLER_GAP, sellerZ - Math.floor(i / SELLERS_PER_ROW) * SELLER_GAP];
 }
 const standLevel = (s: GameState) => s.buildings.find((b) => b.type === 'stand')?.level ?? 1;
+/** Boutique ou magasin : les vendeurs servent derrière un long comptoir. */
+const isShop = (s: GameState) => standLayout(standLevel(s)).shop;
 /** Cap des vendeurs : tous tournés vers les clients qui s'arrêtent devant l'étal. */
 function sellerHeading(s: GameState) {
   const [x, z] = sellerSpot(s);
@@ -55,7 +54,7 @@ function sellerHeading(s: GameState) {
 const SHOP_WEST_X = 15.3;
 function toCounter(s: GameState, w: Worker): Array<[number, number]> {
   const [x, z] = sellerSpot(s, w);
-  if (standLevel(s) >= 4) return [...TO_LANE, [SHOP_WEST_X, LANE_Z], [SHOP_WEST_X, z], [x, z]];
+  if (isShop(s)) return [...TO_LANE, [SHOP_WEST_X, LANE_Z], [SHOP_WEST_X, z], [x, z]];
   return [...TO_LANE, [x, LANE_Z], [x, z]];
 }
 const flat = (pts: Array<[number, number]>) => pts.flatMap(([x, z]) => [x, z]);
@@ -173,7 +172,7 @@ export function hire(s: GameState, role: WorkerRole): ActionResult {
     w.onSite = true;
     if (role === 'seller') {
       const [x, z] = sellerSpot(s, w);
-      const shop = standLevel(s) >= 4;
+      const shop = isShop(s);
       w.x = shop ? SHOP_WEST_X : x;
       // embauchés coup sur coup, ils arrivent l'un derrière l'autre
       w.z = WORLD.WALK_Z + (shop ? Math.max(0, workersOf(s, 'seller').indexOf(w)) * 0.7 : 0);
@@ -1151,12 +1150,16 @@ export function updateWorkers(s: GameState, dt: number) {
     }
     const j = w.job;
     // le comptoir a changé de place (amélioration de l'étal, ancienne sauvegarde) : le vendeur s'y rend
-    if (j.kind === 'stand' && j.phase === 'work') {
+    if (j.kind === 'stand') {
       const [x, z] = sellerSpot(s, w);
-      if (Math.hypot(x - w.x, z - w.z) > 0.25) {
-        // l'étal vient de devenir un magasin : il sort de ses murs et passe derrière le comptoir
-        if (standLevel(s) >= 4 && w.z < z - 0.2) {
+      const off = j.phase === 'work' ? Math.hypot(x - w.x, z - w.z) : Math.hypot(x - (j.tx ?? x), z - (j.tz ?? z));
+      if (off > 0.25 || inShop(s, w.x, w.z)) {
+        // l'étal vient de s'agrandir : il sort de ses murs (au magasin, il passe derrière le comptoir)
+        if (isShop(s) && w.z < z - 0.2) {
           w.x = SHOP_WEST_X;
+          w.z = z;
+        } else if (inShop(s, w.x, w.z)) {
+          w.x = x;
           w.z = z;
         }
         j.phase = 'walk';
@@ -1281,10 +1284,9 @@ function shove(s: GameState, o: { x: number; z: number }, nx: number, nz: number
   return false;
 }
 
-/** Les murs du magasin et son comptoir, sur la place (hors de la grille de la ferme). */
+/** L'étal, les murs du magasin et son comptoir, sur la place (hors de la grille de la ferme). */
 function inShop(s: GameState, x: number, z: number) {
-  if (standLevel(s) < 4) return false;
-  return (x > 15.8 && x < 24.2 && z > 31.4 && z < 34.05) || (x > 17.5 && x < 22.5 && z > 34.6 && z < 35.1);
+  return standLayout(standLevel(s)).solids.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
 }
 
 /** Déplace un salarié s'il en a le droit (pas dans un bâtiment, pas à travers le grillage), en glissant au besoin. */

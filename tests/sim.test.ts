@@ -8,7 +8,8 @@ import { BREEDS, BREED_ORDER, GOOSE_NAMES, isGoose } from '../src/config/breeds'
 import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
-import { canPlace } from '../src/sim/buildings';
+import { canPlace, coopInExcess } from '../src/sim/buildings';
+import { boostReady, boostTime, gameSpeed, startBoost } from '../src/sim/boost';
 import { makeBuilding } from '../src/sim/state';
 import { wildPlants } from '../src/sim/wild';
 import { nearestTree } from '../src/sim/perks';
@@ -86,7 +87,7 @@ import {
 import { FEED_REACH, feedLayout, feedPose } from '../src/sim/feeding';
 import { updateVaults, vaultOf } from '../src/sim/vault';
 import { adultCount, buildingsOf, coopCapacity, coopOccupancy, flockCapacity, landCapacity, lvl, storageCapacity, storageFree, storedCount } from '../src/sim/queries';
-import { advance, advanceRealtime, canSkipNight, closeDay, dailyCharges, simulateOffline, skipNight, step } from '../src/sim/simulation';
+import { advance, advanceRealtime, beginNight, canSkipNight, closeDay, dailyCharges, simulateOffline, skipNight, step } from '../src/sim/simulation';
 import { createNewGame } from '../src/sim/state';
 import { newFarm } from '../src/sim/starter';
 import { eggRefNow, goldCollectorValue, goldEggValue, phoenixEggValue, realMarkets, resetRealMarkets, setRealMarkets } from '../src/sim/realMarkets';
@@ -101,7 +102,7 @@ import { buyRobot, dockOf, dockSpots, nextUpgradePrice, sellRobot, upgradeRobot 
 import { farmStats } from '../src/online/farms';
 import { crowdedChicks, dadCount, eggHatchIn, fertileStock, fertility, fertilize, incubatable, incubateAll, loadIncubator, nurseryRoom } from '../src/sim/breeding';
 import { ageFactor, baseLaying, createHen, eggsPerDayOf, henValue, productivity, refreshVitals, slotSpots, wellbeingTarget } from '../src/sim/hens';
-import { COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
+import { BOOST, COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
 import { decoPrestige, parcelPerks, shelteredByTree } from '../src/sim/perks';
 import { inherit, shopGenes } from '../src/sim/genetics';
 import { season } from '../src/sim/seasons';
@@ -1370,25 +1371,65 @@ describe('Prédateurs', () => {
 });
 
 describe('Capacité d’élevage (rééquilibrage)', () => {
-  it('dès le début, un terrain et deux cabanes accueillent 16 poules', () => {
+  it('dès le début, un terrain et deux cabanes accueillent 24 poules', () => {
     const s = createNewGame(60);
     s.money = 100000;
     expect(A.build(s, 'coop', 12, 11).ok).toBe(true);
     let n = 0;
     while (A.buyHen(s, 'rousse').ok) n++;
-    expect(n).toBe(16);
+    expect(n).toBe(24);
   });
 
-  it('à partir du niveau 2, la production maximale couvre la demande de l’étal', () => {
-    for (const lv of LEVELS.filter((l) => l.level >= 2)) {
-      const coopCap = Math.max(...BUILDINGS.coop.levels.filter((c) => c.reqLevel <= lv.level).map((c) => c.capacity));
-      const flock = Math.min(lv.maxCoops * coopCap, lv.maxParcels * PARCELS.hensPerParcel);
-      const stand = [...BUILDINGS.stand.levels].reverse().find((l) => l.reqLevel <= lv.level)!;
-      const avgWant = MARKET.wantChoices.reduce((a, b) => a + b, 0) / MARKET.wantChoices.length;
-      const demand = (stand.flow ?? 0) * MARKET.repFlow(50) * (TIME.SHOP_CLOSE - TIME.SHOP_OPEN) * avgWant * (stand.qtyMult ?? 1);
-      const production = flock * BREEDS.rousse.eggsPerDay * 0.8;
-      expect(production, `niveau ${lv.level}`).toBeGreaterThanOrEqual(demand);
-    }
+  it('au début, l’étal écoule toute la ponte ; ensuite, deux grands poulaillers suffisent à le fournir', () => {
+    const avgWant = MARKET.wantChoices.reduce((a, b) => a + b, 0) / MARKET.wantChoices.length;
+    BUILDINGS.stand.levels.forEach((stand, i) => {
+      const demand = stand.flow! * MARKET.repFlow(50) * (TIME.SHOP_CLOSE - TIME.SHOP_OPEN) * avgWant * (stand.qtyMult ?? 1);
+      const production = PARCELS.coopsPerParcel * BUILDINGS.coop.levels[i].capacity * BREEDS.rousse.eggsPerDay * 0.8;
+      if (i < 3) expect(demand, `étape ${i + 1}`).toBeGreaterThanOrEqual(production);
+      else expect(production, `étape ${i + 1}`).toBeGreaterThanOrEqual(demand);
+    });
+  });
+
+  it('deux poulaillers au plus par parcelle : on agrandit, ou on achète un terrain', () => {
+    const s = newFarm(61);
+    s.money = 1e8;
+    const free = () => {
+      for (let z = 0; z < 28; z++) for (let x = 0; x < 30; x++) if (canPlace(s, 'coop', x, z).ok) return [x, z] as const;
+      return null;
+    };
+    const first = buildingsOf(s, 'coop')[0];
+    const spot = free()!;
+    expect(A.build(s, 'coop', ...spot).ok).toBe(true);
+    expect(buildingsOf(s, 'coop')).toHaveLength(PARCELS.coopsPerParcel);
+    // plus aucune place sur ce terrain, et la boutique dit pourquoi
+    expect(free()).toBeNull();
+    expect(A.checkBuild(s, 'coop').reason).toMatch(/2 poulaillers au maximum par parcelle/);
+    // mais on les agrandit et on les déplace toujours
+    expect(A.upgrade(s, first.id).ok).toBe(true);
+    // une nouvelle parcelle en accueille deux de plus
+    const key = ['1,1', '0,2', '2,2', '1,2', '0,1', '2,1'].find((k) => A.buyParcel(s, k).ok);
+    expect(key).toBeDefined();
+    expect(A.checkBuild(s, 'coop').ok).toBe(true);
+    expect(free()).not.toBeNull();
+  });
+
+  it('ancienne ferme aux poulaillers trop nombreux : rien n’est démoli, et un poulailler en trop se rembourse en entier', () => {
+    const s = newFarm(62);
+    s.money = 1e8;
+    let spot: readonly [number, number] | null = null;
+    for (let z = 0; z < 28 && !spot; z++) for (let x = 0; x < 30 && !spot; x++) if (canPlace(s, 'coop', x, z).ok) spot = [x, z];
+    expect(A.build(s, 'coop', ...spot!).ok).toBe(true);
+    const [a, b] = buildingsOf(s, 'coop');
+    expect(coopInExcess(s, b)).toBe(false);
+    const normal = A.demolishRefund(s, b.id);
+    // un troisième, hérité d'une partie d'avant la limite
+    const extra = { ...b, id: s.nextId++, x: b.x, z: b.z };
+    s.buildings.push(extra);
+    const back = deserialize(serialize(s))!;
+    expect(buildingsOf(back, 'coop')).toHaveLength(3);
+    expect(coopInExcess(s, a)).toBe(true);
+    expect(A.demolishRefund(s, extra.id)).toBe(BUILDINGS.coop.levels[0].cost);
+    expect(A.demolishRefund(s, extra.id)).toBeGreaterThan(normal);
   });
 });
 
@@ -1678,8 +1719,8 @@ describe('Reproduction : coqs, couveuse, poussins', () => {
     const s = farm(203);
     const inc = placeIncubator(s);
     inc.auto = false;
-    // terrain presque plein (25 places pour une parcelle)
-    while (s.hens.length < 24 && A.buyHen(s, 'rousse').ok);
+    // terrain plein
+    while (A.buyHen(s, 'rousse').ok);
     addToStorage(s, 'roux', 'A', 100, 40, 'rousse');
     expect(nurseryRoom(s)).toBeLessThan(BUILDINGS.incubator.levels[0].capacity);
     expect(loadIncubator(s, inc).ok).toBe(true);
@@ -3491,6 +3532,8 @@ describe('Le personnel se répartit et ne se traverse pas', () => {
     s.settings.predators = false;
     s.money = 1e7;
     s.xp = 99999;
+    // (deux poulaillers au plus par parcelle)
+    expect(['1,1', '0,2', '2,2', '1,2', '0,1', '2,1'].some((k) => A.buyParcel(s, k).ok)).toBe(true);
     let n = 0;
     for (let z = 0; z < 28 && n < 2; z++) for (let x = 0; x < 30 && n < 2; x++) if (canPlace(s, 'coop', x, z).ok && A.build(s, 'coop', x, z).ok) n++;
     expect(n).toBe(2);
@@ -3709,10 +3752,54 @@ describe('Poussinière', () => {
     s.clock.lastHourTick = Math.floor(s.clock.t / HOUR);
     run(s, 3.5 * HOUR);
     for (const h of raised(s)) expect(h.act).toBe('sleep');
-    // au matin : dehors
-    run(s, 10 * HOUR);
-    expect(raised(s).filter((h) => h.act !== 'sleep').length).toBeGreaterThan(3);
+    // au matin : chacun ressort dans le parc (avec, de temps en temps, une sieste au chaud)
+    const seen = new Set<number>();
+    run(s, 10 * HOUR, () => raised(s).forEach((h) => h.act !== 'sleep' && seen.add(h.id)), 1);
+    expect(raised(s).every((h) => seen.has(h.id))).toBe(true);
     expect(nurseryCount(s, b)).toBe(base + 6);
+  });
+
+  it('dans le parc, ils contournent les jeux et les mangeoires, et ne traversent ni le mur ni la clôture', () => {
+    for (const [level, rot] of [
+      [1, 0],
+      [1, 1],
+      [2, 0],
+      [2, 3],
+    ]) {
+      const { s, b } = nurseryFarm(966 + level, rot);
+      if (level === 2) expect(['1,1', '0,1', '1,2', '0,2'].map((k) => A.buyParcel(s, k).ok).some(Boolean) && A.upgrade(s, b.id).ok).toBe(true);
+      s.grain = s.water = 5000;
+      s.clock.t = TIME.DAY + 7 * HOUR;
+      for (let i = 0; i < BUILDINGS.nursery.levels[level - 1].capacity; i++) {
+        const h = createHen(s, 'rousse', b, false, { young: 10 + (i % 18) });
+        s.hens.push(h);
+        enterNursery(s, h, b);
+      }
+      for (const h of raised(s)) h.satiety = h.hydration = 40;
+      const plan = nurseryPlan(level);
+      const solids = [...plan.feeders, ...plan.drinkers, ...Object.values(plan.props)];
+      const fed = new Set<number>();
+      const wrong: string[] = [];
+      run(
+        s,
+        9 * HOUR,
+        () => {
+          for (const h of raised(s)) {
+            if (h.act === 'sleep') continue;
+            if (h.act === 'eat') fed.add(h.id);
+            const [x, z] = toLocal(b, h.x, h.z);
+            const at = `niveau ${level}, ${h.act} en ${x.toFixed(2)} ${z.toFixed(2)}`;
+            if (solids.some(([ox, oz, rad]) => Math.hypot(x - ox, z - oz) < rad + 0.1)) wrong.push(`dans un jeu : ${at}`);
+            if (h.act === 'enter' || h.act === 'exit') {
+              if (Math.abs(z - plan.house.z1) < 0.25 && Math.abs(x - plan.doorX) > 0.13) wrong.push(`dans le mur : ${at}`);
+            } else if (!inPark(b, h)) wrong.push(`hors du parc : ${at}`);
+          }
+        },
+        0.1,
+      );
+      expect(wrong.slice(0, 5)).toEqual([]);
+      expect(raised(s).every((h) => fed.has(h.id))).toBe(true);
+    }
   });
 
   it('presque adultes, ils passent le portillon et rejoignent le troupeau', () => {
@@ -3735,7 +3822,8 @@ describe('Poussinière', () => {
     expect(nurseryCount(s, b)).toBe(0);
     // une fois sortis, ils vivent avec les autres, sur les cases praticables
     run(s, 2 * HOUR);
-    for (const h of chicks) if (!['enter', 'exit', 'lay', 'sleep'].includes(h.act)) expect(isWalkable(s, h.x, h.z)).toBe(true);
+    // (à l'auge, on boit et on mange les pattes au bord du bac)
+    for (const h of chicks) if (!['enter', 'exit', 'lay', 'sleep', 'eat', 'drink'].includes(h.act)) expect(isWalkable(s, h.x, h.z)).toBe(true);
   });
 
   it('pleine, elle garde quand même tous les poussins : à l’étroit, ils perdent confort et santé', () => {
@@ -3871,32 +3959,80 @@ describe('Poussinière', () => {
 });
 
 describe('Magasin de la ferme', () => {
-  const shopFarm = (seed: number) => {
+  const shopFarm = (seed: number, top = 6) => {
     const s = newFarm(seed);
     morning(s);
     s.money = 1e7;
     s.xp = 99999;
     const st = s.buildings.find((b) => b.type === 'stand')!;
-    while (st.level < 4) expect(A.upgrade(s, st.id).ok).toBe(true);
+    while (st.level < top) expect(A.upgrade(s, st.id).ok).toBe(true);
     return { s, st };
   };
 
-  it('l’étal a un quatrième niveau : plus de clients, plus de guichets', () => {
+  it('l’étal grandit en six étapes : à chacune, plus de clients et de plus gros paniers', () => {
     const { s, st } = shopFarm(981);
-    expect(BUILDINGS.stand.levels.length).toBe(4);
-    expect(st.level).toBe(4);
+    const L = BUILDINGS.stand.levels;
+    expect(L.length).toBe(6);
+    expect(st.level).toBe(6);
+    for (let i = 1; i < L.length; i++) {
+      expect(L[i].flow!).toBeGreaterThan(L[i - 1].flow!);
+      expect(L[i].qtyMult!).toBeGreaterThan(L[i - 1].qtyMult!);
+      expect(L[i].cost).toBeGreaterThan(L[i - 1].cost);
+      expect(L[i].counters ?? 1).toBeGreaterThanOrEqual(L[i - 1].counters ?? 1);
+    }
     expect(standCounters(s)).toBe(3);
     hire(s, 'seller');
     run(s, HOUR);
     expect(standCounters(s)).toBe(4);
-    expect(BUILDINGS.stand.levels[3].flow!).toBeGreaterThan(BUILDINGS.stand.levels[2].flow!);
+  });
+
+  it('une partie d’avant (étal à quatre niveaux) retrouve l’étape correspondante', () => {
+    for (const [old, now] of [
+      [1, 1],
+      [2, 3],
+      [3, 5],
+      [4, 6],
+    ]) {
+      const raw = JSON.parse(serialize(newFarm(985)));
+      raw.version = 11;
+      const st = raw.buildings.find((b: { type: string }) => b.type === 'stand');
+      st.level = old;
+      const s = deserialize(JSON.stringify(raw))!;
+      expect(s.buildings.find((b) => b.type === 'stand')!.level).toBe(now);
+      // une seule fois : la partie enregistrée ensuite ne change plus
+      expect(deserialize(serialize(s))!.buildings.find((b) => b.type === 'stand')!.level).toBe(now);
+    }
+  });
+
+  it('quand l’étal s’agrandit, personne ne reste dans ses murs', () => {
+    for (let top = 2; top <= 6; top++) {
+      const { s, st } = shopFarm(986, top - 1);
+      s.reputation = 100;
+      addToStorage(s, 'roux', 'A', 90, 200);
+      for (let i = 0; i < 3; i++) hire(s, 'seller');
+      run(s, 1.5 * HOUR);
+      expect(A.upgrade(s, st.id).ok).toBe(true);
+      run(s, HOUR);
+      let inWalls = 0;
+      run(
+        s,
+        2 * HOUR,
+        () => {
+          for (const p of [...s.customers, ...s.workers.filter((w) => w.onSite)]) if (standLayout(top).solids.some(([x0, x1, z0, z1]) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1)) inWalls++;
+        },
+        0.2,
+      );
+      expect(inWalls, `étape ${top}`).toBe(0);
+      const sellers = s.workers.filter((w) => w.role === 'seller');
+      expect(sellers.every((w) => w.job?.kind === 'stand' && w.job.phase === 'work'), `étape ${top}`).toBe(true);
+    }
   });
 
   it('les clients viennent au long comptoir, devant le magasin, sans traverser ses murs', () => {
     const { s } = shopFarm(982);
     s.reputation = 100;
     addToStorage(s, 'roux', 'A', 90, 200);
-    const lay = standLayout(4);
+    const lay = standLayout(6);
     let served = 0;
     let inWalls = 0;
     run(
@@ -3920,7 +4056,7 @@ describe('Magasin de la ferme', () => {
 
   it('les vendeurs se tiennent côte à côte derrière le comptoir, et y arrivent par le côté', () => {
     const { s } = shopFarm(983);
-    const lay = standLayout(4);
+    const lay = standLayout(6);
     for (let i = 0; i < 3; i++) expect(hire(s, 'seller').ok).toBe(true);
     let minZ = Infinity;
     run(s, 2 * HOUR, () => {
@@ -5834,7 +5970,7 @@ describe('Prix de vente et grandes bassines', () => {
     expect(parcelPrice(2)).toBeGreaterThan(parcelPrice(1) * 1.4);
     expect(BUILDINGS.coop.levels[0].cost).toBe(3500);
     expect(BUILDINGS.coop.levels[1].cost).toBeGreaterThan(4500);
-    expect(BUILDINGS.stand.levels[3].cost).toBeGreaterThan(240000);
+    expect(BUILDINGS.stand.levels[5].cost).toBeGreaterThan(240000);
   });
 
   it.each(['feeder', 'drinker'] as const)('la longue bassine (%s) : 6 cases, 30 places, et les poules s’en servent', (type) => {
@@ -6109,5 +6245,146 @@ describe('Déplacer un bâtiment', () => {
       expect(h.x - coop.x).toBeCloseTo(ox, 6);
       expect(h.z - coop.z).toBeCloseTo(oz, 6);
     }
+  });
+});
+
+describe('Boost ×2 offert', () => {
+  const ready = (seed = 991) => {
+    const s = newFarm(seed);
+    morning(s);
+    s.tutorial.done = true;
+    s.clock.speed = 1;
+    s.settings.predators = false;
+    s.boost = { left: 0, wait: 0 };
+    return s;
+  };
+
+  it('il est offert peu après le début, seulement une fois la prise en main terminée', () => {
+    const s = newFarm(990);
+    s.clock.speed = 1;
+    s.tutorial.done = false;
+    const wait = s.boost.wait;
+    expect(wait).toBe(BOOST.firstWait);
+    advanceRealtime(s, 30);
+    expect(s.boost.wait).toBe(wait);
+    s.tutorial.done = true;
+    expect(boostReady(s)).toBe(false);
+    expect(startBoost(s).ok).toBe(false);
+    drainEvents(s);
+    advanceRealtime(s, BOOST.firstWait + 1);
+    expect(boostReady(s)).toBe(true);
+    expect(drainEvents(s).filter((e) => e.kind === 'boost' && e.state === 'ready')).toHaveLength(1);
+  });
+
+  it('trois minutes à vitesse double, puis il faut attendre le suivant', () => {
+    const s = ready();
+    const t0 = s.clock.t;
+    expect(startBoost(s).ok).toBe(true);
+    expect(gameSpeed(s)).toBe(2);
+    advanceRealtime(s, 60);
+    expect(s.clock.t - t0).toBeCloseTo(120, 0);
+    expect(s.boost.left).toBeCloseTo(BOOST.seconds - 60, 5);
+    drainEvents(s);
+    // il s'arrête pile à la fin des trois minutes : 120 s doublées, puis 20 s normales
+    advanceRealtime(s, 140);
+    expect(s.clock.t - t0).toBeCloseTo(120 + 240 + 20, 0);
+    expect(gameSpeed(s)).toBe(1);
+    expect(drainEvents(s).some((e) => e.kind === 'boost' && e.state === 'over')).toBe(true);
+    expect(boostReady(s)).toBe(false);
+    expect(s.boost.wait).toBeGreaterThan(BOOST.wait[0] - 21);
+    expect(s.boost.wait).toBeLessThanOrEqual(BOOST.wait[1]);
+  });
+
+  it('il ne s’use ni en pause, ni pendant une attaque', () => {
+    const s = ready(992);
+    startBoost(s);
+    s.clock.speed = 0;
+    advanceRealtime(s, 30);
+    expect(s.boost.left).toBe(BOOST.seconds);
+    s.clock.speed = 1;
+    s.predators.push({ id: 1 } as never);
+    expect(gameSpeed(s)).toBe(1);
+    expect(boostTime(s, 5)).toBe(5);
+    expect(s.boost.left).toBe(BOOST.seconds);
+    s.predators = [];
+    expect(boostTime(s, 5)).toBe(10);
+    expect(s.boost.left).toBe(BOOST.seconds - 5);
+  });
+
+  it('il est enregistré ; une ancienne partie le reçoit tout de suite', () => {
+    const s = ready(993);
+    startBoost(s);
+    advanceRealtime(s, 10);
+    expect(deserialize(serialize(s))!.boost.left).toBeCloseTo(BOOST.seconds - 10, 5);
+    const raw = JSON.parse(serialize(s));
+    delete raw.boost;
+    expect(deserialize(JSON.stringify(raw))!.boost).toEqual({ left: 0, wait: 0 });
+  });
+});
+
+describe('Commande livrée dès qu’on l’accepte', () => {
+  const order = (id: number, qty: number, deadlineDay: number) => ({ id, client: 'Épicerie', type: 'roux' as const, qty, minGrade: 'A' as const, unitPrice: 40, deadlineDay, offerUntilDay: deadlineDay, status: 'offer' as const });
+
+  it('avec le stock, elle part même en pause, et même si les commandes en attente sont au complet', () => {
+    const s = newFarm(994);
+    s.clock.speed = 0;
+    s.xp = 99999;
+    addToStorage(s, 'roux', 'A', 90, 60);
+    s.orders = Array.from({ length: maxOrders(s) }, (_, i) => ({ ...order(100 + i, 5000, 9), status: 'active' as const }));
+    s.orders.push(order(900, 24, 9), order(901, 500, 9));
+    expect(acceptOrder(s, 901).ok).toBe(false);
+    const money = s.money;
+    expect(acceptOrder(s, 900).ok).toBe(true);
+    drainEvents(s);
+    expect(deliverOrder(s, 900).ok).toBe(true);
+    expect(s.money - money).toBe(24 * 40);
+    const ev = drainEvents(s).filter((e) => e.kind === 'orderDelivered');
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ id: 900, client: 'Épicerie', qty: 24, amount: 960, auto: false });
+  });
+
+  it('une commande en attente part d’elle-même quand le stock suffit, avec un seul message', () => {
+    const s = newFarm(995);
+    morning(s);
+    s.xp = 99999;
+    s.lots = [];
+    s.orders = [{ ...order(902, 12, 9), status: 'active' }];
+    addToStorage(s, 'roux', 'A', 90, 12);
+    drainEvents(s);
+    const ev = runEvents(s, HOUR);
+    expect(s.orders.find((o) => o.id === 902)?.status ?? 'done').toBe('done');
+    expect(ev.filter((e) => e.kind === 'orderDelivered' && e.auto)).toHaveLength(1);
+  });
+});
+
+describe('La nuit qui passe par tranches', () => {
+  it('par petites tranches ou d’un coup : exactement la même ferme au réveil', () => {
+    const evening = () => {
+      const s = newFarm(996);
+      s.settings.predators = true;
+      s.clock.t = 20.5 * HOUR;
+      s.clock.lastHourTick = 20;
+      return s;
+    };
+    const a = evening();
+    const b = evening();
+    const sum = skipNight(a)!;
+    const run2 = beginNight(b)!;
+    let last = 0;
+    let slices = 0;
+    while (!run2.advance(5)) {
+      expect(run2.progress()).toBeGreaterThan(last);
+      last = run2.progress();
+      slices++;
+    }
+    expect(slices).toBeGreaterThan(20);
+    expect(run2.summary()).toEqual(sum);
+    expect(b.clock.t).toBeCloseTo(TIME.DAY + TIME.WAKE_HOUR * HOUR, 5);
+    // (à la date d'enregistrement près)
+    const plain = (g: GameState) => ({ ...JSON.parse(serialize(g)), savedAt: 0 });
+    expect(plain(b)).toEqual(plain(a));
+    expect(b.predators).toHaveLength(0);
+    // en plein jour, rien à passer
+    expect(beginNight(b)).toBeNull();
   });
 });

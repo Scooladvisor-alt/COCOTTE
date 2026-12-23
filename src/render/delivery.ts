@@ -13,6 +13,7 @@ import type { BreedId, Delivery, GameState } from '../sim/types';
 import { C, box, cyl, finalizeExport, merge, mesh, sph } from './geo';
 import { textPanel } from './models';
 import { ENTRY, BACKUP, EXIT, EXIT_WAIT, YARD_GATE } from './truckRoad';
+import { gameSpeed } from '../sim/boost';
 
 const GLASS = 0x8fb6cc;
 const RUBBER = 0x24252a;
@@ -409,7 +410,7 @@ export function buildDeliveryTruck(street: Street, world: THREE.Object3D): Deliv
       const rdt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const t = s.clock.t;
-      const spd = s.clock.speed;
+      const spd = gameSpeed(s);
       for (const d of s.deliveries) {
         const tr = tracks.get(d.id);
         if (tr) tr.d = { ...d };

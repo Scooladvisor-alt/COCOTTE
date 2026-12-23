@@ -3,11 +3,11 @@
 import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY, GRAIN_BINS, GRID_W, GRID_Z0, GRID_Z1, HEN_PACKS, GRAIN_SACKS, GRASS, HEALTH, PARCELS, REPUTATION, WATER_PACKS, WATER_TANKS, WORLD, parcelPrice, sackPrice, waterPrice } from '../config/balance';
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
-import { BUILDINGS, PET_POS, sizeOf } from '../config/buildings';
+import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
 import { buildingCenter, emit, invalidateLayout, isShelter, isWalkable, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
 import { GATE_IN, arriveAt, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
-import { canPlace, cleaningCost, countOfType } from './buildings';
+import { COOP_LIMIT, canPlace, cleaningCost, coopInExcess, coopSiteFree, countOfType } from './buildings';
 import { collectEggs, collectNest, isTreasure } from './eggs';
 import { reseedParcel } from './grass';
 import { adoptChicks, createHen, henValue, recallHen, releaseChicks, resetHenAfterLayout } from './hens';
@@ -448,6 +448,7 @@ export function checkBuild(s: GameState, type: BuildingType): ActionResult {
   if (def.strictLevel ? farmLevel(s) < L.reqLevel : !levelReached(s, L.reqLevel)) return fail(`Débloqué au niveau ${L.reqLevel}`);
   if (type === 'petshop' && !s.parcels.includes(BIRD_ORDERS.parcel)) return fail(`Achetez d’abord la parcelle ${BIRD_ORDERS.parcelName}, en bas à droite : c’est là qu’arrive le chemin de terre`);
   if (countOfType(s, type) >= maxCount(s, type)) return fail(`Maximum atteint (${maxCount(s, type)})`);
+  if (type === 'coop' && !coopSiteFree(s)) return fail(COOP_LIMIT);
   // une couveuse s'installe uniquement sur un emplacement libre d'une poussinière
   if (type === 'incubator' && !nurseryWithSeat(s)) return fail(buildingsOf(s, 'nursery').length ? 'Plus d’emplacement libre : améliorez ou construisez une poussinière' : 'Il faut d’abord une poussinière');
   if (s.money < L.cost) return fail('Fonds insuffisants');
@@ -642,6 +643,8 @@ export function upgrade(s: GameState, id: number): ActionResult {
     seatIncubators(s);
   }
   if (isShelter(b)) b.cleanliness = Math.max(b.cleanliness, 90);
+  // l'étal s'avance sur la place : les clients qui s'y trouvaient reculent devant le nouveau comptoir
+  if (b.type === 'stand') for (const c of s.customers) c.z = Math.max(c.z, standLayout(b.level).stopZ);
   // (leurs effets sur la parcelle sont gardés en mémoire jusqu'au prochain changement)
   if (b.type === 'dustbath' || b.type === 'pond') invalidateLayout(s);
   // les parcs s'allongent : leurs trappes se déplacent le long de la clôture
@@ -715,7 +718,8 @@ export function rotate(s: GameState, id: number): ActionResult {
 
 export function demolishRefund(s: GameState, id: number) {
   const b = getBuilding(s, id);
-  return b && !clearingCost(b) ? Math.round(b.invested * COSTS.demolishRefund) : 0;
+  // un poulailler en trop sur sa parcelle (partie d'avant la limite) est repris au prix payé
+  return b && !clearingCost(b) ? Math.round(b.invested * (coopInExcess(s, b) ? 1 : COSTS.demolishRefund)) : 0;
 }
 
 /** Ce que coûte le retrait d'une plante (0 pour un bâtiment). */

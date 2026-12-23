@@ -6,7 +6,6 @@ import { farmLevel, fmtMoney, today } from '../sim/economy';
 import { oldestLot } from '../sim/eggs';
 import {
   acceptContract,
-  acceptOrder,
   buyProbability,
   cancelContract,
   cancelOrder,
@@ -16,7 +15,6 @@ import {
   declineContract,
   declineOrder,
   deliverContractNow,
-  deliverOrder,
   estimatedDemand,
   lostToday,
   maxContracts,
@@ -43,9 +41,11 @@ import { MARKETS } from '../config/balance';
 import { lvl, stand, storedCount } from '../sim/queries';
 import { BUILDINGS } from '../config/buildings';
 import * as A from '../sim/actions';
-import type { EggType, GameState } from '../sim/types';
+import type { Shipment } from '../game';
+import type { EggType, GameState, Order } from '../sim/types';
 import { Btn, EggDot, Icon, Tabs, n1, useGame } from './common';
 import { HistoryChart } from './Charts';
+import { OrderShipping, StockEggs } from './Shipping';
 import { DealersTab, ParcelLocked, PetShopTab, ShopLocked } from './PetShop';
 import { birdOrdersOpen, truckParcelOwned } from '../sim/petshop';
 import { buildingThumb, eggThumb } from '../render/thumbs';
@@ -231,16 +231,6 @@ function StandCard() {
               Paniers ×{fr(L.qtyMult)} → <b>×{fr(next.qtyMult)}</b>
             </li>
             {next.perk && <li>{next.perk}</li>}
-            {b.level + 1 === 3 && (
-              <li>
-                <b>Deux guichets</b> : la file avance deux fois plus vite
-              </li>
-            )}
-            {b.level + 1 === 4 && (
-              <li>
-                <b>Trois guichets</b> sur un long comptoir : les vendeurs servent côte à côte
-              </li>
-            )}
           </ul>
         ) : (
           <small class="muted">Votre étal est au plus haut niveau.</small>
@@ -581,68 +571,81 @@ function OrdersTab() {
   const game = useGame();
   const s = game.state;
   const day = currentDay(s);
-  const active = s.orders.filter((o) => o.status === 'active');
-  const offers = s.orders.filter((o) => o.status === 'offer');
+  // une commande qui part garde sa place dans la liste, le temps de la voir s'en aller
+  const leaving = (id: number, from: Shipment['from']) => game.shipments.find((x) => x.id === id && x.from === from);
+  const active = s.orders.filter((o) => o.status === 'active' || leaving(o.id, 'active'));
+  const offers = s.orders.filter((o) => o.status === 'offer' || leaving(o.id, 'offer'));
+  const what = (o: Order) => (
+    <>
+      <EggDot type={o.type} /> {o.qty} × {EGG_TYPES[o.type].short} ({o.minGrade === 'extra' ? 'Extra' : 'cat. A min.'}) à {fmtMoney(o.unitPrice)}
+    </>
+  );
+  const waiting = active.filter((o) => o.status === 'active').length;
   return (
     <>
       <p class="hint">
-        Les commandes, petites ou grosses, paient mieux que l’étal mais exigent une quantité et une catégorie minimales avant une date limite. Dès que le stock suffit, une notification vous propose de livrer. Une commande acceptée peut être annulée (un peu de
-        réputation perdue) ; un retard en coûte davantage. Maximum {maxOrders(s)} commandes en cours (davantage aux niveaux supérieurs).
+        Les commandes paient mieux que l’étal. Si les œufs sont en stock, elles partent dès que vous acceptez ; sinon, elles se livrent d’elles-mêmes dès que le stock suffit. Annuler une commande acceptée coûte un peu de réputation, un retard davantage.
+        Maximum {maxOrders(s)} commandes en attente (davantage aux niveaux supérieurs).
       </p>
-      <h5>En cours ({active.length})</h5>
-      {active.length === 0 && <p class="empty">Aucune commande en cours.</p>}
+      <h5>En cours ({waiting})</h5>
+      {active.length === 0 && <p class="empty">Aucune commande en attente.</p>}
       {active.map((o) => {
-        const have = storedCount(s, o.type, o.minGrade);
+        const sh = leaving(o.id, 'active');
+        if (sh) return <OrderShipping key={o.id} sh={sh} />;
         return (
           <div class="order" key={o.id}>
             <div class="o-main">
               <b>{o.client}</b>
-              <span>
-                <EggDot type={o.type} /> {o.qty} × {EGG_TYPES[o.type].short} ({o.minGrade === 'extra' ? 'Extra' : 'cat. A min.'}) à {fmtMoney(o.unitPrice)}
-              </span>
-              <small class={o.deadlineDay - day <= 0 ? 'neg' : ''}>
-                Livrée d’elle-même dès que le stock suffit (avant la fin du jour {o.deadlineDay}) · stock compatible {have}/{o.qty}
-              </small>
+              <span>{what(o)}</span>
+              <StockEggs type={o.type} have={storedCount(s, o.type, o.minGrade)} qty={o.qty} />
+              <small class={o.deadlineDay - day <= 0 ? 'neg' : ''}>Partira toute seule dès que le stock suffit, avant la fin du jour {o.deadlineDay}</small>
             </div>
             <div class="o-side">
               <b>{fmtMoney(o.qty * o.unitPrice)}</b>
               <div class="row-btns">
                 <TwoStep label="Annuler" confirm="Confirmer l’annulation" onConfirm={() => game.act(() => cancelOrder(s, o.id))} />
-                <Btn kind="primary" small disabled={!canDeliver(s, o)} onClick={() => game.act(() => deliverOrder(s, o.id), 'coin')}>
-                  {canDeliver(s, o) ? 'Livrer maintenant' : 'Livrer'}
+                {canDeliver(s, o) && (
+                  <Btn kind="primary" small onClick={() => game.ship(o.id)}>
+                    Livrer
+                  </Btn>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <h5>Offres ({offers.filter((o) => o.status === 'offer').length})</h5>
+      {offers.length === 0 && <p class="empty">Pas de nouvelle offre. Il en arrive chaque matin.</p>}
+      {offers.map((o) => {
+        const sh = leaving(o.id, 'offer');
+        if (sh) return <OrderShipping key={o.id} sh={sh} />;
+        const ready = canDeliver(s, o);
+        return (
+          <div class="order offer" key={o.id}>
+            <div class="o-main">
+              <b>{o.client}</b>
+              <span>
+                {what(o)} <em class="pos">+{Math.round((o.unitPrice / refPrice(s, o.type) - 1) * 100)} %</em>
+              </span>
+              <StockEggs type={o.type} have={storedCount(s, o.type, o.minGrade)} qty={o.qty} />
+              <small>
+                À livrer avant la fin du jour {o.deadlineDay} · offre valable jusqu’au jour {o.offerUntilDay}
+              </small>
+            </div>
+            <div class="o-side">
+              <b>{fmtMoney(o.qty * o.unitPrice)}</b>
+              <div class="row-btns">
+                <Btn kind="ghost" small onClick={() => game.act(() => declineOrder(s, o.id))}>
+                  Refuser
+                </Btn>
+                <Btn kind="primary" small onClick={() => game.takeOrder(o.id)}>
+                  {ready ? 'Accepter et livrer' : 'Accepter'}
                 </Btn>
               </div>
             </div>
           </div>
         );
       })}
-      <h5>Offres ({offers.length})</h5>
-      {offers.length === 0 && <p class="empty">Pas de nouvelle offre. Il en arrive chaque matin.</p>}
-      {offers.map((o) => (
-        <div class="order offer" key={o.id}>
-          <div class="o-main">
-            <b>{o.client}</b>
-            <span>
-              <EggDot type={o.type} /> {o.qty} × {EGG_TYPES[o.type].short} ({o.minGrade === 'extra' ? 'Extra' : 'cat. A min.'}) à {fmtMoney(o.unitPrice)}{' '}
-              <em class="pos">+{Math.round((o.unitPrice / refPrice(s, o.type) - 1) * 100)} %</em>
-            </span>
-            <small>
-              Délai : jour {o.deadlineDay} · offre valable jusqu’au jour {o.offerUntilDay}
-            </small>
-          </div>
-          <div class="o-side">
-            <b>{fmtMoney(o.qty * o.unitPrice)}</b>
-            <div class="row-btns">
-              <Btn kind="ghost" small onClick={() => game.act(() => declineOrder(s, o.id))}>
-                Refuser
-              </Btn>
-              <Btn kind="primary" small onClick={() => game.act(() => acceptOrder(s, o.id))}>
-                Accepter
-              </Btn>
-            </div>
-          </div>
-        </div>
-      ))}
     </>
   );
 }

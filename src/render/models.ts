@@ -21,6 +21,11 @@ import {
   coopModernLarge,
   gooseHouse,
   farmShop,
+  stallCabin,
+  stallLong,
+  stallMarket,
+  stallRoofed,
+  stallShop,
   nurseryHouse,
   coopAviary,
   coopInsulated,
@@ -495,7 +500,9 @@ function wirePanels(list: Array<[number, number, number, number]>, y0: number, y
   return m;
 }
 
-/** Poussinière : bâtiment chauffé et parc grillagé (dessinés à l'échelle 1), portillon qui s'ouvre. */
+const CREAM = 0xf6f1e4;
+const CREAM_SHADE = 0xddd9cd;
+/** Poussinière : bâtiment chauffé et parc clos (dessinés à l'échelle 1), portillon qui s'ouvre. */
 function nurseryModel(level: number): BuildingView {
   const parts: THREE.BufferGeometry[] = [];
   const windows: THREE.Mesh[] = [];
@@ -515,32 +522,34 @@ function nurseryModel(level: number): BuildingView {
         [fx1, fz1, fx1, fz0],
         [fx0, fz1, gate[0] - gh, fz1],
         [gate[0] + gh, fz1, fx1, fz1],
-        [fx0, fz0, house.x0, fz0],
-        [house.x1, fz0, fx1, fz0],
+        [fx0, fz0, house.x0 - 0.06, fz0],
+        [house.x1 + 0.06, fz0, fx1, fz0],
       ],
-      0.08,
-      0.68,
+      0.05,
+      0.4,
     ),
   );
-  // portillon : cadre de bois et treillis, ferré sur son montant de gauche
+  // portillon : les mêmes piquets crème, ferré sur son montant de gauche
   const leaf = new THREE.Group();
   leaf.position.set(gate[0] - gh + 0.04, 0, fz1);
   const w = gh * 2 - 0.08;
   leaf.add(
     mesh(
       merge([
-        box(w, 0.045, 0.03, C.wood, [w / 2, 0.1, 0]),
-        box(w, 0.045, 0.03, C.wood, [w / 2, 0.66, 0]),
-        box(0.045, 0.6, 0.03, C.wood, [0.02, 0.38, 0]),
-        box(0.045, 0.6, 0.03, C.wood, [w - 0.02, 0.38, 0]),
-        box(w * 1.1, 0.03, 0.025, C.woodDark, [w / 2, 0.38, 0], [0, 0, 0.72]),
-        box(0.06, 0.05, 0.05, 0x3a3f4a, [w - 0.02, 0.5, 0.02]),
+        ...[0.13, 0.37].map((y) => box(w, 0.045, 0.028, CREAM_SHADE, [w / 2, y, 0])),
+        box(0.4, 0.04, 0.022, CREAM_SHADE, [w / 2, 0.25, 0.002], [0, 0, 0.58]),
+        ...[0.05, 0.215, 0.38, 0.545, 0.71].flatMap((x, i) => {
+          const h = 0.43 + (2 - Math.abs(i - 2)) * 0.035;
+          return [box(0.06, h, 0.018, CREAM, [x, 0.03 + h / 2, 0.023]), box(0.0425, 0.0425, 0.018, CREAM, [x, 0.03 + h, 0.023], [0, 0, Math.PI / 4])];
+        }),
+        ...[0.13, 0.37].map((y) => box(0.12, 0.03, 0.012, 0x3a3f4a, [0.05, y, 0.038])),
+        box(0.07, 0.045, 0.03, 0x3a3f4a, [w - 0.03, 0.33, 0.04]),
       ]),
       false,
       false,
     ),
   );
-  leaf.add(wirePanels([[0.03, 0, w - 0.03, 0]], 0.12, 0.64));
+  leaf.add(wirePanels([[0.03, 0, w - 0.03, 0]], 0.05, 0.4));
   g.add(leaf);
   // la lampe chauffante rougeoie derrière la trappe
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 7), INC_LAMP);
@@ -1159,66 +1168,28 @@ function shopSign() {
   };
 }
 
+/** Étal de vente, du tréteau de marché au magasin ; à partir du niveau 4, le nom de la ferme est sur l'enseigne. */
 function standModel(level: number): BuildingView {
-  if (level >= 4) {
-    const parts: THREE.BufferGeometry[] = [];
-    const windows: THREE.Mesh[] = [];
-    farmShop(parts, windows);
-    const g = groupOf(parts, ...windows);
-    const sign = shopSign();
-    sign.mesh.position.set(1.75, 2.62, 2.928);
-    g.add(sign.mesh);
-    return { group: g, eggSlots: [], eggMeshes: [], key: `stand${level}`, setSign: sign.set };
-  }
   const parts: THREE.BufferGeometry[] = [];
-  const stripe = (x0: number, x1: number, y: number, z0: number, z1: number, tilt: number) => {
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const w = (x1 - x0) / n;
-      parts.push(box(w, 0.03, Math.abs(z1 - z0), i % 2 ? C.white : C.blue, [x0 + w * (i + 0.5), y, (z0 + z1) / 2], [tilt, 0, 0]));
-    }
-  };
-  parts.push(box(2.2, 0.04, 1.2, 0xe6dccb, [1, 0.02, 0.55]));
-  if (level === 1) {
-    parts.push(box(1.7, 0.07, 0.62, C.wood, [1, 0.72, 0.6]));
-    for (const x of [0.25, 1.75]) for (const z of [0.35, 0.85]) parts.push(box(0.06, 0.72, 0.06, C.woodDark, [x, 0.36, z]));
-    for (const x of [0.15, 1.85]) parts.push(box(0.05, 1.45, 0.05, C.woodDark, [x, 0.72, 0.2]));
-    stripe(0.1, 1.9, 1.38, 0.15, 0.95, 0.28);
-    for (const [x, z] of [
-      [0.6, 0.6],
-      [1.0, 0.55],
-      [1.4, 0.62],
-    ]) {
-      parts.push(box(0.32, 0.08, 0.2, 0xd9c7a4, [x, 0.8, z]));
-      for (let k = 0; k < 3; k++) parts.push(sph(0.035, 5, 4, k === 1 ? 0xc98a55 : 0xf3ece0, [x - 0.08 + k * 0.08, 0.86, z]));
-    }
-    parts.push(box(0.45, 0.55, 0.04, 0x37443b, [-0.25, 0.42, 1.0], [-0.15, 0.3, 0]));
-    parts.push(box(0.5, 0.6, 0.02, C.woodDark, [-0.25, 0.42, 0.97], [-0.15, 0.3, 0]));
-  } else if (level === 2) {
-    parts.push(box(1.9, 1.3, 0.12, C.wood, [1, 0.65, 0.12]));
-    parts.push(box(0.12, 1.3, 0.8, C.wood, [0.08, 0.65, 0.5]));
-    parts.push(box(0.12, 1.3, 0.8, C.wood, [1.92, 0.65, 0.5]));
-    parts.push(box(1.9, 0.75, 0.25, C.woodLight, [1, 0.38, 0.8]));
-    parts.push(box(2.0, 0.07, 0.35, C.woodDark, [1, 0.78, 0.82]));
-    parts.push(box(2.1, 0.1, 1.05, C.roof, [1, 1.4, 0.5], [0.12, 0, 0]));
-    stripe(0, 2.0, 1.25, 0.95, 1.3, 0.55);
-    for (let i = 0; i < 4; i++) {
-      parts.push(box(0.3, 0.08, 0.2, 0xd9c7a4, [0.4 + i * 0.4, 0.86, 0.8]));
-      parts.push(sph(0.04, 5, 4, i % 2 ? 0xc98a55 : 0xf3ece0, [0.4 + i * 0.4, 0.93, 0.8]));
-    }
-  } else {
-    parts.push(box(2.1, 1.5, 0.9, 0xf6efe2, [1, 0.75, 0.45]));
-    parts.push(box(2.14, 0.1, 0.94, C.woodDark, [1, 0.05, 0.45]));
-    parts.push(prism(2.3, 0.55, 1.15, 0xc96a4a, [1, 1.5, 0.45]));
-    parts.push(box(1.0, 0.75, 0.04, 0x9fd4f5, [0.65, 0.75, 0.915]));
-    parts.push(box(1.08, 0.83, 0.03, C.woodDark, [0.65, 0.75, 0.905]));
-    parts.push(box(0.42, 0.95, 0.05, C.blue, [1.6, 0.5, 0.92]));
-    stripe(0.1, 1.95, 1.3, 0.92, 1.35, 0.5);
-    parts.push(box(1.3, 0.3, 0.06, C.blue, [1, 2.05, 0.45]));
-    parts.push(box(1.36, 0.36, 0.04, C.white, [1, 2.05, 0.42]));
-    for (const x of [-0.2, 2.2]) parts.push(ico(0.25, 0, C.leaf, [x, 0.25, 0.85]));
+  const windows: THREE.Mesh[] = [];
+  if (level === 1) stallMarket(parts);
+  else if (level === 2) stallRoofed(parts, windows);
+  else if (level === 3) stallCabin(parts, windows);
+  else if (level === 4) stallLong(parts, windows);
+  else if (level === 5) stallShop(parts, windows);
+  else farmShop(parts, windows);
+  const g = groupOf(parts, ...windows);
+  const view: BuildingView = { group: g, eggSlots: [], eggMeshes: [], key: `stand${level}` };
+  // [x, y, z, échelle] du nom peint sur le panneau
+  const at = level === 4 ? [1, 2.2, 1.728, 0.62] : level === 5 ? [1.1, 2.24, 2.468, 0.8] : level >= 6 ? [1.75, 2.62, 2.928, 1] : null;
+  if (at) {
+    const sign = shopSign();
+    sign.mesh.position.set(at[0], at[1], at[2]);
+    sign.mesh.scale.setScalar(at[3]);
+    g.add(sign.mesh);
+    view.setSign = sign.set;
   }
-  return { group: groupOf(parts), eggSlots: [], eggMeshes: [], key: `stand${level}` };
+  return view;
 }
 
 // Couveuse : coque blanche sur un établi, couvercle transparent, lampe chauffante ;

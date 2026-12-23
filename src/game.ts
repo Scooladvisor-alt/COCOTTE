@@ -10,7 +10,7 @@ import { fetchFarm, pushFarm, readGreetings } from './online/farms';
 import { nurseryCount } from './sim/nursery';
 import * as A from './sim/actions';
 import { canPlace } from './sim/buildings';
-import { buildingCenter, drainEvents, isNightHour, currentHour, parcelCenter } from './sim/core';
+import { buildingCenter, drainEvents, fmtClock, isNightHour, currentHour, parcelCenter } from './sim/core';
 import { fmtMoney } from './sim/economy';
 import { henStatus } from './sim/hens';
 import { announceLevel } from './sim/progression';
@@ -18,15 +18,16 @@ import { ROLES } from './config/staff';
 import { JOB_LABELS } from './sim/workers';
 import { PREDATOR_INFO, livePredators, setPredatorsQuiet, shootPredator } from './sim/predators';
 import { getBuilding, lvl, storageCapacity, storedCount } from './sim/queries';
-import { deliverOrder } from './sim/market';
+import { acceptOrder, canDeliver, deliverOrder } from './sim/market';
+import { startBoost } from './sim/boost';
 import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
 import { REWARDED_ADS, loadAds, showRewardedAd } from './ads';
 import { startMarketWatch } from './markets';
 import type { BootIntent } from './bootTypes';
-import { advance, advanceRealtime, canSkipNight, skipNight, type OfflineSummary } from './sim/simulation';
-import type { ActionResult, BuildingType, GameEvent, GameState, NotifyAction, ShowResult } from './sim/types';
+import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
+import type { ActionResult, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult } from './sim/types';
 
 export type Selection =
   | { kind: 'hen'; id: number }
@@ -39,6 +40,25 @@ export type Selection =
   | { kind: 'petplot' }
   | null;
 export type Panel = null | 'shop' | 'market' | 'finance' | 'missions' | 'settings' | 'hens' | 'team' | 'ranking';
+
+/** Durée de la traversée de la nuit (ms). */
+export const NIGHT_MS = 1000;
+
+/** Une commande livrée sous nos yeux : la boîte se remplit, se ferme et part en camionnette. */
+export interface Shipment {
+  id: number;
+  client: string;
+  type: EggType;
+  qty: number;
+  amount: number;
+  /** Où se trouvait sa fiche : parmi les offres (tout juste acceptée) ou les commandes en cours. */
+  from: 'offer' | 'active';
+  born: number;
+}
+/** Durée de la scène, moment où l'argent tombe, et petits bruits des œufs déposés (ms) ; voir OrderShipping. */
+export const SHIP_MS = 4300;
+const SHIP_PAID_MS = 3200;
+const SHIP_POPS = [380, 620, 860, 1100, 1340, 1880];
 
 export interface Toast {
   id: number;
@@ -80,7 +100,7 @@ export class Game {
   /** Résultat du dernier concours agricole (fenêtre du podium). */
   showResult: ShowResult | null = null;
   offline: OfflineSummary | null = null;
-  /** Fondu au noir pendant « Passer la nuit ». */
+  /** « Passer la nuit » est en train de se jouer (le jeu ne tourne pas de lui-même). */
   skipping = false;
   started = false;
   /** Ce que le joueur a choisi sur l'accueil (lu une fois par l'écran titre). */
@@ -166,35 +186,91 @@ export class Game {
     this.changed();
   }
 
+  /** Nuit en train de passer : son calcul, l'heure réelle de départ, et la vue qui la montre. */
+  private night: { run: NightRun; born: number } | null = null;
+  /** Écran de la nuit (voir NightFall) : mis à jour à chaque image. */
+  nightView: { show(p: number, clock: string): void } | null = null;
+
   /**
-   * « Passer la nuit » : l'écran s'assombrit, la nuit est simulée d'un coup (mêmes règles que le
-   * jeu), puis la ferme se réveille à 6 h 30 avec un petit résumé.
+   * « Passer la nuit » : la lune traverse le ciel en une seconde au-dessus de la ferme, dont la
+   * lumière suit l'heure qui défile, et le jour se lève à 6 h 30 avec un petit résumé. La nuit est
+   * calculée par tranches, au fil des images (mêmes règles que le jeu).
    */
   skipNight() {
-    if (!this.started || this.skipping || !canSkipNight(this.state)) return;
+    if (!this.started || this.night || this.skipping) return;
+    const run = beginNight(this.state);
+    if (!run) return;
+    this.night = { run, born: performance.now() };
     this.skipping = true;
     this.select(null);
     this.changed();
-    window.setTimeout(() => {
-      const sum = skipNight(this.state);
-      // seuls les messages utiles remontent (pas les effets visuels de toute une nuit)
-      for (const e of drainEvents(this.state)) if (e.kind === 'notify' || e.kind === 'levelUp' || e.kind === 'mission') this.onEvent(e);
-      if (sum) {
-        const parts = [`${sum.eggsLaid} œuf${sum.eggsLaid > 1 ? 's' : ''} pondu${sum.eggsLaid > 1 ? 's' : ''}`];
-        if (sum.hatched) parts.push(`${sum.hatched} poussin${sum.hatched > 1 ? 's' : ''} né${sum.hatched > 1 ? 's' : ''}`);
-        if (sum.hensLost) parts.push(`${sum.hensLost} poule${sum.hensLost > 1 ? 's' : ''} perdue${sum.hensLost > 1 ? 's' : ''}`);
-        this.toast(`Bonjour ! La nuit est passée : ${parts.join(' · ')}.`, sum.hensLost ? 'warn' : 'good');
-      }
-      this.save();
-      this.changed();
-      window.setTimeout(() => {
-        this.skipping = false;
-        this.changed();
-      }, 650);
-    }, 650);
   }
 
+  /** Une image de la nuit : on calcule jusqu'à l'heure que l'animation a atteinte, sans jamais bloquer l'écran. */
+  private nightFrame() {
+    const n = this.night!;
+    const now = performance.now();
+    const goal = Math.min(1, (now - n.born) / NIGHT_MS);
+    let over = false;
+    while (!over && (goal >= 1 || n.run.progress() < goal)) {
+      over = n.run.advance(4);
+      if (performance.now() - now > 22) break;
+    }
+    // seuls les messages utiles remontent (pas les effets visuels de toute une nuit)
+    for (const e of drainEvents(this.state)) if (e.kind === 'notify' || e.kind === 'levelUp' || e.kind === 'mission' || e.kind === 'orderDelivered') this.onEvent(e);
+    this.nightView?.show(n.run.progress(), fmtClock(this.state.clock.t));
+    if (!over) return;
+    const sum = n.run.summary();
+    this.night = null;
+    this.skipping = false;
+    const parts = [`${sum.eggsLaid || 'aucun'} œuf${sum.eggsLaid > 1 ? 's' : ''} pondu${sum.eggsLaid > 1 ? 's' : ''}`];
+    if (sum.hatched) parts.push(`${sum.hatched} poussin${sum.hatched > 1 ? 's' : ''} né${sum.hatched > 1 ? 's' : ''}`);
+    if (sum.hensLost) parts.push(`${sum.hensLost} poule${sum.hensLost > 1 ? 's' : ''} perdue${sum.hensLost > 1 ? 's' : ''}`);
+    this.toast(`Bonjour ! La nuit est passée : ${parts.join(' · ')}.`, sum.hensLost ? 'warn' : 'good');
+    this.save();
+    this.changed();
+  }
 
+  /** Commandes qui partent sous les yeux du joueur (scène de livraison de l'onglet Commandes). */
+  shipments: Shipment[] = [];
+
+  /** Accepte une commande ; si le stock est là, elle part aussitôt (même quand le jeu est en pause). */
+  takeOrder(id: number) {
+    const o = this.state.orders.find((x) => x.id === id);
+    if (!o || !this.act(() => acceptOrder(this.state, id))) return;
+    if (canDeliver(this.state, o)) this.ship(id, true);
+  }
+
+  /** Livre une commande en cours. */
+  ship(id: number, offer = false) {
+    this.shipFrom = offer ? 'offer' : 'active';
+    this.act(() => deliverOrder(this.state, id), 'click');
+  }
+  private shipFrom: Shipment['from'] | null = null;
+
+  private orderDelivered(e: Extract<GameEvent, { kind: 'orderDelivered' }>) {
+    const from = this.shipFrom ?? 'active';
+    this.shipFrom = null;
+    // l'onglet Commandes est sous les yeux : on y voit partir la commande ; sinon, une notification
+    if (this.panel === 'market' && this.panelTab === 'orders' && !this.visiting && !this.night) {
+      const sh: Shipment = { id: e.id, client: e.client, type: e.type, qty: e.qty, amount: e.amount, from, born: performance.now() };
+      this.shipments = [...this.shipments.filter((x) => x.id !== e.id), sh];
+      for (const t of SHIP_POPS) window.setTimeout(() => sound.play('pop'), t);
+      window.setTimeout(() => sound.play('coin'), SHIP_PAID_MS);
+      window.setTimeout(() => {
+        this.shipments = this.shipments.filter((x) => x !== sh);
+        this.changed();
+      }, SHIP_MS);
+      this.changed();
+    } else this.toast(`Commande ${e.client} livrée : ${e.qty} œufs ${EGG_TYPES[e.type].short.toLowerCase()}, +${fmtMoney(e.amount)}.`, 'good', '📦');
+  }
+
+  /** Lance le boost offert : trois minutes à vitesse double. */
+  startBoost() {
+    if (!this.act(() => startBoost(this.state), 'level')) return;
+    this.toasts = this.toasts.filter((t) => t.action?.kind !== 'startBoost');
+    this.changed();
+  }
 
   /** Page d'accueil : la ferme vitrine vit derrière le titre, la caméra dérive lentement au-dessus. */
   private showcase: GameState | null = null;
@@ -303,6 +379,7 @@ export class Game {
       if (gap > 0.3) advanceRealtime(this.state, Math.min(gap, 2));
       else advance(this.state, dt);
     }
+    if (this.night) this.nightFrame();
     this.wall = performance.now();
     for (const e of drainEvents(this.state)) this.onEvent(e);
     // (graphismes allégés seulement si le joueur le demande : jamais d'office, même sur téléphone)
@@ -390,6 +467,7 @@ export class Game {
       visited.settings.musicVolume = this.state.settings.musicVolume;
       visited.clock.speed = 1;
       visited.tutorial.done = true;
+      visited.boost = { left: 0, wait: Infinity };
       // (une ancienne partie vient d'être remise à jour : ses messages ne regardent pas le visiteur)
       drainEvents(visited);
       if (!this.visiting) {
@@ -495,7 +573,7 @@ export class Game {
     if (t.action?.kind === 'deliverOrder') {
       const id = t.action.id;
       this.act(() => deliverOrder(this.state, id), 'coin');
-    }
+    } else if (t.action?.kind === 'startBoost') this.startBoost();
     this.dismissToast(t.id);
   }
 
@@ -534,9 +612,19 @@ export class Game {
         const lbl = e.channel === 'etal' || e.channel === 'animalerie' ? '' : e.channel === 'cooperative' ? ' coop.' : e.channel === 'commandes' ? ' commande' : ' contrat';
         R.labels.float(e.x, 1.7, e.z, `+${fmtMoney(e.amount)}${lbl}`, 'money');
         R.particles.burst(e.x, 1.2, e.z, 0xf5c542, 6, { speed: 0.6, up: 1.8, size: 0.8 });
-        sound.play('coin');
+        // (une commande qu'on regarde partir : l'argent tombe à la fin de la scène)
+        if (e.channel !== 'commandes' || !this.shipments.length) sound.play('coin');
         break;
       }
+      case 'orderDelivered':
+        this.orderDelivered(e);
+        break;
+      case 'boost':
+        if (e.state === 'ready') {
+          this.toast('Un boost ×2 vous est offert. Trois minutes à vitesse double, quand vous voulez.', 'good', undefined, { kind: 'startBoost', id: 0, label: 'Lancer' });
+          sound.play('level');
+        } else this.toast('Le boost ×2 est terminé. Le prochain sera offert dans une dizaine de minutes.', 'info');
+        break;
       case 'money':
         R.labels.float(e.x, 1, e.z, `+${fmtMoney(e.amount)}`, 'money');
         sound.play('coin');
@@ -591,10 +679,7 @@ export class Game {
         sound.play(e.species === 'hawk' ? 'screech' : 'alarm');
         if (e.species !== 'hawk') sound.play('squawk');
         // le joueur doit pouvoir réagir : on repasse en vitesse normale
-        if (this.state.settings.predatorSlowdown && this.state.clock.speed > 1) {
-          A.setSpeed(this.state, 1);
-          this.toast('Attaque ! Le temps repasse en vitesse normale.', 'warn', '⏱️');
-        }
+        if (this.state.settings.predatorSlowdown && this.state.boost.left > 0 && !this.visiting) this.toast('Attaque ! Le boost ×2 se met en attente, le temps repasse en vitesse normale.', 'warn');
         break;
       }
       case 'shot': {
@@ -712,7 +797,7 @@ export class Game {
       const L1 = lvl(b);
       let info = '';
       let cls = '';
-      const height = b.type === 'goosehouse' ? 2.2 + b.level * 0.25 : b.type === 'coop' ? (2.3 + b.level * 0.15) * COOP_SCALE : b.type === 'storage' ? 1.9 * STORAGE_SCALE : b.type === 'stand' ? (b.level >= 4 ? 3.6 : 1.9) : b.type === 'nursery' ? 2.4 : b.type === 'petshop' ? 3.2 : b.type === 'feeder' && b.level === 3 ? 2.2 : 1.1;
+      const height = b.type === 'goosehouse' ? 2.2 + b.level * 0.25 : b.type === 'coop' ? (2.3 + b.level * 0.15) * COOP_SCALE : b.type === 'storage' ? 1.9 * STORAGE_SCALE : b.type === 'stand' ? standLayout(b.level).height : b.type === 'nursery' ? 2.3 + b.level * 0.35 : b.type === 'petshop' ? 3.2 : b.type === 'feeder' && b.level === 3 ? 2.2 : 1.1;
       if (b.type === 'nest') {
         if (b.eggIds.length > 0) {
           info = `<em>${b.eggIds.length} œuf${b.eggIds.length > 1 ? 's' : ''}</em>`;

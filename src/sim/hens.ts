@@ -14,6 +14,7 @@ import {
   LAYING,
   NEEDS,
   RARE,
+  ROBOT,
   ROOSTER_FIGHTS,
   TIME,
   WELLBEING,
@@ -25,7 +26,7 @@ import { BREEDS, HEN_NAMES, ROOSTER_NAMES, pickSkin, GANDER_NAMES, GOOSE_NAMES, 
 import { sizeOf } from '../config/buildings';
 import { STAFF } from '../config/staff';
 import { recordUse, takeGrain, takeWater } from './stocks';
-import { NURSERY_REACH, NURSERY_RING, nurseryCrowding, nurseryPlan, readyToLeave, surplusChick } from './nursery';
+import { NURSERY_REACH, NURSERY_RING, nurseryClear, nurseryCrowding, nurseryObstacles, nurseryPlan, readyToLeave, surplusChick } from './nursery';
 import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType } from './core';
 import { fmtMoney } from './economy';
 import { nearestTree, parcelPerks, perksAt } from './perks';
@@ -745,6 +746,21 @@ function computeSeparation(s: GameState) {
   }
 }
 
+/** Ce pas ferait-il entrer la poule dans la carrosserie d'un robot ? (s'en éloigner reste toujours permis) */
+function intoRobot(s: GameState, h: Hen, x: number, z: number) {
+  for (const r of s.robots) {
+    const dx = x - r.x;
+    const dz = z - r.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 0.4 || d2 >= (h.x - r.x) ** 2 + (h.z - r.z) ** 2) continue;
+    const fx = Math.sin(r.heading);
+    const fz = Math.cos(r.heading);
+    const ahead = dx * fx + dz * fz;
+    if (ahead > -ROBOT.back - 0.06 && ahead < ROBOT.front && Math.abs(dx * fz - dz * fx) < ROBOT.halfWidth + 0.06) return true;
+  }
+  return false;
+}
+
 /**
  * Avance vers (tx,tz) en pilotant : cap limité en vitesse angulaire, accélération progressive,
  * évitement des voisines et des obstacles. `free` : déplacement à l'intérieur d'un bâtiment.
@@ -782,7 +798,7 @@ function steer(s: GameState, h: Hen, r: HenRt, tx: number, tz: number, maxSpd: n
   const nx = h.x + Math.sin(h.heading) * len;
   const nz = h.z + Math.cos(h.heading) * len;
   const strict = !free && canStand(s, h.x, h.z, 0.1);
-  const ok = (x: number, z: number) => free || ((strict ? canStand(s, x, z, 0.1) : isWalkable(s, x, z)) && !crossesFence(s, h.x, h.z, x, z));
+  const ok = (x: number, z: number) => free || ((strict ? canStand(s, x, z, 0.1) : isWalkable(s, x, z)) && !crossesFence(s, h.x, h.z, x, z) && !intoRobot(s, h, x, z));
   const ox = h.x;
   const oz = h.z;
   if (ok(nx, nz)) {
@@ -2049,9 +2065,84 @@ export function releaseChicks(s: GameState, b: Building) {
 function inParkOf(s: GameState, h: Hen, x: number, z: number) {
   const b = getBuilding(s, h.coopId);
   if (!b) return false;
-  const { park } = nurseryPlan(b.level);
+  const plan = nurseryPlan(b.level);
+  const { park } = plan;
   const [lx, lz] = toLocal(b, x, z);
-  return lx >= park.x0 && lx <= park.x1 && lz >= park.z0 && lz <= park.z1;
+  return lx >= park.x0 && lx <= park.x1 && lz >= park.z0 && lz <= park.z1 && nurseryClear(plan, lx, lz);
+}
+
+/** Un endroit libre du parc, au plus près de (x, z) : hors des jeux et des mangeoires (repère local). */
+function nurserySpot(b: Building, x: number, z: number): [number, number] {
+  const plan = nurseryPlan(b.level);
+  const { park } = plan;
+  for (let k = 0; k < 4; k++) {
+    x = clamp(x, park.x0, park.x1);
+    z = clamp(z, park.z0, park.z1);
+    const hit = nurseryObstacles(plan).find(([ox, oz, r]) => (x - ox) ** 2 + (z - oz) ** 2 < r * r);
+    if (!hit) return [x, z];
+    const [ox, oz, r] = hit;
+    let dx = x - ox;
+    let dz = z - oz;
+    // coincé contre la clôture : on ressort vers le milieu du parc
+    if (k > 0 || Math.hypot(dx, dz) < 1e-3) {
+      dx = (park.x0 + park.x1) / 2 - ox;
+      dz = (park.z0 + park.z1) / 2 - oz;
+    }
+    const d = Math.hypot(dx, dz) || 1;
+    x = ox + (dx / d) * (r + 0.02);
+    z = oz + (dz / d) * (r + 0.02);
+  }
+  return [x, z];
+}
+
+/**
+ * En contournant l'obstacle (centre, rayon R) de l'angle `from` à l'angle `to` en passant par `via`,
+ * devrait-on se glisser entre lui et une clôture trop proche ?
+ */
+function tightSide(park: { x0: number; x1: number; z0: number; z1: number }, ox: number, oz: number, R: number, from: number, to: number, via: number) {
+  const turn = (a: number) => ((a - from) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  const end = turn(to);
+  const ccw = turn(via) <= end;
+  const walls: Array<[number, boolean]> = [
+    [0, ox + R > park.x1],
+    [Math.PI / 2, oz + R > park.z1],
+    [Math.PI, ox - R < park.x0],
+    [-Math.PI / 2, oz - R < park.z0],
+  ];
+  return walls.some(([a, shut]) => shut && turn(a) <= end === ccw);
+}
+
+/** Marche dans le parc : tout droit, en contournant ce qui se trouve sur le chemin. */
+function nurserySteer(s: GameState, h: Hen, r: HenRt, b: Building, speed: number, dt: number) {
+  const plan = nurseryPlan(b.level);
+  const { park } = plan;
+  const [px, pz] = toLocal(b, h.x, h.z);
+  const [tx, tz] = toLocal(b, h.tx, h.tz);
+  const len = Math.hypot(tx - px, tz - pz) || 1;
+  const ux = (tx - px) / len;
+  const uz = (tz - pz) / len;
+  let gx = tx;
+  let gz = tz;
+  let first = Infinity;
+  for (const [ox, oz, R] of nurseryObstacles(plan)) {
+    const t = (ox - px) * ux + (oz - pz) * uz;
+    if (t <= 0 || t >= len || t >= first) continue;
+    // (écart signé du centre par rapport au chemin : on passe du côté le plus court)
+    const off = (ox - px) * uz - (oz - pz) * ux;
+    if (Math.abs(off) >= R) continue;
+    first = t;
+    const way = R + 0.07;
+    const side = off > 0 ? -1 : 1;
+    // jamais entre un jeu et la clôture s'il n'y a pas la place : il fait le tour par l'autre côté
+    const k = tightSide(park, ox, oz, R, Math.atan2(pz - oz, px - ox), Math.atan2(tz - oz, tx - ox), Math.atan2(-ux * side, uz * side)) ? -side : side;
+    gx = ox + uz * way * k;
+    gz = oz - ux * way * k;
+  }
+  const [wx, wz] = toWorld(b, gx, gz);
+  steer(s, h, r, wx, wz, speed, dt, true);
+  // jamais dans un jeu, une mangeoire ou la clôture
+  const [lx, lz] = toLocal(b, h.x, h.z);
+  if (!inParkOf(s, h, h.x, h.z)) [h.x, h.z] = toWorld(b, ...nurserySpot(b, lx, lz));
 }
 
 /** Après un déplacement ou un agrandissement de la poussinière, chacun retrouve sa place. */
@@ -2063,7 +2154,7 @@ function resetInNursery(s: GameState, h: Hen) {
     [h.x, h.z] = toWorld(b, plan.inside[0], plan.inside[1]);
     return;
   }
-  if (!inParkOf(s, h, h.x, h.z)) [h.x, h.z] = toWorld(b, randRange(s, plan.park.x0, plan.park.x1), randRange(s, plan.park.z0, plan.park.z1));
+  if (!inParkOf(s, h, h.x, h.z)) [h.x, h.z] = toWorld(b, ...nurserySpot(b, randRange(s, plan.park.x0, plan.park.x1), randRange(s, plan.park.z0, plan.park.z1)));
   h.tx = h.x;
   h.tz = h.z;
   setAct(h, 'idle', 0.2);
@@ -2130,7 +2221,7 @@ function nurseryToDoor(s: GameState, h: Hen, r: HenRt, b: Building) {
   nurseryWalk(h, r, 'door', x, z);
 }
 
-function nurseryDecide(s: GameState, h: Hen, r: HenRt, b: Building, night: boolean) {
+function nurseryDecide(s: GameState, h: Hen, r: HenRt, b: Building, night: boolean, justOut = false) {
   const plan = nurseryPlan(b.level);
   r.goal = '';
   r.slot = -1;
@@ -2158,13 +2249,13 @@ function nurseryDecide(s: GameState, h: Hen, r: HenRt, b: Building, night: boole
   }
   const p = rand(s);
   // les tout-petits rentrent plus souvent se réchauffer
-  if (p < 0.05 + 0.13 * (h.young ?? 0) / BREEDING.growthDays) return nurseryToDoor(s, h, r, b);
-  if (p < 0.6) {
+  if (!justOut && p < 0.05 + 0.13 * (h.young ?? 0) / BREEDING.growthDays) return nurseryToDoor(s, h, r, b);
+  if (justOut || p < 0.6) {
     const [lx, lz] = toLocal(b, h.x, h.z);
-    const a = rand(s) * Math.PI * 2;
-    const d = 0.5 + rand(s) * 2.2;
-    const { park } = plan;
-    const [x, z] = toWorld(b, clamp(lx + Math.sin(a) * d, park.x0, park.x1), clamp(lz + Math.cos(a) * d, park.z0, park.z1));
+    // (à peine sorti, il s'éloigne de la trappe pour laisser passer les suivants)
+    const a = justOut ? randRange(s, -1.35, 1.35) : rand(s) * Math.PI * 2;
+    const d = justOut ? 0.9 + rand(s) * 2.2 : 0.5 + rand(s) * 2.2;
+    const [x, z] = toWorld(b, ...nurserySpot(b, lx + Math.sin(a) * d, lz + Math.cos(a) * d));
     return nurseryWalk(h, r, '', x, z);
   }
   if (p < 0.8) return setAct(h, 'peck', randRange(s, 1.5, 3.5));
@@ -2184,7 +2275,8 @@ function nurseryTick(s: GameState, h: Hen, r: HenRt, b: Building, dt: number, ni
       h.x = ix;
       h.z = iz;
       h.heading = facadeHeading(b);
-      const [ox, oz] = toWorld(b, plan.doorX + randRange(s, -0.5, 0.5), plan.house.z1 + 0.5 + rand(s) * 0.5);
+      // (tout droit par la trappe : il ne traverse ni le mur ni son encadrement)
+      const [ox, oz] = toWorld(b, plan.doorX + randRange(s, -0.07, 0.07), plan.house.z1 + 0.45 + rand(s) * 0.35);
       return move(h, 'exit', ox, oz, 'idle', 0, b.id);
     }
     case 'enter':
@@ -2194,7 +2286,7 @@ function nurseryTick(s: GameState, h: Hen, r: HenRt, b: Building, dt: number, ni
       h.x = h.tx;
       h.z = h.tz;
       if (h.act === 'enter') return setAct(h, 'sleep', r.nextT);
-      return nurseryDecide(s, h, r, b, night);
+      return nurseryDecide(s, h, r, b, night, true);
     }
     case 'walk': {
       if (r.pauseT > 0) {
@@ -2202,7 +2294,7 @@ function nurseryTick(s: GameState, h: Hen, r: HenRt, b: Building, dt: number, ni
         r.spd *= Math.max(0, 1 - dt * 10);
       } else {
         if (!r.goal && rand(s) < dt * 0.45) r.pauseT = randRange(s, 0.2, 0.6);
-        steer(s, h, r, h.tx, h.tz, r.goal ? speedOf(h, 'go') : speedOf(h, 'wander'), dt, true);
+        nurserySteer(s, h, r, b, r.goal ? speedOf(h, 'go') : speedOf(h, 'wander'), dt);
       }
       const d = Math.hypot(h.tx - h.x, h.tz - h.z);
       if (r.goal === 'gate' && d < 1.4) gateOpen.set(b, s.clock.t + 1.5);

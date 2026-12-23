@@ -94,11 +94,11 @@ function spawnCustomer(s: GameState) {
   s.customers.push(c);
 }
 
-/** Guichets ouverts à l'étal : un seul au départ, deux à la boutique, trois au magasin, un de plus avec un vendeur. */
+/** Guichets ouverts à l'étal : un seul au départ, deux à la grande échoppe, trois au magasin, un de plus avec un vendeur. */
 export function standCounters(s: GameState) {
   const st = stand(s);
   if (!st) return 0;
-  return (st.level >= 4 ? 3 : st.level >= 3 ? 2 : 1) + (sellerAtStand(s) ? 1 : 0);
+  return (lvl(st).counters ?? 1) + (sellerAtStand(s) ? 1 : 0);
 }
 /** Durée de service d'un client (le vendeur va plus vite). */
 export const serveTime = (s: GameState, c?: Pick<Customer, 'want'>) => MARKET.shopTime * (0.7 + 0.05 * (c?.want ?? 6)) * (sellerAtStand(s) ? MARKET.sellerServe : 1);
@@ -480,7 +480,8 @@ export function maxOrders(s: GameState) {
 export function acceptOrder(s: GameState, id: number) {
   const o = s.orders.find((x) => x.id === id);
   if (!o || o.status !== 'offer') return { ok: false, reason: 'Offre introuvable.' };
-  if (s.orders.filter((x) => x.status === 'active').length >= maxOrders(s)) return { ok: false, reason: `Maximum ${maxOrders(s)} commandes en cours.` };
+  // (si le stock est là, elle part tout de suite : elle n'occupe pas de place parmi les commandes en cours)
+  if (!canDeliver(s, o) && s.orders.filter((x) => x.status === 'active').length >= maxOrders(s)) return { ok: false, reason: `Maximum ${maxOrders(s)} commandes en cours.` };
   o.status = 'active';
   return { ok: true };
 }
@@ -509,7 +510,7 @@ export function cancelOrder(s: GameState, id: number) {
 export function autoDeliverEggs(s: GameState) {
   for (const o of s.orders) {
     if (o.status !== 'active' || !canDeliver(s, o)) continue;
-    if (deliverOrder(s, o.id).ok) notify(s, `Commande ${o.client} livrée : ${o.qty} œufs ${EGG_TYPES[o.type].short.toLowerCase()}, +${fmtMoney(o.qty * o.unitPrice)}.`, 'good', '📦');
+    deliverOrder(s, o.id, true);
   }
   const day = currentDay(s);
   for (const c of s.contracts) {
@@ -528,7 +529,7 @@ export function checkOrdersReady(s: GameState) {
   }
 }
 
-export function deliverOrder(s: GameState, id: number) {
+export function deliverOrder(s: GameState, id: number, auto = false) {
   const o = s.orders.find((x) => x.id === id);
   if (!o || o.status !== 'active') return { ok: false, reason: 'Commande introuvable.' };
   const taken = takeFromStorage(s, o.type, o.qty, o.minGrade);
@@ -543,6 +544,7 @@ export function deliverOrder(s: GameState, id: number) {
   s.stats.ordersDelivered++;
   rep(s, REPUTATION.orderDone);
   addXp(s, XP.orderDelivered + Math.floor(o.qty / 10));
+  emit(s, { kind: 'orderDelivered', id: o.id, client: o.client, type: o.type, qty: o.qty, amount, auto });
   emit(s, { kind: 'sale', amount, qty: o.qty, ...saleSpot(s), channel: 'commandes' });
   return { ok: true };
 }

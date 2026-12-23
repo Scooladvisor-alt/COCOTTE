@@ -12,7 +12,6 @@ export type Parts = THREE.BufferGeometry[];
 
 const TRIM = 0xf3eee4;
 const TIMBER = 0x6d4a35;
-const PLASTER = 0xf4eee4;
 const STONE = 0xbdb2a0;
 const STONE_DARK = 0xa99d8a;
 const IRON = 0x3a3f4a;
@@ -1879,8 +1878,6 @@ export function compostBin(parts: Parts) {
 }
 
 // ============================================================= POUSSINIÈRE ====
-const EARTH = 0xbfa377;
-
 /** Mangeoire à poussins : assiette rouge à fentes sous une petite trémie transparente. */
 function chickFeeder(parts: Parts, x: number, z: number, r: number) {
   parts.push(cyl(r, r + 0.02, 0.05, 14, 0xc8433a, [x, 0.05, z]));
@@ -1899,18 +1896,65 @@ function chickDrinker(parts: Parts, x: number, z: number, r: number) {
   parts.push(cyl(r * 0.2, r * 0.2, 0.03, 8, 0x2f7fc1, [x, 0.32, z]));
 }
 
-/** Petit abri de bois en bâtière où les poussins se glissent à l'ombre. */
-function aFrame(parts: Parts, x: number, z: number, w: number) {
-  const d = 0.52;
-  for (const s2 of [-1, 1]) parts.push(box(w, 0.03, d, s2 < 0 ? C.wood : 0xc2884d, [x, 0.22, z + (s2 * d) / 2 - s2 * 0.03], [(s2 * Math.PI) / 3.4, 0, 0]));
-  parts.push(box(w + 0.03, 0.03, 0.04, C.woodDark, [x, 0.42, z]));
-  for (const ex of [-1, 1]) parts.push(box(0.03, 0.03, d * 0.9, C.woodDark, [x + (ex * w) / 2, 0.06, z]));
+/** Cabane des poussins : une poussinière en miniature, tuiles rouges et porte ronde vers le parc. */
+function chickHut(parts: Parts, x: number, z: number, k: number) {
+  const s: Parts = [];
+  s.push(box(0.56, 0.04, 0.46, C.woodDark, [0, 0.02, 0]));
+  s.push(box(0.5, 0.28, 0.4, HONEY, [0, 0.17, 0]));
+  boardsZ(s, -0.25, 0.25, 0.04, 0.31, 0.2, HONEY, HONEY_DARK, 0.084);
+  boardsX(s, -0.2, 0.2, 0.04, 0.31, 0.25, HONEY, HONEY_DARK, 0.1);
+  for (const sx of [-0.25, 0.25]) s.push(box(0.03, 0.27, 0.03, SHOP_GREEN, [sx, 0.175, 0.215]));
+  // porte ronde : fond sombre et encadrement vert
+  s.push(cyl(0.125, 0.125, 0.012, 16, SHOP_GREEN, [0, 0.17, 0.226], [Math.PI / 2, 0, 0]));
+  s.push(box(0.25, 0.14, 0.012, SHOP_GREEN, [0, 0.11, 0.226]));
+  s.push(cyl(0.098, 0.098, 0.014, 16, 0x3b2a20, [0, 0.17, 0.23], [Math.PI / 2, 0, 0]));
+  s.push(box(0.196, 0.13, 0.014, 0x3b2a20, [0, 0.105, 0.23]));
+  gableRoof(s, { cx: 0, cz: 0, y: 0.31, w: 0.5, d: 0.4, h: 0.19, over: 0.07, side: 0.07, a: TILE, b: TILE_DARK, n: 3, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  for (const g of s) g.scale(k, k, k);
+  place(parts, s, x, 0, z);
 }
 
-/** Enseigne en bois peinte d'un poussin jaune. */
+/** Trois rondins debout, de plus en plus hauts : on y grimpe. */
+function stepLogs(parts: Parts, x: number, z: number) {
+  for (const [dx, dz, r, h] of [
+    [-0.13, 0.1, 0.12, 0.11],
+    [0.13, 0.12, 0.125, 0.2],
+    [0.02, -0.13, 0.135, 0.31],
+  ]) {
+    parts.push(cyl(r, r * 1.05, h, 12, 0x8b6240, [x + dx, h / 2, z + dz]));
+    parts.push(cyl(r * 0.88, r * 0.88, 0.01, 12, 0xe3c08d, [x + dx, h + 0.004, z + dz]));
+    parts.push(cyl(r * 0.45, r * 0.45, 0.006, 10, 0xcfa570, [x + dx, h + 0.011, z + dz]));
+  }
+}
+
+/** Ballot de paille ficelé, posé sur sa litière. */
+function strawBale(parts: Parts, x: number, z: number, ry = 0, y = 0, k = 1) {
+  const s: Parts = [];
+  s.push(box(0.54, 0.28, 0.34, C.straw, [0, 0.14, 0]));
+  for (let i = 0; i < 9; i++) s.push(box(0.12, 0.012, 0.02, i % 2 ? 0xd8b85a : 0xf4de90, [-0.2 + rnd(i) * 0.4, 0.284, -0.12 + rnd(i + 9) * 0.24], [0, rnd(i + 30) * 3, 0]));
+  for (const tx of [-0.14, 0.14]) s.push(box(0.016, 0.29, 0.352, 0xb5542f, [tx, 0.14, 0]));
+  for (const g of s) g.scale(k, k, k);
+  place(parts, s, x, y, z, ry);
+}
+
+/** Médaillon de la poussinière : un poussin jaune, de profil, sur fond crème cerclé de vert. */
+function chickMedal(parts: Parts, x: number, y: number, z: number, r: number) {
+  const flat: V3 = [Math.PI / 2, 0, 0];
+  parts.push(cyl(r, r, 0.03, 24, SHOP_GREEN, [x, y, z], flat));
+  parts.push(cyl(r * 0.84, r * 0.84, 0.012, 24, SHOP_CREAM, [x, y, z + 0.018], flat));
+  const Y = 0xf7c93f;
+  parts.push(sph(r * 0.4, 12, 8, Y, [x - r * 0.1, y - r * 0.16, z + 0.024], [1.1, 0.9, 0.16]));
+  parts.push(sph(r * 0.27, 12, 8, Y, [x + r * 0.2, y + r * 0.27, z + 0.028], [1, 1, 0.2]));
+  parts.push(sph(r * 0.2, 9, 6, 0xe5ad2a, [x - r * 0.18, y - r * 0.14, z + 0.036], [1.2, 0.72, 0.12]));
+  parts.push(cone(r * 0.09, r * 0.2, 4, 0xf08a3a, [x + r * 0.54, y + r * 0.26, z + 0.03], [0, 0, -Math.PI / 2]));
+  parts.push(sph(r * 0.045, 6, 5, 0x2b2b31, [x + r * 0.27, y + r * 0.34, z + 0.036], [1, 1, 0.4]));
+  for (const k of [-0.18, 0.04]) parts.push(box(r * 0.05, r * 0.2, 0.006, 0xf08a3a, [x + r * k, y - r * 0.58, z + 0.028]));
+}
+
+/** Enseigne de bois : trois poussins jaunes sur fond crème, bordure verte. */
 function chickSign(parts: Parts, x: number, y: number, z: number) {
-  parts.push(box(0.5, 0.2, 0.025, C.woodDark, [x, y, z]));
-  parts.push(box(0.46, 0.16, 0.012, 0xf6efe0, [x, y, z + 0.016]));
+  parts.push(box(0.5, 0.2, 0.025, SHOP_GREEN, [x, y, z]));
+  parts.push(box(0.46, 0.16, 0.012, SHOP_CREAM, [x, y, z + 0.016]));
   for (const k of [-0.13, 0, 0.13]) {
     parts.push(sph(0.042, 7, 5, 0xf5c542, [x + k, y - 0.012, z + 0.026], [1, 0.95, 0.3]));
     parts.push(sph(0.026, 6, 4, 0xf5c542, [x + k + 0.03, y + 0.034, z + 0.026], [1, 1, 0.3]));
@@ -1918,140 +1962,254 @@ function chickSign(parts: Parts, x: number, y: number, z: number) {
   }
 }
 
+/** Grande fenêtre de la pièce chaude : cadre vert, lampe chauffante et litière de paille derrière les carreaux. */
+function broodWindow(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z: number, w: number, h: number) {
+  parts.push(box(w + 0.05, h + 0.05, 0.02, 0x23262d, [x, y, z + 0.012]));
+  windows.push(glassPane(w, h, [x, y, z + 0.028], 0, 0.012));
+  // la paille au bas du carreau, la lampe rouge suspendue
+  parts.push(box(w, 0.07, 0.014, C.straw, [x, y - h / 2 + 0.035, z + 0.036]));
+  for (let i = 0; i < Math.round(w / 0.07); i++) parts.push(box(0.05, 0.022, 0.012, i % 2 ? 0xd8b85a : 0xf4de90, [x - w / 2 + 0.045 + i * 0.07, y - h / 2 + 0.075, z + 0.038], [0, 0, (rnd(i + x * 5) - 0.5) * 1.2]));
+  for (const lx of w > 0.7 ? [x - w / 4, x + w / 4] : [x]) {
+    parts.push(box(0.008, h * 0.34, 0.006, IRON, [lx, y + h * 0.33, z + 0.038]));
+    parts.push(cone(0.075, 0.08, 12, 0xc8433a, [lx, y + h * 0.13, z + 0.044]));
+    parts.push(sph(0.034, 8, 6, 0xffc766, [lx, y + h * 0.13 - 0.045, z + 0.046], [1, 0.8, 0.5]));
+  }
+  // cadre, petits-bois et appui
+  parts.push(box(w + 0.13, 0.05, 0.05, SHOP_GREEN, [x, y + h / 2 + 0.025, z + 0.045]));
+  parts.push(box(w + 0.19, 0.05, 0.1, SHOP_GREEN, [x, y - h / 2 - 0.025, z + 0.06]));
+  for (const s2 of [-1, 1]) parts.push(box(0.05, h + 0.08, 0.05, SHOP_GREEN, [x + s2 * (w / 2 + 0.025), y, z + 0.045]));
+  parts.push(box(0.03, h, 0.024, SHOP_GREEN, [x, y, z + 0.066]));
+}
+
+/** Pignon en façade, en surplomb au-dessus de la trappe : son petit toit vient mourir dans le grand. */
+function frontGable(parts: Parts, x: number, w: number, y: number, h: number, zf: number, zBack: number) {
+  const sub: Parts = [];
+  gableRoof(sub, { cx: 0, cz: 0, y, w: zf - zBack, d: w, h, over: 0.13, side: 0.05, a: TILE, b: TILE_DARK, n: 4, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  place(parts, sub, x, 0, (zf + zBack) / 2, Math.PI / 2);
+  boardsZ(parts, x - w / 2 + 0.03, x + w / 2 - 0.03, y - 0.02, (bx) => y + h * (1 - Math.abs(bx - x) / (w / 2)) - 0.02, zf - 0.006, HONEY, HONEY_DARK, 0.13);
+}
+
+/** Clôture du parc : piquets crème sur deux lisses (le treillis fin, derrière, est dans models.ts). */
+function pickets(parts: Parts, ax: number, az: number, bx: number, bz: number) {
+  const len = Math.hypot(bx - ax, bz - az);
+  if (len < 0.05) return;
+  const alongX = Math.abs(bx - ax) > Math.abs(bz - az);
+  const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+  for (const y of [0.13, 0.37]) parts.push(box(alongX ? len : 0.028, 0.045, alongX ? 0.028 : len, shade(SHOP_CREAM, 0.9), [mx, y, mz]));
+  // piquets du côté du public (+x, +z), pointe taillée
+  const n = Math.max(1, Math.round(len / 0.15));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const x = ax + (bx - ax) * t + (alongX ? 0 : 0.023);
+    const z = az + (bz - az) * t + (alongX ? 0.023 : 0);
+    parts.push(box(alongX ? 0.06 : 0.018, 0.43, alongX ? 0.018 : 0.06, SHOP_CREAM, [x, 0.245, z]));
+    parts.push(box(alongX ? 0.0425 : 0.018, 0.0425, alongX ? 0.018 : 0.0425, SHOP_CREAM, [x, 0.46, z], alongX ? [0, 0, Math.PI / 4] : [Math.PI / 4, 0, 0]));
+  }
+}
+function fencePost(parts: Parts, x: number, z: number, h = 0.56) {
+  parts.push(box(0.085, h, 0.085, SHOP_CREAM, [x, h / 2, z]));
+  parts.push(box(0.11, 0.025, 0.11, SHOP_GREEN, [x, h + 0.01, z]));
+  parts.push(cone(0.07, 0.06, 4, SHOP_GREEN, [x, h + 0.05, z], [0, Math.PI / 4, 0]));
+}
+
+/** Dalle ronde sous une mangeoire ou un abreuvoir. */
+function roundSlab(parts: Parts, x: number, z: number, r: number) {
+  parts.push(cyl(r, r, 0.03, 24, 0xc4b79d, [x, 0.021, z]));
+  parts.push(cyl(r - 0.035, r - 0.035, 0.03, 24, 0xd9cdb4, [x, 0.025, z]));
+}
+
 /**
- * La poussinière (façade et parc vers +z) : un bâtiment de bois chauffé au fond, sa trappe et sa
- * petite rampe, et devant lui le parc grillagé, en herbe, avec ses mangeoires et abreuvoirs à
- * poussins. Niveau 2 : plus grand, véranda vitrée, lanternon d'aération, abris et bac à sable. Les
- * repères (trappe, parc, mangeoires, portillon) viennent de nurseryPlan : la simulation s'en sert aussi.
+ * La poussinière (façade et parc vers +z), de la même famille que l'étal et les poulaillers : planches
+ * couleur miel sur moellons, boiseries vertes, tuiles rouges. Au milieu de la façade, un pignon au
+ * poussin au-dessus de la petite trappe et de son auvent rayé ; de chaque côté, les grandes fenêtres de
+ * la pièce chaude, avec leurs lampes rouges. Devant, le parc clos de piquets, son portillon sous une
+ * arche, ses mangeoires sur leurs dalles et de quoi jouer. Niveau 2 : la même en plus grand, avec un
+ * lanternon, une girouette, quatre fenêtres, un bac à sable et un perchoir. Les repères (trappe, parc,
+ * mangeoires, jeux, portillon) viennent de nurseryPlan : la simulation s'en sert aussi.
  */
 export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number) {
   const plan = nurseryPlan(level);
   const big = level >= 2;
-  const { house: h, park, doorX } = plan;
+  const { house: h, park, doorX, props, terrace } = plan;
   const cz = (h.z0 + h.z1) / 2;
   const cx = (h.x0 + h.x1) / 2;
+  const d = h.z1 - h.z0;
   const fz0 = h.z1 + 0.05;
   const fz1 = plan.gate[1];
   const fx0 = park.x0 - 0.2;
   const fx1 = park.x1 + 0.2;
-  // pas de sol dessiné : la vraie herbe de la ferme pousse dans le parc et sur les abords (voir
-  // farmRenderer.updateGrass). Juste la terre battue là où les poussins passent le plus.
-  const worn: Array<[number, number, number]> = [[doorX, h.z1 + 0.5, 0.62]];
-  for (const [x, z, r] of [...plan.feeders, ...plan.drinkers]) worn.push([x, z, r + 0.34]);
-  for (const [x, z, r] of worn) parts.push(cyl(r, r, 0.012, 16, EARTH, [x, 0.024, z], undefined, [1, 1, 0.82]));
 
-  // bâtiment : soubassement de pierre, bardage de bois clair, angles blancs
-  const y0 = 0.18;
-  const y1 = big ? 1.5 : 1.3;
-  parts.push(box(h.x1 - h.x0 + 0.05, y0, h.z1 - h.z0 + 0.05, STONE, [cx, y0 / 2 + 0.02, cz]));
-  parts.push(box(h.x1 - h.x0, y1 - y0, h.z1 - h.z0, 0x8a6a48, [cx, (y0 + y1) / 2, cz]));
-  boardsZ(parts, h.x0, h.x1, y0, y1, h.z1, 0xdcb887, 0xcfa873, 0.17);
-  boardsX(parts, h.z0, h.z1, y0, y1, h.x1, 0xdcb887, 0xcfa873, 0.17);
-  for (const [x, z] of [
-    [h.x0, h.z1],
-    [h.x1, h.z1],
-    [h.x1, h.z0],
-  ])
-    parts.push(box(0.07, y1 - y0, 0.07, TRIM, [x, (y0 + y1) / 2, z]));
-  // toit de tuiles, débord sur le parc
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: h.x1 - h.x0, d: h.z1 - h.z0, h: big ? 0.9 : 0.72, over: 0.2, side: 0.14, a: 0xc96a4a, b: 0xb85c3f, n: 7, ridge: 0x8f4a33, rive: TIMBER, gable: 0xdcb887 });
-  // tuyau du poêle (le bâtiment est chauffé)
-  parts.push(cyl(0.05, 0.05, 0.5, 8, IRON, [h.x1 - 0.7, roof.ridgeY + 0.1, h.z0 + 0.5]));
-  parts.push(cone(0.09, 0.07, 8, IRON, [h.x1 - 0.7, roof.ridgeY + 0.38, h.z0 + 0.5]));
-  // trappe des poussins, sa petite rampe et un auvent ; fenêtres chaudes de part et d'autre
-  henDoor(parts, doorX, 0.06, 0.46, 0.42, h.z1 + 0.012, TIMBER);
-  ramp(parts, doorX, 0.07, h.z1 + 0.01, h.z1 + 0.32, 0.44, 0xcfa873, C.woodDark);
-  parts.push(box(0.72, 0.03, 0.4, 0xb85c3f, [doorX, 0.68, h.z1 + 0.18], [0.35, 0, 0]));
-  for (const s2 of [-1, 1]) parts.push(box(0.03, 0.14, 0.26, TIMBER, [doorX + s2 * 0.33, 0.58, h.z1 + 0.12]));
-  const winY = big ? 0.92 : 0.84;
-  for (const wx of big ? [h.x0 + 0.85, h.x0 + 1.95, h.x1 - 1.95, h.x1 - 0.85] : [h.x0 + 0.72, h.x1 - 0.72]) farmWindow(parts, windows, wx, winY, h.z1 + 0.022, 0.46, 0.42);
-  farmWindow(parts, windows, h.x1 + 0.022, winY, cz, 0.5, 0.42, true);
-  chickSign(parts, doorX, y1 - 0.2 + (big ? 0.04 : 0), h.z1 + 0.03);
-  lantern(parts, windows, doorX + 0.62, 0.92, h.z1 + 0.02);
-  // gouttière et descente, côté caméra
-  const [ey, ez] = roof.at(1, roof.len, 0);
-  parts.push(box(h.x1 - h.x0 + 0.2, 0.05, 0.07, 0xc9ccd1, [cx, ey - 0.04, ez - 0.02]));
-  parts.push(cyl(0.022, 0.022, ey - 0.1, 8, 0xc9ccd1, [h.x1 + 0.05, (ey + 0.05) / 2, h.z1 + 0.06]));
-  if (big) {
-    // lanternon d'aération sur le faîtage et véranda vitrée au bout du bâtiment
-    parts.push(box(0.7, 0.2, 0.34, 0xdcb887, [cx - 0.9, roof.ridgeY + 0.08, cz]));
-    for (let k = 0; k < 3; k++) parts.push(box(0.64, 0.025, 0.04, TRIM, [cx - 0.9, roof.ridgeY + 0.03 + k * 0.06, cz + 0.18], [0.5, 0, 0]));
-    parts.push(prism(0.82, 0.16, 0.46, 0xb85c3f, [cx - 0.9, roof.ridgeY + 0.18, cz]));
-    weathervane(parts, cx + 1.3, roof.ridgeY - 0.02, cz, 0.85);
+  // les murs et le grand toit
+  const H = big ? 1.56 : 1.36;
+  const plinth = big ? 0.26 : 0.22;
+  const rise = big ? 1.12 : 0.88;
+  shopWalls(parts, h.x0, h.x1, h.z0, h.z1, H, plinth);
+  const roof = gableRoof(parts, { cx, cz, y: H, w: h.x1 - h.x0, d, h: rise, over: 0.2, side: 0.17, a: TILE, b: TILE_DARK, n: big ? 9 : 7, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  // pignon de la trappe : médaillon au poussin, auvent rayé, lanternes
+  const gw = big ? 1.9 : 1.5;
+  const gh = big ? 0.88 : 0.68;
+  const back = cz + (d / 2) * (1 - (gh + 0.12) / rise) + 0.08;
+  // (il avance juste au-delà de l'égout : rien ne passe devant le médaillon)
+  const gz = h.z1 + 0.25;
+  frontGable(parts, doorX, gw, H, gh, gz, back);
+  chickMedal(parts, doorX, H + gh * 0.36, gz + 0.03, big ? 0.27 : 0.22);
+  parts.push(box(gw + 0.08, 0.1, 0.07, SHOP_GREEN, [doorX, H - 0.03, gz]));
+  for (const s2 of [-1, 1]) {
+    const bx = doorX + s2 * (gw / 2 - 0.05);
+    parts.push(box(0.06, 0.06, 0.26, SHOP_GREEN, [bx, H - 0.1, h.z1 + 0.13]));
+    parts.push(box(0.05, 0.05, 0.36, SHOP_GREEN, [bx, H - 0.24, h.z1 + 0.13], [-0.8, 0, 0]));
   }
-  // emplacements des couveuses : un dallage de chaque côté, libre tant qu'aucune n'y est installée
+  henDoor(parts, doorX, 0.06, 0.54, 0.44, h.z1 + 0.05, SHOP_GREEN);
+  ramp(parts, doorX, 0.07, h.z1 + 0.01, h.z1 + 0.32, 0.44, HONEY, C.woodDark);
+  const ay = big ? 1.08 : 0.98;
+  stripes(parts, doorX - 0.5, doorX + 0.5, ay, h.z1 + 0.03, 0.4, 0.5, 0.15);
+  for (const s2 of [-1, 1]) lantern(parts, windows, doorX + s2 * 0.62, ay - 0.06, h.z1 + 0.01);
+  // les grandes fenêtres de la pièce chaude, une ou deux de chaque côté
+  const wy = big ? 0.86 : 0.76;
+  const ww = big ? 0.72 : 0.7;
+  const wh = big ? 0.56 : 0.5;
+  for (const wx of big ? [h.x0 + 0.62, h.x0 + 1.62, h.x1 - 1.62, h.x1 - 0.62] : [h.x0 + 0.6, h.x1 - 0.6]) broodWindow(parts, windows, wx, wy, h.z1, ww, wh);
+  const sy = big ? 1.06 : 0.98;
+  const [sw, sh] = big ? [0.52, 0.5] : [0.4, 0.42];
+  sideWindow(parts, windows, h.x1, sy, cz, sw, sh);
+  // l'arrière et l'autre pignon, aussi soignés que la façade : on les voit dès qu'on tourne le bâtiment
+  shopWallsBack(parts, h.x0, h.x1, h.z0, h.z1, H, plinth);
+  sideWindowTurned(parts, windows, h.x0, sy, cz, sw, sh, Math.PI);
+  for (const wx of big ? [h.x0 + 1.4, h.x1 - 1.4] : [cx]) sideWindowTurned(parts, windows, wx, sy, h.z0, sw, sh, Math.PI / 2);
+  // gouttière et descente
+  const [ey, ez] = roof.at(1, roof.len, 0);
+  for (const [a, b] of [
+    [h.x0 - 0.12, doorX - gw / 2 - 0.14],
+    [doorX + gw / 2 + 0.14, h.x1 + 0.12],
+  ])
+    parts.push(box(b - a, 0.05, 0.07, 0xc9ccd1, [(a + b) / 2, ey - 0.045, ez - 0.015]));
+  parts.push(cyl(0.022, 0.022, ey - 0.1, 8, 0xc9ccd1, [h.x1 + 0.09, (ey + 0.05) / 2, h.z1 + 0.08]));
+  // cheminée de pierre du poêle
+  const px = h.x1 - (big ? 1.0 : 0.72);
+  parts.push(box(0.3, 0.56, 0.3, 0xc9b9a0, [px, roof.ridgeY + 0.08, cz - 0.24]));
+  parts.push(box(0.36, 0.05, 0.36, STONE_DARK, [px, roof.ridgeY + 0.38, cz - 0.24]));
+  parts.push(cyl(0.055, 0.055, 0.13, 8, 0xa86b4a, [px, roof.ridgeY + 0.46, cz - 0.24]));
+  if (big) {
+    // lanternon d'aération sur le faîtage, coiffé de tuiles, et la girouette
+    const ly = roof.ridgeY - 0.12;
+    parts.push(box(0.72, 0.44, 0.5, HONEY, [doorX, ly + 0.22, cz]));
+    for (const s2 of [-1, 1]) parts.push(box(0.06, 0.46, 0.06, SHOP_GREEN, [doorX + s2 * 0.35, ly + 0.22, cz + 0.25]));
+    for (let k = 0; k < 4; k++) parts.push(box(0.62, 0.02, 0.05, SHOP_CREAM, [doorX, ly + 0.14 + k * 0.08, cz + 0.26], [0.6, 0, 0]));
+    for (let k = 0; k < 4; k++) parts.push(box(0.05, 0.02, 0.4, SHOP_CREAM, [doorX + 0.37, ly + 0.14 + k * 0.08, cz], [0, 0, -0.6]));
+    const top = gableRoof(parts, { cx: doorX, cz, y: ly + 0.44, w: 0.72, d: 0.5, h: 0.24, over: 0.09, side: 0.09, a: TILE, b: TILE_DARK, n: 3, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+    weathervane(parts, doorX, top.ridgeY - 0.02, cz, 0.8);
+  }
+
+  // dallage devant la trappe et sous les couveuses
+  paving(parts, terrace.x0 + 0.04, terrace.x1 - 0.04, h.z1, terrace.z1 - 0.06, 0.04);
   for (const q of plan.seats) {
     const along = q.rot % 2 === 1;
     const pw = (along ? 1.14 : 2.14) * q.k;
     const pd = (along ? 2.14 : 1.14) * q.k;
-    parts.push(box(pw, 0.05, pd, 0xd9cfbd, [q.x, 0.04, q.z]));
-    for (const s2 of [-1, 1]) {
-      parts.push(box(pw + 0.06, 0.07, 0.05, 0xbcb19b, [q.x, 0.05, q.z + (s2 * pd) / 2]));
-      parts.push(box(0.05, 0.07, pd + 0.06, 0xbcb19b, [q.x + (s2 * pw) / 2, 0.05, q.z]));
-    }
-    for (let k = 1; k < 4; k++) {
-      const t = -0.5 + k / 4;
-      if (along) parts.push(box(pw, 0.004, 0.018, 0xc2b8a4, [q.x, 0.067, q.z + t * pd]));
-      else parts.push(box(0.018, 0.004, pd, 0xc2b8a4, [q.x + t * pw, 0.067, q.z]));
-    }
+    paving(parts, q.x - pw / 2, q.x + pw / 2, q.z - pd / 2, q.z + pd / 2, 0.06);
   }
-  // abords, de l'autre côté du bâtiment : bottes de paille, sacs de grain, bûches du poêle
+  // abords, de l'autre côté du bâtiment : paille, sacs de grain, bûches du poêle
   const hx = big ? 1.1 : 0.82;
   const sz = big ? 0.72 : 0.78;
-  parts.push(box(0.55, 0.3, 0.36, C.straw, [hx, 0.17, sz]));
-  parts.push(box(0.57, 0.03, 0.38, 0xd8b85a, [hx, 0.22, sz]));
-  parts.push(box(0.5, 0.26, 0.34, C.straw, [hx, 0.45, sz], [0, 0.3, 0]));
+  strawBale(parts, hx, sz);
+  strawBale(parts, hx + 0.02, sz, 0.3, 0.29, 0.92);
   const [bagX, bagZ] = big ? [0.42, 0.78] : [0.86, 1.34];
-  for (let k = 0; k < 2; k++) parts.push(box(0.3, 0.16, 0.42, k ? 0xe9dfc8 : 0xf0e6cf, [bagX, 0.1 + k * 0.15, bagZ], [0, k * 0.4, 0]));
+  for (let k = 0; k < 2; k++) {
+    parts.push(sph(0.2, 10, 7, k ? 0xe9dfc8 : 0xf0e6cf, [bagX, 0.09 + k * 0.15, bagZ], [0.8, 0.48, 1.15], [0, k * 0.4, 0]));
+    parts.push(box(0.12, 0.004, 0.12, SHOP_GREEN_LIGHT, [bagX, 0.187 + k * 0.15, bagZ], [0, k * 0.4, 0]));
+  }
   const [logX, logZ] = big ? [1.42, 1.42] : [0.86, 1.86];
-  for (let k = 0; k < 6; k++) parts.push(cyl(0.055, 0.055, 0.42, 7, k % 2 ? 0x8b6240 : 0x7a5436, [logX + (k % 3) * 0.12 - 0.12, 0.08 + Math.floor(k / 3) * 0.1, logZ], [Math.PI / 2, 0, 0]));
+  for (let k = 0; k < 6; k++) parts.push(cyl(0.055, 0.055, 0.42, 9, k % 2 ? 0x8b6240 : 0x7a5436, [logX + (k % 3) * 0.12 - 0.12, 0.07 + Math.floor(k / 3) * 0.1, logZ], [Math.PI / 2, 0, 0]));
 
-  // grillage : poteaux de bois et lisses (le treillis et le portillon sont à part, dans models.ts)
-  const post = (x: number, z: number) => parts.push(box(0.07, 0.74, 0.07, C.woodDark, [x, 0.38, z]));
-  const stepsOf = (a: number, b: number) => Math.max(1, Math.round((b - a) / 1.05));
-  for (const z of [fz1]) {
-    const n = stepsOf(fx0, fx1);
-    for (let i = 0; i <= n; i++) post(fx0 + ((fx1 - fx0) * i) / n, z);
+  // la clôture : piquets crème, poteaux à chapeau vert, ouverture au portillon
+  const [gx] = plan.gate;
+  const half = 0.42;
+  const run = (ax: number, az: number, bx: number, bz: number) => {
+    const L = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.round(L / 1.6));
+    for (let i = 0; i < n; i++) {
+      const [x0, z0, x1, z1] = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, ax + ((bx - ax) * (i + 1)) / n, az + ((bz - az) * (i + 1)) / n];
+      const kx = ((bx - ax) / L) * 0.05;
+      const kz = ((bz - az) / L) * 0.05;
+      pickets(parts, x0 + kx, z0 + kz, x1 - kx, z1 - kz);
+      if (i) fencePost(parts, x0, z0);
+    }
+  };
+  run(fx0, fz1, gx - half, fz1);
+  run(gx + half, fz1, fx1, fz1);
+  run(fx0, fz0, fx0, fz1);
+  run(fx1, fz0, fx1, fz1);
+  run(fx0, fz0, h.x0, fz0);
+  run(h.x1, fz0, fx1, fz0);
+  for (const [x, z] of [
+    [fx0, fz0],
+    [fx1, fz0],
+    [fx0, fz1],
+    [fx1, fz1],
+  ])
+    fencePost(parts, x, z);
+  // l'arche du portillon et son enseigne
+  for (const s2 of [-1, 1]) {
+    parts.push(box(0.09, 1.16, 0.09, SHOP_CREAM, [gx + s2 * half, 0.58, fz1]));
+    parts.push(box(0.035, 0.035, 0.24, SHOP_CREAM, [gx + s2 * (half - 0.1), 1.06, fz1], [0, Math.PI / 2, 0]));
+    parts.push(box(0.05, 0.035, 0.26, SHOP_GREEN, [gx + s2 * 0.3, 1.215, fz1]));
   }
-  for (const x of [fx0, fx1]) {
-    const n = stepsOf(fz0, fz1);
-    for (let i = 0; i < n; i++) post(x, fz0 + ((fz1 - fz0) * i) / n);
-  }
-  for (const [a, b] of [
-    [fx0, h.x0],
-    [h.x1, fx1],
-  ]) {
-    const mid = (a + b) / 2;
-    post(mid, fz0);
-    for (const y of [0.1, 0.68]) parts.push(box(b - a, 0.04, 0.03, C.wood, [mid, y, fz0]));
-  }
-  const gx = plan.gate[0];
-  const gh = 0.42;
-  for (const y of [0.1, 0.68]) {
-    parts.push(box(gx - gh - fx0, 0.04, 0.03, C.wood, [(fx0 + gx - gh) / 2, y, fz1]));
-    parts.push(box(fx1 - gx - gh, 0.04, 0.03, C.wood, [(fx1 + gx + gh) / 2, y, fz1]));
-    for (const x of [fx0, fx1]) parts.push(box(0.03, 0.04, fz1 - fz0, C.wood, [x, y, (fz0 + fz1) / 2]));
-  }
-  for (const s2 of [-1, 1]) parts.push(box(0.09, 0.8, 0.09, C.woodDark, [gx + s2 * gh, 0.4, fz1]));
+  parts.push(box(half * 2 + 0.3, 0.06, 0.1, SHOP_GREEN, [gx, 1.18, fz1]));
+  parts.push(box(0.05, 0.035, 0.26, SHOP_GREEN, [gx, 1.215, fz1]));
+  for (const s2 of [-1, 1]) parts.push(box(0.008, 0.07, 0.008, IRON, [gx + s2 * 0.16, 1.13, fz1]));
+  chickSign(parts, gx, 1.0, fz1);
+  // un rosier grimpe sur chaque montant et retombe sur la traverse
+  for (const s2 of [-1, 1])
+    for (let i = 0; i < 26; i++) {
+      const up = i < 18;
+      const q = rnd(i * 3 + s2);
+      const x = gx + s2 * (up ? half + (q - 0.35) * 0.13 : half + 0.1 - (i - 18) * 0.05);
+      const y = up ? 0.06 + i * 0.064 : 1.24 + q * 0.05;
+      const z = fz1 + 0.055 + rnd(i + 50) * 0.03;
+      parts.push(ico(0.042 + rnd(i + 7) * 0.022, 0, [0x7fb35a, 0x6ea84f, 0x8cc065][i % 3], [x, y, z], undefined, [i, i * 2, 0]));
+      if (i % 3 === 1) parts.push(ico(0.032, 0, i % 2 ? 0xf2a7b5 : 0xe85d75, [x + 0.012, y + 0.02, z + 0.04], undefined, [i, 0, i]));
+    }
 
   // l'intérieur du parc : à manger, à boire, de quoi s'amuser
+  for (const [x, z, r] of [...plan.feeders, ...plan.drinkers]) roundSlab(parts, x, z, r + 0.27);
   for (const [x, z, r] of plan.feeders) chickFeeder(parts, x, z, r);
   for (const [x, z, r] of plan.drinkers) chickDrinker(parts, x, z, r);
-  aFrame(parts, park.x1 - 0.55, park.z0 + 0.4, 0.8);
-  parts.push(cyl(0.07, 0.08, 0.9, 7, 0x8b6240, [park.x0 + 0.75, 0.11, park.z1 - 0.35], [0, 0.5, Math.PI / 2]));
-  parts.push(cyl(0.3, 0.42, 0.14, 10, C.straw, [park.x0 + 0.5, 0.08, park.z0 + 0.42]));
+  chickHut(parts, props.hut[0], props.hut[1], props.hut[2] / 0.36);
+  stepLogs(parts, props.logs[0], props.logs[1]);
+  parts.push(cyl(props.straw[2] - 0.06, props.straw[2], 0.05, 14, C.straw, [props.straw[0], 0.025, props.straw[1]]));
+  strawBale(parts, props.straw[0], props.straw[1], 0.35, 0.03, 0.94);
+  if (props.sand) {
+    // bac à sable rond cerclé de rondins, pour les bains de poussière
+    const [x, z, r] = props.sand;
+    parts.push(cyl(r - 0.05, r - 0.05, 0.1, 20, 0xe7d3a2, [x, 0.05, z]));
+    const n = 22;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const hh = 0.13 + rnd(i) * 0.05;
+      parts.push(cyl(0.058, 0.058, hh, 8, i % 2 ? 0x9a6f45 : 0x8b6240, [x + Math.cos(a) * (r - 0.05), hh / 2, z + Math.sin(a) * (r - 0.05)]));
+      parts.push(cyl(0.046, 0.046, 0.006, 8, 0xe3c08d, [x + Math.cos(a) * (r - 0.05), hh + 0.002, z + Math.sin(a) * (r - 0.05)]));
+    }
+    parts.push(sph(0.1, 10, 6, 0xeddcb0, [x - 0.08, 0.1, z + 0.05], [1.4, 0.4, 1]));
+    parts.push(sph(0.07, 9, 6, 0xeddcb0, [x + 0.14, 0.1, z - 0.1], [1.2, 0.4, 1.1]));
+  }
+  if (props.perch) {
+    // perchoir de branches, à trois barreaux
+    const [x, z] = props.perch;
+    for (const s2 of [-1, 1]) parts.push(cyl(0.022, 0.026, 0.52, 7, 0x7a5436, [x + s2 * 0.2, 0.2, z], [-0.72, 0, 0]));
+    for (let k = 0; k < 3; k++) parts.push(cyl(0.018, 0.018, 0.52, 7, 0xa87b4d, [x, 0.08 + k * 0.13, z + 0.16 - k * 0.115], [0, 0, Math.PI / 2]));
+    for (const s2 of [-1, 1]) parts.push(cyl(0.02, 0.02, 0.4, 7, 0x7a5436, [x + s2 * 0.2, 0.2, z - 0.16], [0, 0, 0]));
+  }
   if (big) {
-    aFrame(parts, park.x0 + 0.65, park.z0 + 1.7, 0.9);
-    // bac à sable pour les bains de poussière
-    parts.push(box(1.2, 0.09, 0.8, C.woodDark, [park.x1 - 1.0, 0.05, park.z1 - 0.6]));
-    parts.push(box(1.08, 0.04, 0.68, 0xe7d3a2, [park.x1 - 1.0, 0.09, park.z1 - 0.6]));
-    // perchoir de branches
-    for (const s2 of [-1, 1]) parts.push(box(0.05, 0.3, 0.05, C.woodDark, [gx + 1.6 + s2 * 0.45, 0.16, park.z1 - 0.5]));
-    parts.push(cyl(0.03, 0.03, 1.05, 7, 0x8b6240, [gx + 1.6, 0.3, park.z1 - 0.5], [0, 0, Math.PI / 2]));
-    // un jeune pommier derrière le grillage, pour l'ombre
-    parts.push(cyl(0.05, 0.07, 0.9, 7, C.trunk, [fx0 + 0.75, 0.46, h.z0 + 0.8]));
-    parts.push(ico(0.48, 1, 0x8cc46e, [fx0 + 0.75, 1.15, h.z0 + 0.8]));
-    parts.push(ico(0.3, 1, 0x9ccf7e, [fx0 + 1.0, 1.38, h.z0 + 0.95]));
+    // un jeune pommier derrière la clôture, pour l'ombre
+    const [tx, tz] = [fx0 + 0.75, h.z0 + 0.95];
+    parts.push(cyl(0.05, 0.07, 0.95, 8, C.trunk, [tx, 0.46, tz]));
+    parts.push(ico(0.48, 1, 0x8cc46e, [tx, 1.2, tz]));
+    parts.push(ico(0.32, 1, 0x9ccf7e, [tx + 0.26, 1.44, tz + 0.14]));
+    parts.push(ico(0.3, 1, 0x7fb35a, [tx - 0.26, 1.34, tz + 0.1]));
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      parts.push(sph(0.036, 7, 5, 0xd9483b, [tx + Math.cos(a) * 0.44, 1.02 + (i % 4) * 0.13, tz + Math.sin(a) * 0.42]));
+    }
   }
 }
 
@@ -2096,10 +2254,10 @@ function shopWindow(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z
 
 /**
  * Le dernier niveau de l'étal : un vrai magasin de ferme, large de 8 m, sur sa terrasse de pierre.
- * Enduit crème sur soubassement de moellons, boiseries vertes, grandes vitrines garnies, porte vitrée
+ * Planches couleur miel sur soubassement de moellons, boiseries vertes, vitrines garnies, porte vitrée
  * sous auvent, toit de tuiles et lucarne à pignon, et devant la façade le long comptoir où les
  * vendeurs servent les clients, côte à côte. Repères : l'origine du modèle est celle de l'étal,
- * le comptoir et la rangée des vendeurs sont calés sur standLayout(4).
+ * le comptoir et la rangée des vendeurs sont calés sur standLayout(6).
  */
 export function farmShop(parts: Parts, windows: THREE.Mesh[]) {
   const x0 = -1.3;
@@ -2114,16 +2272,8 @@ export function farmShop(parts: Parts, windows: THREE.Mesh[]) {
   parts.push(box(x1 - x0 + 0.5, 0.09, 4.0, 0xd9cdb4, [cx, 0.045, 1.85]));
   for (let x = x0 - 0.1; x < x1 + 0.2; x += 0.62) parts.push(box(0.02, 0.006, 4.0, 0xc4b79d, [x, 0.092, 1.85]));
   for (let z = -0.1; z < 3.85; z += 0.62) parts.push(box(x1 - x0 + 0.5, 0.006, 0.02, 0xc4b79d, [cx, 0.092, z]));
-  // murs : soubassement et enduit
-  parts.push(box(x1 - x0, y1, zf - zb, PLASTER, [cx, y1 / 2, cz]));
-  parts.push(box(x1 - x0 + 0.04, plinth, zf - zb + 0.04, STONE, [cx, plinth / 2, cz]));
-  stones(parts, x0 - 0.02, x1 + 0.02, zb, zf + 0.02, plinth);
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.1, y1, 0.1, SHOP_GREEN, [x, y1 / 2, z]));
+  // les murs de la boutique, plus hauts et plus longs
+  shopWalls(parts, x0, x1, zb, zf, y1, plinth);
   // vitrines et petite fenêtre de façade
   const wy = 1.02;
   shopWindow(parts, windows, 0.2, wy, zf, 2.3, 1.1);
@@ -2131,28 +2281,11 @@ export function farmShop(parts: Parts, windows: THREE.Mesh[]) {
   shopWindow(parts, windows, 4.6, wy, zf, 0.76, 1.1);
   // porte vitrée, imposte, marche et auvent
   const dx = 5.8;
-  parts.push(box(1.06, 1.62, 0.03, SHOP_GREEN, [dx, 0.85, zf + 0.018]));
-  windows.push(glassPane(0.66, 0.9, [dx, 0.98, zf + 0.04], 0, 0.012));
-  windows.push(glassPane(0.86, 0.18, [dx, 1.56, zf + 0.04], 0, 0.012));
-  parts.push(box(0.05, 0.96, 0.02, SHOP_GREEN_LIGHT, [dx, 0.98, zf + 0.05]));
-  parts.push(box(0.05, 0.05, 0.05, 0xd9b35a, [dx + 0.3, 0.86, zf + 0.06]));
-  parts.push(box(1.2, 0.05, 0.42, 0xbfb29a, [dx, 0.115, zf + 0.21]));
-  parts.push(box(1.32, 0.04, 0.6, SHOP_GREEN, [dx, 1.92, zf + 0.26], [0.22, 0, 0]));
-  for (const s2 of [-1, 1]) parts.push(box(0.03, 0.03, 0.44, IRON, [dx + s2 * 0.56, 1.8, zf + 0.2], [-0.5, 0, 0]));
+  shopDoor(parts, windows, dx, zf, 0.09);
   // bandeau de boiserie au-dessus du store
   parts.push(box(5.9, 0.42, 0.05, SHOP_GREEN, [1.75, 2.02, zf + 0.025]));
   // store à rayures vertes et crème au-dessus des vitrines, volant festonné
-  const stripes = 22;
-  const awX0 = -1.15;
-  const awX1 = 4.95;
-  const awW = (awX1 - awX0) / stripes;
-  for (let i = 0; i < stripes; i++) {
-    const x = awX0 + awW * (i + 0.5);
-    const c = i % 2 ? 0xf6f1e4 : SHOP_GREEN_LIGHT;
-    parts.push(box(awW + 0.002, 0.025, 0.56, c, [x, 1.7, zf + 0.27], [0.33, 0, 0]));
-    parts.push(box(awW + 0.002, 0.09, 0.015, c, [x, 1.55, zf + 0.53]));
-  }
-  for (const x of [awX0 + 0.1, cx - 0.6, awX1 - 0.1]) parts.push(box(0.02, 0.02, 0.56, IRON, [x, 1.68, zf + 0.26], [0.33, 0, 0]));
+  stripes(parts, -1.15, 4.95, 1.79, zf + 0.02, 0.6, 0.33, 0.27);
   // côté est : fenêtre à petits carreaux et volets, jardinière, caisses
   farmWindow(parts, windows, x1 + 0.052, 1.1, cz, 0.74, 0.74, true);
   for (const s2 of [-1, 1]) parts.push(box(0.03, 0.82, 0.32, SHOP_GREEN, [x1 + 0.07, 1.1, cz + s2 * 0.58]));
@@ -2160,10 +2293,10 @@ export function farmShop(parts: Parts, windows: THREE.Mesh[]) {
   for (let i = 0; i < 7; i++) parts.push(ico(0.08, 0, i % 2 ? 0x7fb35a : 0x6ea84f, [x1 + 0.16, 0.74, cz - 0.36 + i * 0.12]));
   for (let i = 0; i < 7; i++) parts.push(ico(0.04, 0, GERANIUMS[i % 4], [x1 + 0.22, 0.8, cz - 0.36 + i * 0.12]));
   // toit de tuiles, lucarne à pignon, cheminée, girouette
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 1.15, over: 0.24, side: 0.2, a: 0xc96a4a, b: 0xb85c3f, n: 9, ridge: 0x8f4a33, rive: TIMBER, gable: PLASTER });
+  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 1.15, over: 0.24, side: 0.2, a: 0xc96a4a, b: 0xb85c3f, n: 9, ridge: 0x8f4a33, rive: SHOP_GREEN, gable: HONEY });
   const lx = 1.75;
   const [ly, lz] = roof.at(1, roof.len * 0.55, 0);
-  parts.push(box(1.05, 0.72, 0.9, PLASTER, [lx, ly + 0.24, lz - 0.28]));
+  parts.push(box(1.05, 0.72, 0.9, HONEY, [lx, ly + 0.24, lz - 0.28]));
   parts.push(prism(1.25, 0.46, 1.08, 0xb85c3f, [lx, ly + 0.6, lz - 0.28], Math.PI / 2));
   windows.push(glassPane(0.52, 0.42, [lx, ly + 0.28, lz + 0.18], 0, 0.012));
   parts.push(box(0.64, 0.05, 0.05, SHOP_GREEN, [lx, ly + 0.52, lz + 0.2]));
@@ -2187,55 +2320,547 @@ export function farmShop(parts: Parts, windows: THREE.Mesh[]) {
   lantern(parts, windows, 5.05, 1.5, zf + 0.01);
   lantern(parts, windows, 6.55, 1.5, zf + 0.01);
 
-  // le long comptoir : façade de planches, plateau, marchandise et balance
-  const c0 = 0.4;
-  const c1 = 5.2;
-  const cc = (c0 + c1) / 2;
-  const cw = c1 - c0;
+  // le long comptoir de la boutique, encore allongé : un étalage par guichet, balance et caisse
   const cZ = 3.25;
-  parts.push(box(cw, 0.72, 0.4, 0x8a6a48, [cc, 0.44, cZ]));
-  const boards = Math.round(cw / 0.2);
-  for (let i = 0; i < boards; i++) parts.push(box(cw / boards - 0.012, 0.68, 0.015, i % 3 === 1 ? 0xb98a55 : C.wood, [c0 + (cw * (i + 0.5)) / boards, 0.44, cZ + 0.205]));
-  parts.push(box(cw + 0.12, 0.05, 0.5, SHOP_GREEN, [cc, 0.815, cZ]));
-  // à chaque guichet : des boîtes d'œufs ouvertes, et un panier entre deux
-  for (let i = 0; i < 4; i++) {
-    const x = cc + (i - 1.5) * 1.1;
-    parts.push(box(0.44, 0.05, 0.22, CARTON, [x, 0.865, cZ - 0.02]));
-    for (let e = 0; e < 8; e++) parts.push(sph(0.024, 6, 4, e % 5 === 2 ? 0xd9a873 : 0xf6efe2, [x - 0.16 + (e % 4) * 0.105, 0.9, cZ - 0.07 + Math.floor(e / 4) * 0.1], [1, 1.25, 1]));
+  counter(parts, 0.4, 5.2, 3.04, 3.46, 0.82, SHOP_GREEN);
+  for (const [x, seed] of [
+    [0.98, 2],
+    [2.62, 17],
+    [4.24, 31],
+  ]) {
+    eggTray(parts, x, 0.85, cZ, 0.46, 0.32, 0.22, seed);
+    basket(parts, x + 0.48, 0.85, cZ + 0.02, 0.13, seed);
+    priceTag(parts, x + 0.25, 0.84, cZ + 0.17);
   }
-  for (const x of [cc - 2.2, cc + 2.2]) {
-    parts.push(cyl(0.12, 0.09, 0.11, 10, 0xb98a50, [x, 0.895, cZ]));
-    for (let e = 0; e < 5; e++) parts.push(sph(0.03, 6, 4, e % 2 ? 0xd9a873 : 0xf6efe2, [x - 0.06 + (e % 3) * 0.06, 0.96, cZ - 0.04 + (e % 2) * 0.07], [1, 1.25, 1]));
+  carton(parts, 0.56 + 1.4, 0.85, cZ + 0.02, 6);
+  scales(parts, 3.62, 0.85, cZ);
+  cartonPile(parts, 5.0, 0.85, cZ, 3);
+  // ardoises des prix accrochées au comptoir
+  for (const x of [1.15, 4.45]) {
+    parts.push(box(0.46, 0.34, 0.02, C.woodDark, [x, 0.46, 3.478]));
+    parts.push(box(0.4, 0.28, 0.012, SLATE, [x, 0.46, 3.488]));
+    for (let k = 0; k < 3; k++) parts.push(box(0.28 - k * 0.04, 0.012, 0.004, SHOP_CREAM, [x - k * 0.02, 0.54 - k * 0.07, 3.496]));
   }
-  // balance et caisse
-  parts.push(box(0.2, 0.05, 0.16, 0xd8dcdf, [cc + 0.55, 0.87, cZ + 0.1]));
-  parts.push(cyl(0.03, 0.03, 0.1, 8, IRON, [cc + 0.55, 0.93, cZ + 0.1]));
-  parts.push(cyl(0.09, 0.08, 0.015, 12, 0xd8dcdf, [cc + 0.55, 0.985, cZ + 0.1]));
-  parts.push(box(0.26, 0.14, 0.2, 0x3a3f4a, [cc - 0.55, 0.91, cZ + 0.1]));
-  parts.push(box(0.2, 0.05, 0.015, 0x48d47a, [cc - 0.55, 0.96, cZ + 0.015]));
-  // ardoise des prix accrochée au comptoir
-  for (const x of [cc - 1.65, cc + 1.65]) {
-    parts.push(box(0.46, 0.34, 0.02, C.woodDark, [x, 0.52, cZ + 0.222]));
-    parts.push(box(0.4, 0.28, 0.012, 0x37443b, [x, 0.52, cZ + 0.232]));
-    for (let k = 0; k < 3; k++) parts.push(box(0.28 - k * 0.04, 0.012, 0.004, 0xf3eee4, [x - k * 0.02, 0.6 - k * 0.07, cZ + 0.24]));
+  stallSign(parts, 2.8, 0.46, 3.48, 1);
+  // de chaque côté de la terrasse : caisses d'œufs, ardoise sur pied, buis en pot
+  woodCrates(parts, -0.72, 2.98, 0.09, 0.15);
+  chalkboard(parts, -0.95, 3.66, 0.3, 1.05);
+  for (const px of [5.1, 6.5]) pottedBush(parts, px, zf + 0.34, 0.09, 1.12);
+}
+
+// ================================================================= ÉTAL ====
+// Une seule famille, du tréteau de marché au magasin : bois couleur miel, toile rayée vert et crème,
+// tuiles rouges dès le niveau 2, et toujours les mêmes caisses d'œufs, paniers et ardoise. Chaque
+// étape garde ce qu'il y avait et ajoute quelque chose. Repères : l'origine est celle de l'étal, les
+// comptoirs, les vendeurs et la vitrine de l'œuf d'or suivent standLayout(niveau).
+const SHOP_CREAM = 0xf6f1e4;
+const HONEY = 0xd9a765;
+const HONEY_DARK = 0xcb9553;
+const TILE = 0xc96a4a;
+const TILE_DARK = 0xb85c3f;
+const TILE_RIDGE = 0x8f4a33;
+const SLATE = 0x37443b;
+const EGG_PALE = 0xf6efe2;
+const EGG_ROUX = 0xd9a873;
+
+/** Pose un sous-ensemble dessiné autour de l'origine (utile pour les objets posés de biais). */
+function place(parts: Parts, sub: Parts, x: number, y: number, z: number, ry = 0, rx = 0) {
+  for (const g of sub) {
+    if (rx) g.rotateX(rx);
+    if (ry) g.rotateY(ry);
+    parts.push(g.translate(x, y, z));
   }
-  // de chaque côté de la terrasse : caisses d'œufs et paille, arbustes en pot
-  for (const [x, z, r] of [
-    [-0.75, 3.1, 0.15],
-    [-0.62, 3.46, -0.1],
-  ] as const) {
-    parts.push(box(0.5, 0.26, 0.34, 0xc9a26b, [x, 0.22, z], [0, r, 0]));
-    parts.push(box(0.46, 0.03, 0.3, C.straw, [x, 0.36, z], [0, r, 0]));
-    for (let e = 0; e < 4; e++) parts.push(sph(0.03, 6, 4, e % 2 ? 0xd9a873 : 0xf6efe2, [x - 0.12 + e * 0.08, 0.4, z], [1, 1.25, 1]));
+}
+
+/** Toile rayée en pente (bord haut en z0, y), volant festonné en bas. */
+function stripes(parts: Parts, x0: number, x1: number, y: number, z0: number, depth: number, tilt: number, step = 0.24, side: 1 | -1 = 1) {
+  const n = Math.max(3, Math.round((x1 - x0) / step) | 1);
+  const w = (x1 - x0) / n;
+  const ym = y - (Math.sin(tilt) * depth) / 2;
+  const zm = z0 + (side * Math.cos(tilt) * depth) / 2;
+  const yb = y - Math.sin(tilt) * depth;
+  const zb = z0 + side * Math.cos(tilt) * depth;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + w * (i + 0.5);
+    const c = i % 2 ? SHOP_CREAM : SHOP_GREEN_LIGHT;
+    parts.push(box(w + 0.002, 0.022, depth, c, [x, ym, zm], [side * tilt, 0, 0]));
+    parts.push(box(w + 0.002, 0.07, 0.014, c, [x, yb - 0.03, zb]));
+    parts.push(cyl(w / 2, w / 2, 0.013, 10, c, [x, yb - 0.065, zb], [Math.PI / 2, 0, 0], [1, 1, 0.55]));
   }
-  // ardoise sur pied, tournée vers le trottoir
-  parts.push(box(0.46, 0.66, 0.03, C.woodDark, [-0.95, 0.44, 3.72], [-0.14, 0.25, 0]));
-  parts.push(box(0.38, 0.56, 0.012, 0x37443b, [-0.945, 0.45, 3.74], [-0.14, 0.25, 0]));
-  for (const px of [5.1, 6.5]) {
-    parts.push(cyl(0.17, 0.12, 0.26, 10, 0xa8613d, [px, 0.22, zf + 0.34]));
-    parts.push(cyl(0.02, 0.03, 0.34, 6, C.trunk, [px, 0.5, zf + 0.34]));
-    parts.push(ico(0.25, 1, 0x7fb35a, [px, 0.82, zf + 0.34]));
+}
+
+/** Petits œufs rangés, blancs et roux. */
+function eggsOn(parts: Parts, x: number, y: number, z: number, cols: number, rows: number, dx: number, dz: number, seed = 0) {
+  for (let r = 0; r < rows; r++)
+    for (let i = 0; i < cols; i++) parts.push(sph(0.027, 7, 5, rnd(seed + r * 9 + i) < 0.55 ? EGG_ROUX : EGG_PALE, [x + (i - (cols - 1) / 2) * dx, y, z + (r - (rows - 1) / 2) * dz], [1, 1.25, 1]));
+}
+
+/** Caisse de lattes garnie de paille et d'œufs, inclinée vers le client. */
+function eggTray(parts: Parts, x: number, y: number, z: number, w = 0.44, d = 0.3, tilt = 0.24, seed = 0) {
+  const s: Parts = [];
+  s.push(box(w, 0.02, d, C.woodDark, [0, 0.01, 0]));
+  for (const k of [-1, 1]) {
+    for (const yy of [0.03, 0.072]) s.push(box(w, 0.034, 0.016, C.woodLight, [0, yy, (k * d) / 2]));
+    s.push(box(0.016, 0.09, d, C.woodLight, [(k * w) / 2, 0.05, 0]));
   }
+  s.push(box(w - 0.03, 0.04, d - 0.03, C.straw, [0, 0.045, 0]));
+  eggsOn(s, 0, 0.085, 0, Math.floor((w - 0.06) / 0.068), Math.floor((d - 0.05) / 0.08), 0.068, 0.08, seed);
+  place(parts, s, x, y + (Math.sin(tilt) * d) / 2, z, 0, tilt);
+  if (tilt) parts.push(box(w * 0.8, Math.sin(tilt) * d * 0.9, 0.03, C.woodDark, [x, y + (Math.sin(tilt) * d) / 2, z - d * 0.4]));
+}
+
+/** Panier d'osier à anse, plein d'œufs. */
+function basket(parts: Parts, x: number, y: number, z: number, r = 0.13, seed = 0) {
+  parts.push(cyl(r, r * 0.76, r * 0.9, 12, 0xb98a50, [x, y + r * 0.45, z]));
+  parts.push(cyl(r * 1.08, r * 1.08, 0.022, 12, 0x9a6f3c, [x, y + r * 0.9, z]));
+  parts.push(cyl(r * 0.9, r * 0.9, 0.012, 12, C.straw, [x, y + r * 0.94, z]));
+  parts.push(finalizeExport(new THREE.TorusGeometry(r * 0.95, 0.011, 5, 12, Math.PI), 0x9a6f3c, [x, y + r * 0.9, z]));
+  for (let e = 0; e < 7; e++) {
+    const a = e * 1.05;
+    const q = e ? r * 0.55 : 0;
+    parts.push(sph(0.029, 7, 5, rnd(seed + e) < 0.5 ? EGG_ROUX : EGG_PALE, [x + Math.cos(a) * q, y + r * 0.94 + (e ? 0.025 : 0.055), z + Math.sin(a) * q], [1, 1.2, 1]));
+  }
+}
+
+/** Boîte de carton ouverte, dix œufs. */
+function carton(parts: Parts, x: number, y: number, z: number, seed = 0) {
+  parts.push(box(0.36, 0.045, 0.16, CARTON, [x, y + 0.022, z]));
+  parts.push(box(0.36, 0.14, 0.014, shade(CARTON, 1.08), [x, y + 0.1, z - 0.095], [-0.3, 0, 0]));
+  eggsOn(parts, x, y + 0.058, z, 5, 2, 0.066, 0.07, seed);
+}
+/** Boîtes fermées empilées. */
+function cartonPile(parts: Parts, x: number, y: number, z: number, n: number) {
+  for (let i = 0; i < n; i++) {
+    parts.push(box(0.34, 0.066, 0.16, i % 2 ? CARTON : shade(CARTON, 0.93), [x + (rnd(i + x * 7) - 0.5) * 0.02, y + 0.035 + i * 0.07, z]));
+    parts.push(box(0.12, 0.05, 0.004, SHOP_CREAM, [x, y + 0.036 + i * 0.07, z + 0.083]));
+  }
+}
+/** Petite étiquette de prix, ardoise plantée sur un pique. */
+function priceTag(parts: Parts, x: number, y: number, z: number) {
+  parts.push(cyl(0.006, 0.006, 0.14, 5, C.woodDark, [x, y + 0.07, z]));
+  parts.push(box(0.13, 0.085, 0.012, C.woodDark, [x, y + 0.17, z]));
+  parts.push(box(0.11, 0.066, 0.006, SLATE, [x, y + 0.17, z + 0.008]));
+  parts.push(box(0.06, 0.01, 0.003, SHOP_CREAM, [x, y + 0.18, z + 0.012]));
+  parts.push(box(0.04, 0.01, 0.003, SHOP_CREAM, [x, y + 0.158, z + 0.012]));
+}
+
+/** Balance de marchand à plateau et cadran. */
+function scales(parts: Parts, x: number, y: number, z: number) {
+  parts.push(box(0.2, 0.06, 0.17, SHOP_GREEN, [x, y + 0.03, z]));
+  parts.push(cyl(0.02, 0.02, 0.08, 6, IRON, [x, y + 0.09, z]));
+  parts.push(cyl(0.11, 0.08, 0.025, 14, 0xd8dcdf, [x, y + 0.135, z]));
+  parts.push(cyl(0.05, 0.05, 0.012, 12, SHOP_CREAM, [x, y + 0.045, z + 0.088], [Math.PI / 2, 0, 0]));
+  parts.push(box(0.005, 0.035, 0.004, 0xc0392b, [x, y + 0.055, z + 0.096], [0, 0, -0.5]));
+}
+
+/** Ardoise sur pied : un œuf dessiné à la craie et trois lignes de prix. */
+function chalkboard(parts: Parts, x: number, z: number, ry = 0.3, s = 1) {
+  const lean = -0.17;
+  const front: Parts = [];
+  front.push(box(0.46 * s, 0.68 * s, 0.028, C.woodDark, [0, 0.34 * s, 0]));
+  front.push(box(0.38 * s, 0.52 * s, 0.01, SLATE, [0, 0.38 * s, 0.016]));
+  front.push(sph(0.055 * s, 8, 6, SHOP_CREAM, [0, 0.54 * s, 0.022], [0.85, 1.15, 0.08]));
+  for (let k = 0; k < 3; k++) front.push(box((0.26 - k * 0.05) * s, 0.013, 0.004, SHOP_CREAM, [0, (0.41 - k * 0.075) * s, 0.023]));
+  for (const g of front) g.rotateX(lean);
+  const back = box(0.44 * s, 0.68 * s, 0.022, shade(C.woodDark, 0.85), [0, 0.34 * s, 0]);
+  back.rotateX(-lean).translate(0, 0, -0.24 * s);
+  place(parts, [...front, back], x, 0.02, z, ry);
+}
+
+/** Bidon à lait garni de fleurs des champs. */
+function milkCan(parts: Parts, x: number, z: number, y = 0.03, seed = 0) {
+  parts.push(cyl(0.1, 0.11, 0.24, 12, 0xaeb7bd, [x, y + 0.12, z]));
+  parts.push(cyl(0.065, 0.1, 0.07, 12, 0xbfc7cc, [x, y + 0.275, z]));
+  parts.push(cyl(0.075, 0.07, 0.05, 12, 0xaeb7bd, [x, y + 0.33, z]));
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const q = 0.03 + (i % 3) * 0.035;
+    const h = 0.12 + rnd(i + seed) * 0.12;
+    const fx = x + Math.cos(a) * q;
+    const fz = z + Math.sin(a) * q;
+    parts.push(cyl(0.005, 0.005, h, 4, 0x6ea84f, [fx, y + 0.35 + h / 2, fz]));
+    parts.push(ico(0.03, 0, [0xf2c94c, 0xffffff, 0xe85d75, 0x8fb0e8][(i + seed) % 4], [fx, y + 0.36 + h, fz]));
+  }
+}
+
+/** Petit buis en pot de terre. */
+function pottedBush(parts: Parts, x: number, z: number, y = 0.03, s = 1) {
+  parts.push(cyl(0.15 * s, 0.11 * s, 0.22 * s, 12, 0xb0653f, [x, y + 0.11 * s, z]));
+  parts.push(cyl(0.165 * s, 0.165 * s, 0.035 * s, 12, 0xbd7049, [x, y + 0.215 * s, z]));
+  parts.push(ico(0.2 * s, 1, 0x7fb35a, [x, y + 0.38 * s, z]));
+  parts.push(ico(0.13 * s, 1, 0x8cc065, [x + 0.05 * s, y + 0.5 * s, z + 0.04 * s]));
+}
+
+/** Caisses de bois empilées au pied de l'étal. */
+function woodCrates(parts: Parts, x: number, z: number, y = 0.03, ry = 0) {
+  const crate = (oy: number, r: number, full: boolean, seed: number) => {
+    const s: Parts = [];
+    s.push(box(0.42, 0.24, 0.3, shade(C.woodDark, 0.72), [0, 0.12, 0]));
+    for (const yy of [0.045, 0.12, 0.195]) {
+      for (const k of [-1, 1]) s.push(box(0.46, 0.055, 0.016, C.woodLight, [0, yy, k * 0.158]));
+      for (const k of [-1, 1]) s.push(box(0.016, 0.055, 0.3, C.woodLight, [k * 0.222, yy, 0]));
+    }
+    if (full) {
+      s.push(box(0.4, 0.03, 0.28, C.straw, [0, 0.235, 0]));
+      eggsOn(s, 0, 0.265, 0, 5, 3, 0.075, 0.085, seed);
+    }
+    place(parts, s, x, y + oy, z, r);
+  };
+  crate(0, ry, false, 1);
+  crate(0.25, ry + 0.16, true, 4);
+}
+
+/** Comptoir de planches : façade, plateau vert à partir de la grande échoppe. */
+function counter(parts: Parts, x0: number, x1: number, z0: number, z1: number, h: number, top: number) {
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  parts.push(box(x1 - x0 - 0.04, h - 0.03, z1 - z0 - 0.04, shade(C.woodDark, 0.72), [cx, (h - 0.03) / 2 + 0.02, cz]));
+  boardsZ(parts, x0, x1, 0.05, h - 0.03, z1 - 0.022, HONEY, HONEY_DARK, 0.19);
+  boardsX(parts, z0, z1, 0.05, h - 0.03, x1 - 0.022, HONEY, HONEY_DARK, 0.19);
+  parts.push(box(x1 - x0 + 0.02, 0.07, 0.02, C.woodDark, [cx, 0.09, z1 + 0.008]));
+  parts.push(box(x1 - x0 + 0.1, 0.055, z1 - z0 + 0.08, top, [cx, h, cz]));
+}
+
+/** Dallage de pierre sous l'étal, joints clairs. */
+function paving(parts: Parts, x0: number, x1: number, z0: number, z1: number, h = 0.03) {
+  parts.push(box(x1 - x0, h, z1 - z0, 0xd9cdb4, [(x0 + x1) / 2, h / 2, (z0 + z1) / 2]));
+  for (let x = x0 + 0.5; x < x1 - 0.1; x += 0.5) parts.push(box(0.016, 0.004, z1 - z0, 0xc4b79d, [x, h + 0.001, (z0 + z1) / 2]));
+  for (let z = z0 + 0.5; z < z1 - 0.1; z += 0.5) parts.push(box(x1 - x0, 0.004, 0.016, 0xc4b79d, [(x0 + x1) / 2, h + 0.001, z]));
+}
+
+/** Étagère garnie contre le mur du fond : boîtes, paniers et confitures. */
+function stockShelf(parts: Parts, x0: number, x1: number, y: number, z: number, seed = 0) {
+  parts.push(box(x1 - x0, 0.03, 0.2, C.woodDark, [(x0 + x1) / 2, y, z]));
+  let k = seed;
+  for (let x = x0 + 0.2; x < x1 - 0.12; x += 0.4) {
+    const r = rnd(k++);
+    if (r < 0.45) cartonPile(parts, x, y + 0.015, z, r < 0.2 ? 3 : 2);
+    else if (r < 0.75) basket(parts, x, y + 0.015, z, 0.09, k);
+    else
+      for (let j = -1; j <= 1; j++) {
+        parts.push(cyl(0.04, 0.04, 0.1, 9, [0xc0392b, 0xe6a23c, 0x8e3b5a][(j + 1 + k) % 3], [x + j * 0.1, y + 0.065, z]));
+        parts.push(cyl(0.043, 0.043, 0.02, 9, SHOP_CREAM, [x + j * 0.1, y + 0.125, z]));
+      }
+  }
+}
+
+/** Planche d'enseigne aux trois œufs, bordée de vert. */
+function stallSign(parts: Parts, x: number, y: number, z: number, w = 0.9) {
+  parts.push(box(w, 0.26, 0.03, SHOP_GREEN, [x, y, z]));
+  parts.push(box(w - 0.06, 0.2, 0.012, SHOP_CREAM, [x, y, z + 0.018]));
+  for (const [dx, c] of [
+    [-0.13, EGG_ROUX],
+    [0, 0xf1dfc0],
+    [0.13, EGG_ROUX],
+  ] as const)
+    parts.push(sph(0.055, 9, 7, c, [x + dx, y - 0.005, z + 0.024], [0.85, 1.2, 0.3]));
+  for (const s of [-1, 1]) parts.push(box(w * 0.2, 0.02, 0.006, SHOP_GREEN, [x + s * w * 0.34, y, z + 0.026]));
+}
+
+/** Niveau 1 : une table de marché en planches sous une toile rayée à deux pans, quatre perches. */
+export function stallMarket(parts: Parts) {
+  const [x0, x1, zb, zf] = [-0.1, 2.1, 0.24, 0.92];
+  // quatre perches, traverses et tendeurs
+  for (const x of [x0 - 0.03, x1 + 0.03])
+    for (const z of [zb - 0.08, zf + 0.02]) {
+      parts.push(box(0.055, 1.62, 0.055, C.woodDark, [x, 0.81, z]));
+      parts.push(box(0.1, 0.04, 0.1, STONE_DARK, [x, 0.02, z]));
+    }
+  for (const z of [zb - 0.08, zf + 0.02]) parts.push(box(x1 - x0 + 0.1, 0.045, 0.045, C.woodDark, [1, 1.6, z]));
+  for (const x of [x0 - 0.03, x1 + 0.03]) parts.push(box(0.045, 0.045, zf - zb + 0.1, C.woodDark, [x, 1.6, (zb + zf) / 2]));
+  // toile à deux pans : faîtage le long de x
+  const cz = (zb + zf) / 2 - 0.08;
+  const depth = 0.56;
+  const tilt = 0.52;
+  stripes(parts, x0 - 0.14, x1 + 0.14, 1.91, cz, depth, tilt, 0.22, 1);
+  stripes(parts, x0 - 0.14, x1 + 0.14, 1.91, cz, depth, tilt, 0.22, -1);
+  parts.push(cyl(0.022, 0.022, x1 - x0 + 0.34, 7, SHOP_GREEN, [1, 1.92, cz], [0, 0, Math.PI / 2]));
+  for (const s of [-1, 1]) parts.push(sph(0.034, 7, 5, C.woodDark, [1 + s * ((x1 - x0) / 2 + 0.18), 1.92, cz]));
+  // table : tréteaux de planches, plateau et nappe de lin qui dépasse
+  counter(parts, x0 + 0.06, x1 - 0.06, zb + 0.06, zf - 0.06, 0.68, C.woodLight);
+  // la marchandise
+  eggTray(parts, 0.3, 0.71, 0.63, 0.46, 0.38, 0.32, 2);
+  eggTray(parts, 0.86, 0.71, 0.63, 0.46, 0.38, 0.32, 11);
+  basket(parts, 1.34, 0.71, 0.66, 0.14, 3);
+  cartonPile(parts, 1.77, 0.71, 0.62, 3);
+  priceTag(parts, 0.58, 0.7, 0.84);
+  // l'enseigne aux œufs, clouée au comptoir
+  stallSign(parts, 1, 0.4, zf - 0.03, 0.86);
+  chalkboard(parts, -0.62, 0.36);
+}
+
+/** Niveau 2 : la même table sous un vrai toit de tuiles, un fond de planches et son étagère. */
+export function stallRoofed(parts: Parts, windows: THREE.Mesh[]) {
+  const [x0, x1, zb, zf] = [-0.36, 2.36, 0.14, 1.1];
+  const w = x1 - x0;
+  paving(parts, x0 - 0.14, x1 + 0.14, 0.0, 1.24);
+  // poteaux de charpente, sablières et aisseliers
+  for (const x of [x0 + 0.05, x1 - 0.05])
+    for (const z of [zb + 0.05, zf - 0.05]) {
+      parts.push(box(0.09, 1.66, 0.09, C.woodDark, [x, 0.86, z]));
+      parts.push(box(0.14, 0.08, 0.14, STONE_DARK, [x, 0.05, z]));
+    }
+  for (const z of [zb + 0.05, zf - 0.05]) parts.push(box(w, 0.09, 0.08, C.woodDark, [1, 1.66, z]));
+  for (const [x, s] of [
+    [x0 + 0.05, 1],
+    [x1 - 0.05, -1],
+  ] as const)
+    parts.push(box(0.05, 0.38, 0.05, C.woodDark, [x + s * 0.13, 1.49, zf - 0.05], [0, 0, -s * 0.78]));
+  // fond de planches et petits côtés
+  parts.push(box(w - 0.1, 1.56, 0.04, shade(C.woodDark, 0.75), [1, 0.84, zb + 0.03]));
+  boardsZ(parts, x0 + 0.09, x1 - 0.09, 0.06, 1.62, zb + 0.05, HONEY, HONEY_DARK, 0.2);
+  boardsX(parts, zb + 0.09, zf - 0.1, 0.06, 0.66, x1 - 0.06, HONEY, HONEY_DARK, 0.18);
+  parts.push(box(0.05, 0.05, zf - zb - 0.18, C.woodDark, [x1 - 0.05, 0.68, (zb + zf) / 2]));
+  stockShelf(parts, x0 + 0.18, x1 - 0.18, 0.98, zb + 0.18, 5);
+  // toit à deux pans de tuiles, et le store rayé devant
+  gableRoof(parts, { cx: 1, cz: (zb + zf) / 2, y: 1.7, w, d: zf - zb, h: 0.5, over: 0.1, side: 0.13, a: TILE, b: TILE_DARK, n: 5, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  stripes(parts, x0 + 0.02, x1 - 0.02, 1.6, zf + 0.0, 0.3, 0.5, 0.22);
+  // comptoir et marchandise
+  counter(parts, x0 + 0.12, x1 - 0.12, zf - 0.46, zf + 0.02, 0.72, C.woodLight);
+  eggTray(parts, 0.06, 0.75, 0.9, 0.46, 0.38, 0.32, 2);
+  eggTray(parts, 0.62, 0.75, 0.9, 0.46, 0.38, 0.32, 11);
+  basket(parts, 1.12, 0.75, 0.93, 0.14, 3);
+  basket(parts, 1.46, 0.75, 0.93, 0.12, 8);
+  cartonPile(parts, 1.94, 0.75, 0.92, 3);
+  priceTag(parts, 0.34, 0.74, 1.08);
+  // la même enseigne sur le comptoir, la lanterne sur le poteau
+  stallSign(parts, 1, 0.42, zf + 0.05, 0.9);
+  lantern(parts, windows, x1 - 0.05, 1.22, zf);
+  chalkboard(parts, x0 + 0.02, 1.56, 0.22);
+  milkCan(parts, x1 + 0.02 + 0.2, 0.3, 0.03, 2);
+}
+
+/** Niveau 3 : une échoppe fermée sur trois côtés, soubassement de pierre et grande ouverture sur la rue. */
+export function stallCabin(parts: Parts, windows: THREE.Mesh[]) {
+  const [x0, x1, zb, zf] = [-0.52, 2.52, 0.1, 1.06];
+  const w = x1 - x0;
+  const H = 1.74;
+  paving(parts, x0 - 0.14, x1 + 0.14, 0, 1.52);
+  hutBody(parts, x0, x1, zb, zf, H, 0.24, [[x0 + 0.24, x1 - 0.24]]);
+  stockShelf(parts, x0 + 0.24, x1 - 0.24, 1.22, zb + 0.22, 5);
+  stockShelf(parts, x0 + 0.24, x1 - 0.24, 0.92, zb + 0.22, 14);
+  gableRoof(parts, { cx: 1, cz: (zb + zf) / 2, y: H, w, d: zf - zb, h: 0.62, over: 0.16, side: 0.16, a: TILE, b: TILE_DARK, n: 6, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  stripes(parts, x0 + 0.08, x1 - 0.08, 1.58, zf + 0.02, 0.4, 0.42, 0.22);
+  counter(parts, x0 + 0.14, x1 - 0.14, zf - 0.06, 1.38, 0.76, C.woodLight);
+  eggTray(parts, -0.06, 0.79, 1.18, 0.48, 0.36, 0.32, 2);
+  eggTray(parts, 0.5, 0.79, 1.18, 0.48, 0.36, 0.32, 11);
+  basket(parts, 1.0, 0.79, 1.22, 0.14, 3);
+  basket(parts, 1.33, 0.79, 1.22, 0.12, 8);
+  scales(parts, 1.68, 0.79, 1.18);
+  cartonPile(parts, 2.1, 0.79, 1.18, 3);
+  priceTag(parts, 0.22, 0.78, 1.36);
+  stallSign(parts, 1, 0.45, 1.41, 1);
+  // côté : fenêtre à volets verts, lanterne
+  sideWindow(parts, windows, x1, 1.06, (zb + zf) / 2, 0.34, 0.4);
+  lantern(parts, windows, x0 + 0.12, 1.2, zf);
+  lantern(parts, windows, x1 - 0.12, 1.2, zf);
+  chalkboard(parts, x0 + 0.02, 1.8, 0.22);
+  milkCan(parts, x1 + 0.3, 0.26, 0.03, 2);
+}
+
+/** Murs de planches sur soubassement, avec de grandes ouvertures en façade (ouvertures : [x0, x1]). */
+function hutBody(parts: Parts, x0: number, x1: number, zb: number, zf: number, H: number, plinth: number, holes: Array<[number, number]>) {
+  const w = x1 - x0;
+  const cx = (x0 + x1) / 2;
+  const cz = (zb + zf) / 2;
+  const dark = shade(C.woodDark, 0.62);
+  const sill = 0.72;
+  const top = H - 0.18;
+  // fond, côtés : âme sombre et planches (dehors comme dedans)
+  parts.push(box(w, H, 0.06, dark, [cx, H / 2, zb + 0.03]));
+  boardsZ(parts, x0 + 0.06, x1 - 0.06, 0.05, H, zb + 0.06, HONEY, HONEY_DARK, 0.2);
+  for (const x of [x0 + 0.03, x1 - 0.05]) parts.push(box(0.06, H, zf - zb, dark, [x, H / 2, cz]));
+  boardsX(parts, zb, zf, plinth, H, x1 - 0.022, HONEY, HONEY_DARK, 0.16);
+  // façade : sous l'ouverture, entre les ouvertures et au-dessus
+  parts.push(box(w, sill, 0.05, dark, [cx, sill / 2, zf - 0.045]));
+  parts.push(box(w, H - top, 0.05, C.woodDark, [cx, (H + top) / 2, zf - 0.03]));
+  let from = x0;
+  for (const [a, b] of [...holes, [x1, x1] as [number, number]]) {
+    if (a - from > 0.02) {
+      parts.push(box(a - from, H, 0.05, dark, [(a + from) / 2, H / 2, zf - 0.045]));
+      boardsZ(parts, from, a, plinth, H, zf - 0.022, HONEY, HONEY_DARK, 0.16);
+    }
+    from = b;
+  }
+  // encadrement vert des ouvertures et des angles
+  for (const [a, b] of holes) {
+    for (const x of [a, b]) parts.push(box(0.07, top - sill, 0.07, SHOP_GREEN, [x, (top + sill) / 2, zf]));
+    parts.push(box(b - a + 0.14, 0.07, 0.07, SHOP_GREEN, [(a + b) / 2, top, zf]));
+  }
+  for (const [x, z] of [
+    [x0, zf],
+    [x1, zf],
+    [x1, zb],
+  ])
+    parts.push(box(0.09, H - plinth, 0.09, SHOP_GREEN, [x, (H + plinth) / 2, z]));
+  // plancher et soubassement de moellons
+  parts.push(box(w - 0.1, 0.06, zf - zb - 0.1, C.woodDark, [cx, 0.05, cz]));
+  parts.push(box(0.07, plinth, zf - zb + 0.06, STONE, [x1 - 0.01, plinth / 2, cz]));
+  parts.push(box(w + 0.06, plinth, 0.07, STONE, [cx, plinth / 2, zf - 0.01]));
+  stones(parts, x0 - 0.02, x1 + 0.025, zb, zf + 0.025, plinth);
+}
+
+/** Petite fenêtre du côté, volets verts et jardinière fleurie. */
+function sideWindow(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z: number, w: number, h: number) {
+  farmWindow(parts, windows, x - 0.02, y, z, w, h, true);
+  for (const s of [-1, 1]) {
+    const sz = z + s * (w / 2 + 0.05 + w * 0.26);
+    parts.push(box(0.03, h + 0.06, w * 0.5, SHOP_GREEN, [x + 0.02, y, sz]));
+    for (const yy of [-0.3, 0.3]) parts.push(box(0.014, 0.03, w * 0.44, SHOP_GREEN_LIGHT, [x + 0.04, y + yy * h, sz]));
+  }
+  parts.push(box(0.16, 0.11, w + 0.2, C.woodDark, [x + 0.09, y - h / 2 - 0.13, z]));
+  for (let i = 0; i < 6; i++) {
+    const fz = z - w / 2 - 0.02 + (i * (w + 0.04)) / 5;
+    parts.push(ico(0.06, 0, i % 2 ? 0x7fb35a : 0x6ea84f, [x + 0.1, y - h / 2 - 0.05, fz]));
+    parts.push(ico(0.034, 0, GERANIUMS[i % 4], [x + 0.14, y - h / 2 + 0.0, fz + 0.01]));
+  }
+}
+
+/** La même fenêtre fleurie sur un mur tourné de `ry` (π : côté -x, π/2 : arrière). */
+function sideWindowTurned(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z: number, w: number, h: number, ry: number) {
+  const sub: Parts = [];
+  const panes: THREE.Mesh[] = [];
+  sideWindow(sub, panes, 0, y, 0, w, h);
+  place(parts, sub, x, 0, z, ry);
+  for (const m of panes) {
+    m.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(new THREE.Vector3(x, 0, z));
+    m.rotation.y += ry;
+    windows.push(m);
+  }
+}
+
+/** Niveau 4 : l'échoppe allongée, deux guichets sous le même auvent, le nom de la ferme sur le toit. */
+export function stallLong(parts: Parts, windows: THREE.Mesh[]) {
+  const [x0, x1, zb, zf] = [-1.14, 3.14, 0.04, 1.36];
+  const w = x1 - x0;
+  const cz = (zb + zf) / 2;
+  const H = 1.82;
+  paving(parts, x0 - 0.16, x1 + 0.16, -0.06, 1.88);
+  hutBody(parts, x0, x1, zb, zf, H, 0.3, [
+    [x0 + 0.24, 0.88],
+    [1.12, x1 - 0.24],
+  ]);
+  for (const [a, b, s] of [
+    [x0 + 0.26, 0.86, 5],
+    [1.14, x1 - 0.26, 21],
+  ]) {
+    stockShelf(parts, a, b, 1.26, zb + 0.22, s);
+    stockShelf(parts, a, b, 0.94, zb + 0.22, s + 9);
+  }
+  const roof = gableRoof(parts, { cx: 1, cz, y: H, w, d: zf - zb, h: 0.8, over: 0.18, side: 0.18, a: TILE, b: TILE_DARK, n: 7, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  stripes(parts, x0 + 0.06, x1 - 0.06, 1.65, zf + 0.02, 0.42, 0.42, 0.23);
+  // un comptoir par guichet
+  counter(parts, x0 + 0.12, 0.9, zf - 0.06, 1.72, 0.78, SHOP_GREEN);
+  counter(parts, 1.1, x1 - 0.12, zf - 0.06, 1.72, 0.78, SHOP_GREEN);
+  for (const [o, s] of [
+    [-0.7, 2],
+    [1.44, 17],
+  ]) {
+    eggTray(parts, o, 0.81, 1.52, 0.46, 0.34, 0.3, s);
+    basket(parts, o + 0.48, 0.81, 1.54, 0.13, s);
+    priceTag(parts, o + 0.26, 0.8, 1.69);
+  }
+  carton(parts, 0.42, 0.81, 1.54, 6);
+  scales(parts, 2.3, 0.81, 1.52);
+  cartonPile(parts, 2.72, 0.81, 1.52, 3);
+  // jambes de force de l'enseigne (le nom de la ferme est peint dans models.ts)
+  signBoard(parts, 1, 2.2, zf + 0.34, 2.9, 0.42);
+  sideWindow(parts, windows, x1, 1.12, cz, 0.42, 0.44);
+  lantern(parts, windows, x0 + 0.12, 1.3, zf);
+  lantern(parts, windows, 1, 1.3, zf);
+  lantern(parts, windows, x1 - 0.12, 1.3, zf);
+  weathervane(parts, x0 + 0.35, roof.ridgeY - 0.02, cz, 0.9);
+  chalkboard(parts, x0 + 0.02, 2.14, 0.22);
+  woodCrates(parts, x1 + 0.42, 0.3, 0, 0.12);
+}
+
+/** Panneau de l'enseigne au nom de la ferme : fond vert, filets d'or, jambes de force vers le toit. */
+function signBoard(parts: Parts, x: number, y: number, z: number, w: number, h: number) {
+  parts.push(box(w, h, 0.05, SHOP_GREEN, [x, y, z]));
+  for (const s of [-1, 1]) parts.push(box(w + 0.1, 0.035, 0.08, 0xd9b35a, [x, y + (s * h) / 2 + s * 0.015, z]));
+  for (const s of [-1, 1]) parts.push(box(0.045, 0.045, 0.6, IRON, [x + s * w * 0.4, y + 0.02, z - 0.28], [0.1, 0, 0]));
+}
+
+/** Niveau 5 : la boutique, on entre : porte vitrée, vitrines garnies, comptoir sur sa terrasse. */
+export function stallShop(parts: Parts, windows: THREE.Mesh[]) {
+  const [x0, x1, zb, zf] = [-1.3, 4.7, -0.1, 2];
+  const w = x1 - x0;
+  const cx = (x0 + x1) / 2;
+  const cz = (zb + zf) / 2;
+  const H = 2.02;
+  paving(parts, x0 - 0.2, x1 + 0.2, -0.2, 3.5, 0.07);
+  shopWalls(parts, x0, x1, zb, zf, H, 0.32);
+  shopWindow(parts, windows, 0.02, 0.98, zf, 2.1, 0.96);
+  shopWindow(parts, windows, 2.26, 0.98, zf, 1.7, 0.96);
+  shopDoor(parts, windows, 3.95, zf, 0.07);
+  parts.push(box(4.9, 0.12, 0.05, SHOP_GREEN, [1.16, 1.68, zf + 0.025]));
+  stripes(parts, x0 + 0.14, 3.24, 1.64, zf + 0.04, 0.58, 0.34, 0.24);
+  const roof = gableRoof(parts, { cx, cz, y: H, w, d: zf - zb, h: 1.0, over: 0.22, side: 0.2, a: TILE, b: TILE_DARK, n: 8, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
+  signBoard(parts, 1.1, 2.24, zf + 0.44, 3.72, 0.5);
+  const [ey, ez] = roof.at(1, roof.len, 0);
+  parts.push(box(w + 0.34, 0.055, 0.075, 0xc9ccd1, [cx, ey - 0.05, ez - 0.02]));
+  parts.push(cyl(0.026, 0.026, ey - 0.12, 8, 0xc9ccd1, [x1 + 0.1, (ey + 0.06) / 2, zf + 0.09]));
+  weathervane(parts, x0 + 0.6, roof.ridgeY - 0.02, cz, 1);
+  parts.push(box(0.34, 0.62, 0.34, 0xc9b9a0, [3.7, roof.ridgeY + 0.12, cz - 0.28]));
+  parts.push(box(0.4, 0.055, 0.4, STONE_DARK, [3.7, roof.ridgeY + 0.45, cz - 0.28]));
+  sideWindow(parts, windows, x1, 1.12, cz, 0.62, 0.6);
+  lantern(parts, windows, 3.36, 1.42, zf + 0.01);
+  lantern(parts, windows, 4.54, 1.42, zf + 0.01);
+  // le comptoir de vente, dehors, devant les vitrines
+  counter(parts, -0.3, 3.1, 2.65, 3.07, 0.8, SHOP_GREEN);
+  eggTray(parts, 0.04, 0.83, 2.86, 0.46, 0.32, 0.22, 2);
+  basket(parts, 0.5, 0.83, 2.88, 0.13, 3);
+  carton(parts, 0.95, 0.83, 2.9, 6);
+  scales(parts, 1.4, 0.83, 2.84);
+  eggTray(parts, 1.88, 0.83, 2.86, 0.46, 0.32, 0.22, 17);
+  basket(parts, 2.32, 0.83, 2.88, 0.12, 9);
+  cartonPile(parts, 2.74, 0.83, 2.86, 3);
+  priceTag(parts, 0.3, 0.82, 3.04);
+  priceTag(parts, 2.12, 0.82, 3.04);
+  chalkboard(parts, -1.12, 2.3, 0.3, 1.05);
+  pottedBush(parts, 3.34, zf + 0.26, 0.07);
+  pottedBush(parts, 4.6, zf + 0.26, 0.07);
+}
+
+/** Murs du magasin : planches miel sur moellons, angles verts. */
+function shopWalls(parts: Parts, x0: number, x1: number, zb: number, zf: number, H: number, plinth: number) {
+  const cx = (x0 + x1) / 2;
+  const cz = (zb + zf) / 2;
+  parts.push(box(x1 - x0 - 0.05, H, zf - zb - 0.05, shade(C.woodDark, 0.62), [cx, H / 2, cz]));
+  boardsZ(parts, x0, x1, plinth, H, zf - 0.022, HONEY, HONEY_DARK, 0.19);
+  boardsX(parts, zb, zf, plinth, H, x1 - 0.022, HONEY, HONEY_DARK, 0.19);
+  parts.push(box(x1 - x0 + 0.04, plinth, zf - zb + 0.04, STONE, [cx, plinth / 2, cz]));
+  stones(parts, x0 - 0.02, x1 + 0.02, zb, zf + 0.02, plinth);
+  for (const [x, z] of [
+    [x0, zf],
+    [x1, zf],
+    [x1, zb],
+  ])
+    parts.push(box(0.1, H, 0.1, SHOP_GREEN, [x, H / 2, z]));
+}
+
+/** Les deux autres côtés de ces murs (l'arrière et le côté -x), pour un bâtiment qu'on peut tourner. */
+function shopWallsBack(parts: Parts, x0: number, x1: number, zb: number, zf: number, H: number, plinth: number) {
+  const sub: Parts = [];
+  const hw = (x1 - x0) / 2;
+  const hd = (zf - zb) / 2;
+  boardsZ(sub, -hw, hw, plinth, H, hd - 0.022, HONEY, HONEY_DARK, 0.19);
+  boardsX(sub, -hd, hd, plinth, H, hw - 0.022, HONEY, HONEY_DARK, 0.19);
+  stones(sub, -hw - 0.02, hw + 0.02, -hd, hd + 0.02, plinth);
+  sub.push(box(0.1, H, 0.1, SHOP_GREEN, [hw, H / 2, hd]));
+  place(parts, sub, (x0 + x1) / 2, 0, (zb + zf) / 2, Math.PI);
+}
+
+/** Porte vitrée verte du magasin, imposte, seuil de pierre et petit auvent. */
+function shopDoor(parts: Parts, windows: THREE.Mesh[], dx: number, zf: number, ground: number) {
+  parts.push(box(1.06, 1.62, 0.03, SHOP_GREEN, [dx, 0.85, zf + 0.018]));
+  windows.push(glassPane(0.66, 0.9, [dx, 0.98, zf + 0.04], 0, 0.012));
+  windows.push(glassPane(0.86, 0.18, [dx, 1.56, zf + 0.04], 0, 0.012));
+  parts.push(box(0.05, 0.96, 0.02, SHOP_GREEN_LIGHT, [dx, 0.98, zf + 0.05]));
+  parts.push(box(0.05, 0.05, 0.05, 0xd9b35a, [dx + 0.3, 0.86, zf + 0.06]));
+  parts.push(box(1.2, 0.05, 0.42, 0xbfb29a, [dx, ground + 0.025, zf + 0.21]));
+  parts.push(box(1.32, 0.04, 0.6, SHOP_GREEN, [dx, 1.92, zf + 0.26], [0.22, 0, 0]));
+  for (const s2 of [-1, 1]) parts.push(box(0.03, 0.03, 0.44, IRON, [dx + s2 * 0.56, 1.8, zf + 0.2], [-0.5, 0, 0]));
 }
 
 // ======================================================== HÔTEL DE VILLE ====

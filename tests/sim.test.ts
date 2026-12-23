@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, notaryFee, parcelCost, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
 import { GATE_EDGE, TRUCK_GATE_EDGES, farmEnclosed, hCode, perimeter, truckHatchEdges } from '../src/sim/fences';
-import { RAMP_FOOT, TRUCK_REAR, alongPath, boardPath, boardRoute } from '../src/sim/deliveries';
+import { GATE_IN, RAMP_FOOT, TRUCK_LANE, TRUCK_REAR, alongPath, arriveAt, boardPath, boardRoute, deliverySkin, foldAt, landing, leaveAt, parkX, pipeOut, pipeSpot, turretX, unloadEnd } from '../src/sim/deliveries';
 import { autoEnclose } from '../src/sim/fences';
 import { waterCapacity } from '../src/sim/stocks';
 import { BREEDS, BREED_ORDER, GOOSE_NAMES, isGoose } from '../src/config/breeds';
@@ -13,7 +13,7 @@ import { boostOn, boostReady, boostTime, chosenSpeed, gameSpeed } from '../src/s
 import { makeBuilding } from '../src/sim/state';
 import { wildPlants } from '../src/sim/wild';
 import { nearestTree } from '../src/sim/perks';
-import { accessCells, blocksMover, buildingCenter, cellIndex, parcelKeyOfCell, coopDoor, coopDoorCells, crossesFence, currentDay, drainEvents, footprint, invalidateLayout, isOwnedCell, isWalkable, rt, toLocal, toWorld } from '../src/sim/core';
+import { canStand, planPath, accessCells, blocksMover, buildingCenter, cellIndex, parcelKeyOfCell, coopDoor, coopDoorCells, crossesFence, currentDay, drainEvents, footprint, invalidateLayout, isOwnedCell, isWalkable, rt, toLocal, toWorld } from '../src/sim/core';
 import { freeSeats, hostedIncubators, nurseryCount, nurseryCrowding, nurseryPlan, nurseryWithRoom, readyToLeave } from '../src/sim/nursery';
 import {
   birdOrdersNewDay,
@@ -2667,7 +2667,7 @@ describe('Achats sans limite et lots de poules', () => {
     expect(A.maxCount(s, 'storage')).toBe(1);
   });
 
-  it('un lot coûte moins cher et arrive en camion au portail', () => {
+  it('un lot coûte moins cher et arrive en camion', () => {
     const s = createNewGame(99);
     s.money = 1e7;
     const coop = buildingsOf(s, 'coop')[0];
@@ -2730,27 +2730,118 @@ describe('Convois de camions et grandes auges', () => {
     expect(d.eta).toBeGreaterThan(c.leave!);
   });
 
-  it('les poules passent le portail une à une, sans se marcher dessus', () => {
+  it('le tuyau dépose les poules une à une dans le pré, jamais devant la clôture', () => {
     const s = bigFarm(302);
-    const before = s.hens.length;
+    const known = new Set(s.hens.map((h) => h.id));
     expect(A.buyHenPack(s, 'rousse', 12).ok).toBe(true);
     const d = s.deliveries[0];
-    const times: number[] = [];
+    const born: Array<{ t: number; x: number; z: number; skin: number }> = [];
     run(
       s,
       DELIVERY.delay + 25,
       (st) => {
-        const n = st.hens.length - before - times.length;
-        for (let k = 0; k < n; k++) times.push(st.clock.t);
+        for (const h of st.hens) if (!known.has(h.id)) known.add(h.id), born.push({ t: st.clock.t, x: h.x, z: h.z, skin: h.skin ?? 0 });
       },
       0.1,
     );
-    expect(s.hens.length).toBe(before + 12);
-    expect(times).toHaveLength(12);
-    // première entrée après le trajet depuis le hayon ; ensuite une toutes les ~0,5 s
-    expect(times[0]).toBeGreaterThan(d.eta + DELIVERY.firstJump);
-    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThan(DELIVERY.henGap * 0.6);
+    expect(born).toHaveLength(12);
+    // rien ne sort avant que le tuyau soit posé ; ensuite une poule toutes les ~0,45 s
+    expect(born[0].t).toBeGreaterThan(d.eta + DELIVERY.deploy + DELIVERY.fly);
+    for (let i = 1; i < born.length; i++) expect(born[i].t - born[i - 1].t).toBeGreaterThan(DELIVERY.henGap * 0.6);
+    // elles se posent dans l'herbe, en éventail devant la bouche du tuyau, avec le plumage qu'on leur voyait
+    const [x, z] = d.to!;
+    born.forEach((b, i) => {
+      expect(b.z).toBeLessThan(29);
+      expect(Math.hypot(b.x - x, b.z - z)).toBeLessThan(2);
+      expect(b.skin).toBe(deliverySkin(d, i));
+    });
+    expect(new Set(born.map((b) => `${b.x.toFixed(1)},${b.z.toFixed(1)}`)).size).toBeGreaterThan(8);
     expect(s.deliveries).toHaveLength(0);
+  });
+
+  it('le tuyau se déploie une fois le camion garé, et se replie avant qu’il reparte', () => {
+    const s = bigFarm(305);
+    A.buyHenPack(s, 'rousse', 6);
+    const d = s.deliveries[0];
+    expect(pipeOut(d, d.eta - 1)).toBe(0);
+    expect(pipeOut(d, d.eta + DELIVERY.deploy)).toBe(1);
+    expect(pipeOut(d, arriveAt(d, 5))).toBe(1);
+    expect(pipeOut(d, foldAt(d) + DELIVERY.fold)).toBeCloseTo(0);
+    expect(leaveAt(d)).toBeGreaterThanOrEqual(unloadEnd(d));
+  });
+
+  it('un camion pris dans la circulation : tout l’attend, puis la livraison se fait', () => {
+    const s = bigFarm(306);
+    const before = s.hens.length;
+    A.buyHenPack(s, 'rousse', 6);
+    const d = s.deliveries[0];
+    d.late = true;
+    run(s, DELIVERY.delay + 20, undefined, 0.1);
+    expect(s.hens.length).toBe(before);
+    expect(d.to).toBeUndefined();
+    expect(d.eta).toBeGreaterThan(s.clock.t - 1);
+    d.late = false;
+    run(s, 16, undefined, 0.1);
+    expect(s.hens.length).toBe(before + 6);
+    // et jamais pour toujours
+    A.buyHenPack(s, 'rousse', 6);
+    s.deliveries[0].late = true;
+    run(s, DELIVERY.delay + DELIVERY.maxLate + 20, undefined, 0.1);
+    expect(s.hens.length).toBe(before + 12);
+  });
+
+  it('les camions d’un convoi se garent sans se toucher, à l’ouest du passage piéton, chacun avec son point de chute', () => {
+    const s = bigFarm(307);
+    A.buyHenPack(s, 'rousse', 6);
+    expect(parkX(s.deliveries[0])).toBe(DELIVERY.stopX);
+    run(s, 5);
+    // un deuxième, puis un troisième camion commandés après coup : la tête du convoi avance d'autant
+    A.buyHenPack(s, 'rousse', 6);
+    A.buyHenPack(s, 'rousse', 6);
+    const xs = s.deliveries.map(parkX);
+    for (let i = 1; i < 3; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(DELIVERY.len + 0.8);
+    expect(xs[2] + DELIVERY.len / 2).toBeLessThan(18);
+    for (let i = 1; i < 3; i++) expect(s.deliveries[i].eta).toBeGreaterThan(s.deliveries[i - 1].eta);
+    const to: Array<[number, number]> = [];
+    for (const d of s.deliveries) to.push((d.to = pipeSpot(s, d)));
+    for (let i = 0; i < 3; i++) {
+      expect(canStand(s, to[i][0], to[i][1])).toBe(true);
+      expect(Math.hypot(to[i][0] - turretX(s.deliveries[i]), to[i][1] - TRUCK_LANE)).toBeLessThan(DELIVERY.reach + 1.1);
+      for (let j = 0; j < i; j++) expect(Math.hypot(to[i][0] - to[j][0], to[i][1] - to[j][1])).toBeGreaterThan(3);
+      for (let k = 0; k < 24; k++) expect(canStand(s, ...landing(s, s.deliveries[i], k), 0.1)).toBe(true);
+    }
+  });
+
+  it('un bâtiment posé sous le tuyau : il se décale vers une place libre', () => {
+    const s = bigFarm(308);
+    const before = s.hens.length;
+    A.buyHenPack(s, 'rousse', 12);
+    const d = s.deliveries[0];
+    run(s, DELIVERY.delay + 2, undefined, 0.1);
+    const [x, z] = d.to!;
+    expect(A.build(s, 'tree', Math.floor(x), Math.floor(z)).ok).toBe(true);
+    run(s, 1, undefined, 0.1);
+    expect(d.to).not.toEqual([x, z]);
+    expect(planPath(s, GATE_IN[0], GATE_IN[1], d.to![0], d.to![1])).not.toBeNull();
+    run(s, 25, undefined, 0.1);
+    expect(s.hens.length).toBe(before + 12);
+  });
+
+  it('une livraison en cours reprend à la sauvegarde, même d’avant le grand tuyau', () => {
+    const s = bigFarm(309);
+    A.buyHenPack(s, 'rousse', 6, 2);
+    run(s, DELIVERY.delay + 9, undefined, 0.1);
+    const back = deserialize(serialize(s))!;
+    expect(back.deliveries.map((d) => [d.x, d.to, d.out])).toEqual(s.deliveries.map((d) => [d.x, d.to, d.out]));
+    const old = deserialize(serialize(s))!;
+    const raw = JSON.parse(serialize(old));
+    for (const d of (raw.state ?? raw).deliveries) delete d.x, delete d.to;
+    const again = deserialize(JSON.stringify(raw))!;
+    expect(again.deliveries.map((d) => d.x)).toEqual(s.deliveries.map((d) => d.x));
+    const n = again.hens.length + again.deliveries.reduce((a, d) => a + d.count - (d.out ?? 0), 0);
+    run(again, 40, undefined, 0.1);
+    expect(again.deliveries).toHaveLength(0);
+    expect(again.hens.length).toBe(n);
   });
 
   it('la mangeoire et l’abreuvoir s’allongent aux niveaux 4 et 5 et accueillent plus de poules', () => {

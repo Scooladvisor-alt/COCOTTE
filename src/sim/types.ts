@@ -436,17 +436,24 @@ export interface Customer {
   qt?: number;
 }
 
-/** Lot de poules en route : le camion arrive au portail à l'heure `eta` (temps simulé). */
+/** Lot de poules en route : le camion est garé devant la ferme à l'heure `eta` (temps simulé). */
 export interface Delivery {
   id: number;
   breed: BreedId;
   count: number;
-  /** Arrivée du camion devant le portail (temps simulé). */
+  /** Camion garé (temps simulé). */
   eta: number;
-  /** Place le long du trottoir (0 : face au portail) et convoi auquel le camion appartient. */
+  /** Rang dans le convoi (0 : le camion de tête) et convoi auquel le camion appartient. */
   slot?: number;
   wave?: number;
-  /** Poules déjà entrées dans la ferme. */
+  /** Où il se gare, le long du trottoir. */
+  x?: number;
+  /** Où tombe le bout de son tuyau, dans le pré (choisi à son arrivée). */
+  to?: [number, number];
+  /** Le rendu le dit encore en chemin (circulation) : tout l'attend. Et depuis combien de temps. */
+  late?: boolean;
+  held?: number;
+  /** Poules déjà livrées dans la ferme. */
   out?: number;
   /** Départ du camion (tout le convoi repart ensemble). */
   leave?: number;
@@ -812,7 +819,8 @@ export type GameEvent =
   | { kind: 'upgrade'; buildingId: number }
   | { kind: 'demolish'; buildingId: number; x: number; z: number }
   | { kind: 'parcel'; key: string }
-  | { kind: 'henArrived'; henId: number }
+  /** `from` : la poule qu'on voyait déjà sortir du tuyau du couvoir. */
+  | { kind: 'henArrived'; henId: number; from?: number }
   | { kind: 'hatch'; count: number; x: number; z: number }
   | { kind: 'showResult'; result: ShowResult }
   | { kind: 'incubated'; count: number; x: number; z: number }

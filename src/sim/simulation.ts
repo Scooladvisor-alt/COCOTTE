@@ -209,7 +209,7 @@ export function step(s: GameState, dt: number) {
   updateHens(s, dt);
   updateWorkers(s, dt);
   updateRobots(s, dt);
-  updateDeliveries(s);
+  updateDeliveries(s, dt);
   updateBirdLoad(s);
   updateDog(s, dt);
   // personne ne traverse le grillage : on saute par-dessus

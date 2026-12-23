@@ -269,7 +269,7 @@ function HensTab() {
       {s.deliveries.length > 0 && (
         <div class="notice">
           <span>
-            🚚 {s.deliveries.length > 1 ? `${s.deliveries.length} camions` : 'Un camion'} en route : <b>{s.deliveries.map((d) => `${d.count - (d.out ?? 0)} ${BREEDS[d.breed].name}`).join(', ')}</b> — les poules descendent au portail une à une.
+            {s.deliveries.length > 1 ? `${s.deliveries.length} camions` : 'Un camion'} en route : <b>{s.deliveries.map((d) => `${d.count - (d.out ?? 0)} ${BREEDS[d.breed].name}`).join(', ')}</b> — le grand tuyau du camion les dépose dans le pré.
           </span>
         </div>
       )}
@@ -407,7 +407,7 @@ function SkinRow({ id }: { id: BreedId }) {
 }
 
 /**
- * Lots de 6, 12 ou 24 poules : moins chers à l'unité, livrés en camion au portail. On peut en
+ * Lots de 6, 12 ou 24 poules : moins chers à l'unité, livrés dans le pré par le tuyau du camion. On peut en
  * commander plusieurs d'un coup : un camion par lot, ils arrivent en convoi.
  */
 function PackRow({ id }: { id: BreedId }) {

@@ -113,6 +113,8 @@ interface HenState extends HenView {
   y: number;
   /** Temps avant le prochain clignement (s). */
   blinkT: number;
+  /** Elle file dans le tuyau du camion du couvoir. */
+  tube?: boolean;
 }
 
 interface BState extends BuildingView {
@@ -1376,7 +1378,8 @@ export class FarmRenderer {
     const drawBird = (h: Hen, v: HenState, lift = 0) => {
       const dx = h.x - tx;
       const dz = h.z - tz;
-      if (Math.abs(dx * rx + dz * rz) > hw || Math.abs(dx * ux + dz * uz) > hh) return;
+      // (dans le grand tuyau du couvoir, elle passe bien au-dessus du sol)
+      if (Math.abs(dx * rx + dz * rz) > hw || Math.abs(dx * ux + dz * uz + lift * e[5]) > hh) return;
       onScreen++;
       const key = henKey(h);
       const selected = h.id === this.selectedPetBird;
@@ -1405,15 +1408,18 @@ export class FarmRenderer {
       }
       g.view.stamp = stamp;
       const hen = g.hen;
-      const k = Math.min(1, b.age / 0.8);
+      // (dans le tuyau du couvoir, elle suit exactement sa trajectoire)
+      const k = b.pose ? 1 : Math.min(1, b.age / 0.8);
       hen.x = g.fx + (b.x - g.fx) * k;
       hen.z = g.fz + (b.z - g.fz) * k;
+      hen.act = b.pose ?? 'walk';
+      g.view.tube = b.pose === 'rest';
       if (b.dx || b.dz) hen.heading = Math.atan2(b.dx, b.dz);
       const r = rtHen(hen);
       r.px = hen.x;
       r.pz = hen.z;
       r.ph = hen.heading;
-      r.spd = 1;
+      r.spd = b.pose ? 0 : 1;
       // sur la rampe : le corps suit la pente
       g.view.root.rotation.x = -b.slope;
       drawBird(hen, g.view, b.lift);
@@ -1696,8 +1702,15 @@ export class FarmRenderer {
         bodyX += 0.1 * nestWay.duck;
       }
     }
-    const k = Math.min(1, dt * 16);
-    const kh = Math.min(1, dt * 22);
+    // dans le tuyau du couvoir : pattes et ailes serrées, une oie tend le cou devant elle
+    if (v.tube) {
+      sit = 1;
+      wing = 0;
+      headX = isGoose(h.breed) ? 1.3 : 0.2;
+      headY = headZ = bodyX = 0;
+    }
+    const k = v.tube ? 1 : Math.min(1, dt * 16);
+    const kh = v.tube ? 1 : Math.min(1, dt * 22);
     const bp = v.bodyPivot;
     bp.position.y += (HEN_PIVOT.body + bodyY - sit * 0.1 - bp.position.y) * k;
     bp.rotation.x += (bodyX - bp.rotation.x) * k;
@@ -1764,6 +1777,16 @@ export class FarmRenderer {
   }
 
   // ------------------------------------------------------------- Clients ----
+  /** La poule qu'on voyait sortir du tuyau du couvoir se pose : c'est la même, elle ne change pas d'aspect. */
+  adoptBird(seed: number, h: Hen) {
+    const g = this.ghosts.get(seed);
+    if (!g || g.view.key !== henKey(h)) return;
+    this.ghosts.delete(seed);
+    g.view.root.rotation.x = 0;
+    g.view.tube = false;
+    this.hens.set(h.id, g.view);
+  }
+
   /** Vue d'une volaille dessinée hors du troupeau (mêmes taille et teinte que dans la ferme). */
   private birdView(h: Hen): HenState {
     return { ...createHenView(h.breed, h.id), breed: h.breed, key: henKey(h), walk: 0, vis: 1, spawn: 1, yawT: 0, yaw: 0, tilt: 0, y: GRASS_TOP, blinkT: 1 + Math.random() * 4, stamp: 0, drawnFar: false, ship: false };

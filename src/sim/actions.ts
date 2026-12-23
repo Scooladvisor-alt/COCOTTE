@@ -4,8 +4,8 @@ import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY,
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
-import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
-import { GATE_IN, arriveAt, scheduleTruck, syncWaveLeave } from './deliveries';
+import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
+import { arriveAt, birdSeed, deliverySkin, landing, parkWave, pipeSpot, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
 import { COOP_LIMIT, canPlace, cleaningCost, coopInExcess, coopSiteFree, countOfType } from './buildings';
 import { collectEggs, collectNest, isTreasure } from './eggs';
@@ -100,14 +100,15 @@ export function buyHenPack(s: GameState, breed: BreedId, count: number, trucks =
   for (let k = 0; k < trucks; k++) {
     const at = scheduleTruck(s);
     s.deliveries.push({ id: newId(s), breed, count, out: 0, ...at });
+    parkWave(s, at.wave ?? 0);
     syncWaveLeave(s, at.wave ?? 0);
   }
   emit(s, { kind: 'purchase', amount: price, label: `Lot de ${count} ${def.name}` });
   notify(
     s,
     trucks > 1
-      ? `Commande passée : ${trucks} camions du couvoir livrent vos ${count * trucks} ${def.name} au portail d’ici peu.`
-      : `Commande passée : le camion du couvoir livre vos ${count} ${def.name} au portail d’ici peu.`,
+      ? `Commande passée : ${trucks} camions du couvoir déposent vos ${count * trucks} ${def.name} dans le pré d’ici peu.`
+      : `Commande passée : le camion du couvoir dépose vos ${count} ${def.name} dans le pré d’ici peu.`,
     'good',
     '🚚',
   );
@@ -115,37 +116,51 @@ export function buyHenPack(s: GameState, breed: BreedId, count: number, trucks =
 }
 
 /**
- * Déchargement : chaque poule passe le portail à son tour (sim/deliveries.ts), puis part en
- * trottinant vers le pré ; le lot est soldé quand la dernière est entrée.
+ * Déchargement : une fois le camion garé et son tuyau posé dans le pré, chaque poule en sort à son tour
+ * (sim/deliveries.ts) et s'éloigne ; le lot est soldé quand la dernière est dans l'herbe.
  */
-export function updateDeliveries(s: GameState) {
+export function updateDeliveries(s: GameState, dt: number) {
   if (!s.deliveries.length) return;
   for (const d of [...s.deliveries]) {
     if (s.clock.t < d.eta) continue;
     let out = d.out ?? 0;
+    // coincé dans la circulation : on ne sort pas le tuyau avant qu'il soit garé
+    if (d.late && !out && s.clock.t < d.eta + dt * 1.5 && (d.held ?? 0) < DELIVERY.maxLate) {
+      d.held = (d.held ?? 0) + dt;
+      d.eta = s.clock.t + dt * 0.5;
+      syncWaveLeave(s, d.wave ?? 0);
+      continue;
+    }
+    // la place a pu être prise depuis (un bâtiment posé là) : le tuyau se décale
+    if (!d.to || !canStand(s, d.to[0], d.to[1], 0.3)) d.to = pipeSpot(s, d);
     while (out < d.count && s.clock.t >= arriveAt(d, out)) {
       const coop = coopFor(s, d.breed) ?? s.buildings.find((b) => b.type === shelterType(d.breed)) ?? s.buildings.find((b) => b.type === 'coop');
       if (!coop) {
         out = d.count;
         break;
       }
-      const h = createHen(s, d.breed, coop, s.stats.hensBought === 0, { at: [GATE_IN[0] + (rand(s) - 0.5) * 0.16, GATE_IN[1]] });
-      // elle s'écarte du portail pour laisser entrer la suivante
-      h.act = 'walk';
-      h.tx = GATE_IN[0] + (rand(s) - 0.5) * 2.4;
-      h.tz = GATE_IN[1] - 1.4 - rand(s) * 2;
-      h.actT = 8;
-      h.heading = Math.PI;
+      const [x, z] = landing(s, d, out);
+      const h = createHen(s, d.breed, coop, s.stats.hensBought === 0, { at: [x, z], skin: deliverySkin(d, out) });
+      // elle s'écarte de la bouche du tuyau pour laisser la place à la suivante
+      const a = Math.atan2(x - d.to[0], z - d.to[1]) + (rand(s) - 0.5) * 0.8;
+      const far = 1.2 + rand(s) * 1.8;
+      h.heading = a;
+      h.tx = x + Math.sin(a) * far;
+      h.tz = z + Math.cos(a) * far;
+      if (lineClear(s, x, z, h.tx, h.tz)) {
+        h.act = 'walk';
+        h.actT = 8;
+      }
       s.hens.push(h);
       s.stats.hensBought++;
       s.stats.boughtBreeds[d.breed] = (s.stats.boughtBreeds[d.breed] ?? 0) + 1;
-      emit(s, { kind: 'henArrived', henId: h.id });
+      emit(s, { kind: 'henArrived', henId: h.id, from: birdSeed(d, out) });
       out++;
     }
     d.out = out;
     if (out >= d.count) {
       s.deliveries.splice(s.deliveries.indexOf(d), 1);
-      notify(s, `Livraison : ${d.count} ${BREEDS[d.breed].name} sont entrées et rejoignent le poulailler.`, 'good', '🚚');
+      notify(s, `Livraison : vos ${d.count} ${BREEDS[d.breed].name} sont dans le pré.`, 'good', '🚚');
     }
   }
 }

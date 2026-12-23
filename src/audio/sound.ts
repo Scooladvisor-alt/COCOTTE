@@ -21,7 +21,8 @@ type Kind =
   | 'sweep'
   | 'bark'
   | 'crow'
-  | 'peep';
+  | 'peep'
+  | 'puff';
 
 class Sound {
   private ctx: AudioContext | null = null;
@@ -213,7 +214,7 @@ class Sound {
     const c = this.ensure();
     if (!c || c.state !== 'running') return;
     const now = performance.now();
-    const minGap = kind === 'cluck' ? 350 : kind === 'murmur' ? 600 : kind === 'sweep' ? 250 : kind === 'bark' ? 700 : kind === 'crow' ? 4000 : kind === 'peep' ? 500 : kind === 'coin' ? 90 : kind === 'squawk' ? 500 : kind === 'screech' || kind === 'alarm' ? 900 : 40;
+    const minGap = kind === 'cluck' ? 350 : kind === 'murmur' ? 600 : kind === 'sweep' ? 250 : kind === 'bark' ? 700 : kind === 'crow' ? 4000 : kind === 'peep' ? 500 : kind === 'coin' ? 90 : kind === 'puff' ? 120 : kind === 'squawk' ? 500 : kind === 'screech' || kind === 'alarm' ? 900 : 40;
     if (now - (this.last[kind] ?? 0) < minGap) return;
     this.last[kind] = now;
     switch (kind) {
@@ -298,6 +299,11 @@ class Sound {
         src.start(t);
         break;
       }
+      case 'puff':
+        // une poule sort du grand tuyau : souffle d'air qui retombe
+        this.noise(0.26, 0.09, 900);
+        this.noise(0.12, 0.05, 2200, 0.03);
+        break;
       case 'pop':
         this.tone(660, 0.09, 'sine', 0.12, 0, 520);
         break;

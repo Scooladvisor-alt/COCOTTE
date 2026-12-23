@@ -323,13 +323,33 @@ export const HEN_PACKS = [
   { count: 12, discount: 0.15 },
   { count: 24, discount: 0.22 },
 ];
-/** Livraison des lots : délai avant l'arrivée du camion, trajet, déchargement (secondes simulées). */
 /**
- * Camion du couvoir : délai de livraison, trajet, et déchargement (une poule saute du hayon toutes
- * les henGap s et trottine jusqu'au portail). Jusqu'à `slots` camions en convoi, garés aux
- * places `stops` (m à l'est du portail ; le passage piéton reste dégagé).
+ * Camion du couvoir (secondes simulées, mètres). Il se gare le long du trottoir, à l'ouest du passage
+ * piéton : `stopX` pour le dernier du convoi, les autres devant lui tous les `spacing`. Son tuyau se
+ * déploie (`deploy`), aspire une poule toutes les `henGap` s, la propulse jusqu'au bout (`fly`) d'où elle
+ * atterrit dans l'herbe (`drop`), puis se replie (`fold`).
  */
-export const DELIVERY = { delay: 16, drive: 8, firstJump: 1.0, henGap: 0.5, henSpeed: 2.3, closeUp: 1.4, stops: [0, 8.4, 12.8], tail: 1.55, convoyGap: 1.1, joinMargin: 4, slots: 3 };
+export const DELIVERY = {
+  delay: 16,
+  drive: 8,
+  deploy: 5,
+  henGap: 0.45,
+  fly: 2.5,
+  drop: 0.45,
+  fold: 3.8,
+  /** Retard toléré : le camion pris dans la circulation ne sort son tuyau qu'une fois garé. */
+  maxLate: 90,
+  stopX: 12.8,
+  spacing: 7.8,
+  len: 6.6,
+  /** Le pied du tuyau sur le camion : tant de mètres derrière son milieu. */
+  turret: 2.35,
+  /** Portée du tuyau, du camion au point de chute. */
+  reach: 14,
+  convoyGap: 1.6,
+  joinMargin: 4,
+  slots: 3,
+};
 
 /** La vente de poules pondeuses : les volailles au détail (en interne : l'animalerie, petshop). */
 export const PETSHOP = {

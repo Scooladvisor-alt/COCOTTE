@@ -1,32 +1,20 @@
 // Livraisons de poules par le camion du couvoir. Plusieurs lots commandés ensemble arrivent en
-// convoi (jusqu'à trois camions garés l'un derrière l'autre le long du trottoir). Les poules
-// sautent du hayon une à une, trottinent sur le trottoir jusqu'au portail et entrent dans la
-// ferme à la file. Tout l'horaire se lit sur le temps simulé : la simulation fait apparaître
-// chaque poule au portail à l'instant où le rendu la montre arriver (render/delivery.ts).
+// convoi (jusqu'à trois camions garés l'un derrière l'autre le long du trottoir). Une fois garé,
+// chaque camion lève un gros tuyau qui enjambe la place et la clôture et retombe dans le pré : les
+// poules y sont aspirées une à une et propulsées jusque dans l'herbe. Tout l'horaire se lit sur le
+// temps simulé : la simulation crée chaque poule à l'instant où le rendu la montre se poser
+// (render/delivery.ts et render/hatcheryTruck.ts).
 import { BIRD_ORDERS, DELIVERY, TRUCK_BAY, TRUCK_COURT, WORLD } from '../config/balance';
+import { pickSkin } from '../config/breeds';
 import { FIRST_HATCH_X, penHatch } from '../config/buildings';
-import { GATE, cellIndex, planPath, rt } from './core';
+import { GATE, canStand, cellIndex, isWalkable, lineClear, planPath, rt } from './core';
 import type { Delivery, GameState } from './types';
 
 /** Voie côté ferme (on roule à droite : vers l'ouest). */
 export const TRUCK_LANE = WORLD.ROAD_Z - WORLD.ROAD_HALF / 2;
 
-/** Arrêt du camion n° slot : le premier face au portail, les suivants derrière lui (à l'est, après le passage piéton). */
-export const truckStopX = (slot: number) => GATE.x + 0.5 + DELIVERY.stops[Math.min(slot, DELIVERY.stops.length - 1)];
-
-/** Où la poule entre dans la ferme (juste derrière le portail). */
+/** Juste derrière le portail (les volailles rendues par la boutique rentrent par là). */
 export const GATE_IN: [number, number] = [GATE.x + 0.5, GATE.z + 0.6];
-
-/** Trajet d'une poule : du hayon au trottoir, le long du trottoir jusqu'au portail, puis dedans. */
-export function hopPath(slot: number): Array<[number, number]> {
-  const tail = truckStopX(slot) + DELIVERY.tail;
-  return [
-    [tail, TRUCK_LANE],
-    [tail, WORLD.WALK_Z],
-    [GATE_IN[0], WORLD.WALK_Z],
-    GATE_IN,
-  ];
-}
 
 export function pathLength(p: Array<[number, number]>) {
   let l = 0;
@@ -112,16 +100,92 @@ export function alongPath(p: Array<[number, number]>, k: number): { x: number; z
   return { x, z, dx: 0, dz: -1 };
 }
 
-/** Durée du trajet d'une poule depuis le camion n° slot. */
-export const hopTime = (slot: number) => pathLength(hopPath(slot)) / DELIVERY.henSpeed;
-/** Instant où la i-ème poule saute du camion. */
-export const jumpAt = (d: Delivery, i: number) => d.eta + DELIVERY.firstJump + i * DELIVERY.henGap;
-/** Instant où elle passe le portail (la simulation la crée alors). */
-export const arriveAt = (d: Delivery, i: number) => jumpAt(d, i) + hopTime(d.slot ?? 0);
-/** Hayon refermé après la dernière poule. */
-export const unloadEnd = (d: Delivery) => jumpAt(d, d.count - 1) + DELIVERY.closeUp;
+// ------------------------------------------------------- Le camion du couvoir ----
+/** Où se gare le camion n° slot d'un convoi de n : le dernier devant la place, les autres plus loin, à l'ouest. */
+export const truckStopX = (slot: number, n = 1) => DELIVERY.stopX - DELIVERY.spacing * Math.max(0, n - 1 - slot);
+export const parkX = (d: Delivery) => d.x ?? truckStopX(0);
+/** Le pied du tuyau, sur le camion garé (il roule vers l'ouest : son arrière est à l'est). */
+export const turretX = (d: Delivery) => parkX(d) + DELIVERY.turret;
+
+/** Le tuyau est en place : la première poule est aspirée ; puis une toutes les henGap s. */
+export const suckAt = (d: Delivery, i: number) => d.eta + DELIVERY.deploy + 0.2 + i * DELIVERY.henGap;
+/** Instant où la i-ème poule se pose dans l'herbe (la simulation la crée alors). */
+export const arriveAt = (d: Delivery, i: number) => suckAt(d, i) + DELIVERY.fly + DELIVERY.drop;
+/** La dernière poule est sortie : le tuyau se replie. */
+export const foldAt = (d: Delivery) => arriveAt(d, d.count - 1) + 0.5;
+/** Tuyau replié sur le toit. */
+export const unloadEnd = (d: Delivery) => foldAt(d) + DELIVERY.fold + 0.3;
 /** Départ du camion (le convoi repart ensemble, le camion de tête d'abord). */
 export const leaveAt = (d: Delivery) => d.leave ?? unloadEnd(d);
+/** Le tuyau, de 0 (replié sur le toit) à 1 (posé dans le pré). */
+export function pipeOut(d: Delivery, t: number) {
+  if (t >= foldAt(d)) return Math.max(0, 1 - (t - foldAt(d)) / DELIVERY.fold);
+  return Math.max(0, Math.min(1, (t - d.eta) / DELIVERY.deploy));
+}
+
+const frac = (x: number) => x - Math.floor(x);
+/** Plumage de la i-ème poule du lot, fixé d'avance : c'est la même dans le tuyau et dans le pré. */
+export const deliverySkin = (d: Delivery, i: number) => pickSkin(d.breed, frac(Math.sin(d.id * 12.9898 + i * 78.233) * 43758.5453));
+export const birdSeed = (d: Delivery, i: number) => 1e7 + d.id * 200 + i;
+
+/** Direction du tuyau au-dessus du pré (du camion vers le point de chute). */
+function pipeDir(d: Delivery): [number, number] {
+  const [x, z] = d.to!;
+  const dx = x - turretX(d);
+  const dz = z - TRUCK_LANE;
+  const l = Math.hypot(dx, dz) || 1;
+  return [dx / l, dz / l];
+}
+/** Où se pose la i-ème poule : en éventail devant la bouche du tuyau, jamais deux de suite au même endroit. */
+export function landing(s: GameState, d: Delivery, i: number): [number, number] {
+  const [x, z] = d.to!;
+  const [ux, uz] = pipeDir(d);
+  const a = (frac(i * 0.618034 + d.id * 0.37) - 0.5) * 2.3;
+  const r = 0.85 + frac(i * 0.7548 + d.id * 0.21) * 0.75;
+  const lx = x + (ux * Math.cos(a) - uz * Math.sin(a)) * r;
+  const lz = z + (ux * Math.sin(a) + uz * Math.cos(a)) * r;
+  return lineClear(s, x, z, lx, lz) ? [lx, lz] : [x, z];
+}
+
+/** La place est-elle dégagée autour de la bouche du tuyau ? */
+function pipeRoom(s: GameState, x: number, z: number) {
+  if (!canStand(s, x, z, 0.3)) return false;
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    if (!isWalkable(s, x + Math.cos(a) * 0.85, z + Math.sin(a) * 0.85)) return false;
+  }
+  return true;
+}
+/**
+ * Le point de chute du tuyau : dans l'herbe, pas trop loin de la clôture, dégagé, sans bâtiment sous la fin
+ * du tuyau, à l'écart des tuyaux voisins, et d'où l'on rejoint à pied le reste de la ferme.
+ */
+export function pipeSpot(s: GameState, d: Delivery): [number, number] {
+  const tx = turretX(d);
+  const others = s.deliveries.filter((o) => o !== d && o.to).map((o) => o.to!);
+  const spots: Array<{ x: number; z: number; cost: number }> = [];
+  for (let z = 28.5; z >= 20; z -= 0.5)
+    for (let x = tx - 8; x <= tx + 8; x += 0.5) {
+      const dz = TRUCK_LANE - z;
+      if (Math.hypot(x - tx, dz) > DELIVERY.reach + (z > 26 ? 1 : 0)) continue;
+      if (others.some(([ox, oz]) => Math.hypot(ox - x, oz - z) < 3.2)) continue;
+      if (!pipeRoom(s, x, z)) continue;
+      let cost = Math.abs(x - tx + 0.6) + Math.abs(z - 26.8) * 1.1;
+      // ce que le tuyau survole avant de redescendre, et la place pour se poser devant
+      for (let q = z + 0.6; q < 30; q += 0.5) if (!isWalkable(s, x + ((tx - x) * (q - z)) / dz, q)) cost += 5;
+      const ux = (x - tx) / Math.hypot(x - tx, dz);
+      const uz = -dz / Math.hypot(x - tx, dz);
+      for (const a of [-0.9, 0, 0.9]) if (!lineClear(s, x, z, x + (ux * Math.cos(a) - uz * Math.sin(a)) * 1.6, z + (ux * Math.sin(a) + uz * Math.cos(a)) * 1.6)) cost += 2;
+      spots.push({ x, z, cost });
+    }
+  spots.sort((a, b) => a.cost - b.cost);
+  let tries = 0;
+  for (const p of spots) {
+    if (planPath(s, GATE_IN[0], GATE_IN[1], p.x, p.z)) return [p.x, p.z];
+    if (++tries > 40) break;
+  }
+  return [GATE_IN[0], GATE_IN[1] - 0.6];
+}
 
 /**
  * Place un nouveau camion : il rejoint le convoi en préparation s'il reste une place et qu'il
@@ -133,8 +197,9 @@ export function scheduleTruck(s: GameState): Pick<Delivery, 'eta' | 'slot' | 'wa
   const wave = s.deliveries.filter((d) => (d.wave ?? 0) === lastWave);
   const head = wave.find((d) => (d.slot ?? 0) === 0);
   if (head && wave.length < DELIVERY.slots && head.eta - t > DELIVERY.joinMargin) {
-    const slot = wave.length;
-    return { eta: head.eta + slot * DELIVERY.convoyGap, slot, wave: lastWave };
+    // (commandé après coup, il vient quand même du bout de la route)
+    const last = wave.reduce((a, d) => Math.max(a, d.eta), 0);
+    return { eta: Math.max(last + DELIVERY.convoyGap, t + DELIVERY.delay - 2), slot: wave.length, wave: lastWave };
   }
   // le convoi précédent doit être reparti (et hors de vue) avant que le suivant se gare
   const gone = s.deliveries.reduce((a, d) => Math.max(a, leaveAt(d) + DELIVERY.drive + 1), 0);
@@ -146,4 +211,9 @@ export function syncWaveLeave(s: GameState, wave: number) {
   const members = s.deliveries.filter((d) => (d.wave ?? 0) === wave);
   const end = members.reduce((a, d) => Math.max(a, unloadEnd(d)), 0);
   for (const d of members) d.leave = end + (d.slot ?? 0) * DELIVERY.convoyGap;
+}
+/** Un camion de plus dans le convoi : chacun avance d'une place, le nouveau se gare derrière eux. */
+export function parkWave(s: GameState, wave: number) {
+  const members = s.deliveries.filter((d) => (d.wave ?? 0) === wave);
+  for (const d of members) d.x = truckStopX(d.slot ?? 0, members.length);
 }

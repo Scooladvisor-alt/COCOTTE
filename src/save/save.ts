@@ -10,6 +10,7 @@ import type { BreedId, Building, Delivery, BuildingType, EggType, GameState, Gra
 import { ROLES } from '../config/staff';
 import { createWorker } from '../sim/workers';
 import { refitNests, rehouseGeese, settleIncubators } from '../sim/actions';
+import { GATE_IN, parkWave, syncWaveLeave, truckStopX } from '../sim/deliveries';
 import { autoEnclose } from '../sim/fences';
 import { refitCoops, refitStorage } from '../sim/buildings';
 import { decodeGenes } from '../sim/genetics';
@@ -620,7 +621,15 @@ export function sanitize(input: unknown): GameState | null {
     const eta = num(d.eta, s.clock.t, 0);
     const dl: Delivery = { id: int(d.id, s.nextId++), breed: d.breed as BreedId, count, eta, slot: int(d.slot, 0, 0, DELIVERY.slots - 1), wave: int(d.wave, 0, 0), out: int(d.out, 0, 0, count) };
     if (d.leave !== undefined) dl.leave = num(d.leave, eta, eta);
+    if (d.x !== undefined) dl.x = num(d.x, truckStopX(0), -40, GRID_W);
+    const to = arr(d.to);
+    if (to.length === 2) dl.to = [num(to[0], GATE_IN[0], 0, GRID_W), num(to[1], GATE_IN[1], GRID_Z0, GRID_Z1)];
     s.deliveries.push(dl);
+  }
+  // (partie d'avant le grand tuyau : les camions en route prennent leurs nouvelles places)
+  for (const wave of new Set(s.deliveries.map((d) => d.wave ?? 0))) {
+    if (s.deliveries.some((d) => (d.wave ?? 0) === wave && d.x === undefined)) parkWave(s, wave);
+    syncWaveLeave(s, wave);
   }
   // Œufs d'or en réserve
   s.goldEggs = int(raw.goldEggs, 0, 0, 100000);

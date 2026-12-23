@@ -313,9 +313,15 @@ export interface Street {
   /**
    * Fait entrer un camion du couvoir dans la circulation, `ahead` mètres à l'est de sa place :
    * il roule comme les autres (il reste derrière la voiture qui le précède), puis se gare à stopX.
+   * Un convoi entre d'un bloc : `room` garde la place des suivants, `after` met celui-ci juste derrière un
+   * autre, pour qu'aucune voiture ne se glisse entre eux.
    * Faux si la voie est encombrée à cet endroit (on réessaiera).
    */
-  callDelivery(id: number, g: THREE.Group, len: number, stopX: number, ahead: number): boolean;
+  callDelivery(id: number, g: THREE.Group, len: number, stopX: number, ahead: number, convoy?: { room?: number; after?: number }): boolean;
+  /** Le convoi s'allonge : ce camion ira se garer plus loin. */
+  moveStop(id: number, stopX: number): void;
+  /** Partie rechargée en pleine livraison : le camion est déjà garé à sa place. Faux si la voie est prise. */
+  parkDelivery(id: number, g: THREE.Group, len: number, x: number): boolean;
   /** Fin du déchargement : il remet le contact et repart dans la circulation. */
   releaseDelivery(id: number): void;
   /** Où en est ce camion (null : sorti de la route ou jamais appelé). */
@@ -618,6 +624,9 @@ export function buildStreet(scene: THREE.Scene): Street {
         v.t = 0;
         v.x = v.del.stopX;
         v.g.position.x = v.x;
+        // (roues droites : bien parallèle au trottoir)
+        v.z = lz;
+        v.g.rotation.y = v.dir > 0 ? 0 : Math.PI;
         return;
       }
     }
@@ -850,10 +859,14 @@ export function buildStreet(scene: THREE.Scene): Street {
   }
 
   const api: Street = {
-    callDelivery(id, g, len, stopX, ahead) {
+    callDelivery(id, g, len, stopX, ahead, convoy) {
       if (vehs.some((v) => v.del?.id === id)) return true;
-      for (let x = stopX + ahead; x < Math.min(T1, stopX + ahead + 40); x += 3) {
-        if (!laneFree(-1, x - len - 3, x + len + 3)) continue;
+      const lead = convoy?.after === undefined ? undefined : vehs.find((v) => v.del?.id === convoy.after && v.state === 'drive');
+      const tail = lead ? lead.x + (lead.len + len) / 2 + 1.6 : 0;
+      // juste derrière le camion qui le précède, si la place est libre ; sinon là où il y en a
+      const from = lead && tail > stopX + 20 && laneFree(-1, lead.x + 0.1, tail + len) ? tail : 0;
+      for (let x = from || stopX + ahead; x < Math.min(T1, stopX + ahead + 40); x += 3) {
+        if (!from && !laneFree(-1, x - len - 3, x + len + 3 + (convoy?.room ?? 0))) continue;
         const v = addVehicle('delivery', -1, x, { g, len, vmax: 5.2 });
         v.del = { id, stopX, released: false, done: false };
         v.v = Math.min(v.vmax, 0.5 + Math.sqrt(2 * 2.2 * Math.max(0, x - stopX)));
@@ -862,6 +875,23 @@ export function buildStreet(scene: THREE.Scene): Street {
         return true;
       }
       return false;
+    },
+    moveStop(id, stopX) {
+      const v = vehs.find((o) => o.del?.id === id);
+      if (!v?.del || v.del.done || Math.abs(v.del.stopX - stopX) < 0.01) return;
+      v.del.stopX = stopX;
+      if (v.state === 'unload') v.state = 'drive';
+    },
+    parkDelivery(id, g, len, x) {
+      if (!laneFree(-1, x - len, x + len)) return false;
+      const v = addVehicle('delivery', -1, x, { g, len, vmax: 5.2 });
+      v.del = { id, stopX: x, released: false, done: false };
+      v.state = 'unload';
+      v.v = 0;
+      v.t = 3;
+      g.position.set(x, 0.06, v.z);
+      g.rotation.y = Math.PI;
+      return true;
     },
     releaseDelivery(id) {
       const v = vehs.find((o) => o.del?.id === id);

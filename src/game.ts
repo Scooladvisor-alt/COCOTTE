@@ -1,5 +1,6 @@
 // Contrôleur : boucle de jeu, entrées, évènements → effets, sauvegarde automatique.
 import { AUTOSAVE_SECONDS, BOOST, EGG_TYPES, FRESHNESS, LEVELS, PREDATORS, TIME } from './config/balance';
+import { BREEDS } from './config/breeds';
 import { BUILDINGS, COOP_SCALE, STORAGE_SCALE, sizeOf, standLayout } from './config/buildings';
 import { sound } from './audio/sound';
 import { music } from './audio/music';
@@ -638,7 +639,12 @@ export class Game {
         break;
       case 'henArrived': {
         const h = this.state.hens.find((x) => x.id === e.henId);
-        if (h) R.particles.burst(h.x, 0.5, h.z, 0xffffff, 10, { speed: 0.8, up: 1.5, gravity: 1.5 });
+        if (h && e.from !== undefined) {
+          // sortie du tuyau du couvoir : la même poule se pose, quelques plumes volent
+          R.adoptBird(e.from, h);
+          R.particles.burst(h.x, 0.35, h.z, BREEDS[h.breed].look.body, 5, { speed: 0.9, up: 1.1, gravity: 1.1, size: 0.8, life: 1.2 });
+          sound.play('puff');
+        } else if (h) R.particles.burst(h.x, 0.5, h.z, 0xffffff, 10, { speed: 0.8, up: 1.5, gravity: 1.5 });
         sound.play('cluck');
         break;
       }

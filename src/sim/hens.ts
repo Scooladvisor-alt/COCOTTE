@@ -23,11 +23,11 @@ import {
   smoothstep,
 } from '../config/balance';
 import { BREEDS, HEN_NAMES, ROOSTER_NAMES, pickSkin, GANDER_NAMES, GOOSE_NAMES, isGoose } from '../config/breeds';
-import { sizeOf } from '../config/buildings';
+import { nestPlan, sizeOf } from '../config/buildings';
 import { STAFF } from '../config/staff';
 import { recordUse, takeGrain, takeWater } from './stocks';
 import { NURSERY_REACH, NURSERY_RING, nurseryClear, nurseryCrowding, nurseryObstacles, nurseryPlan, readyToLeave, surplusChick } from './nursery';
-import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType } from './core';
+import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType, isTwoFaced } from './core';
 import { fmtMoney } from './economy';
 import { nearestTree, parcelPerks, perksAt } from './perks';
 import { layEgg } from './eggs';
@@ -830,10 +830,6 @@ function nudge(s: GameState, h: Hen, r: HenRt, dt: number) {
 }
 
 // --------------------------------------------------------------- Places ----
-function nestCompartments(b: Building) {
-  return b.level === 1 ? 3 : b.level === 2 ? 4 : 5;
-}
-
 /** Places où une poule se tient pour utiliser un bâtiment (mémorisées tant que le terrain ne change pas). */
 /** Mangeoire, abreuvoir, mare : point d'approche (dehors) et point visé par le bec de chaque place. */
 interface FeedInfo {
@@ -907,8 +903,8 @@ function computeSlotSpots(s: GameState, b: Building): Array<[number, number]> {
     return out;
   }
   if (b.type === 'nest') {
-    const n = nestCompartments(b);
-    return Array.from({ length: n }, (_, i) => toWorld(b, 0.1 + ((i + 0.5) * 1.8) / n, 0.5));
+    const p = nestPlan(b.level);
+    return p.rows.flatMap((z) => Array.from({ length: p.n }, (_, i) => toWorld(b, p.x(i), z)));
   }
   if (b.type === 'dustbath') {
     const n = L.slots ?? 3;
@@ -959,9 +955,11 @@ function coopInside(b: Building): [number, number] {
   return toWorld(b, w / 2, d * 0.575);
 }
 
+/** La place (x, z) est-elle dans la rangée de derrière d'un grand pondoir ? */
+const nestBackRow = (b: Building, x: number, z: number) => isTwoFaced(b) && toLocal(b, x, z)[1] < sizeOf('nest', b.level).d / 2;
 /** Devant un pondoir, en face de la place (x, z) : là où la poule descend après avoir pondu. */
 function nestFront(b: Building, x: number, z: number): [number, number] {
-  return toWorld(b, toLocal(b, x, z)[0], 1.34);
+  return toWorld(b, toLocal(b, x, z)[0], nestBackRow(b, x, z) ? -0.34 : sizeOf('nest', b.level).d + 0.34);
 }
 
 /** Une place est utilisable si son point d'approche est praticable et relié au bâtiment. */
@@ -1935,6 +1933,8 @@ function behave(s: GameState, h: Hen, dt: number, night: boolean, hour: number) 
         if (next === 'lay' || next === 'sleep') h.heading = 0;
         // arrivée à sa place : tout de suite face au grain ou à l'eau (jamais de dos)
         const fb = getBuilding(s, h.targetId);
+        // au nid, elle regarde dehors, de quelque côté que soit tournée la rangée
+        if (next === 'lay' && fb?.type === 'nest') h.heading = wrap(facadeHeading(fb) + (nestBackRow(fb, h.x, h.z) ? Math.PI : 0));
         if ((next === 'eat' || next === 'drink') && fb) faceFood(s, h, fb);
       }
       break;

@@ -1,10 +1,10 @@
 // Toutes les commandes du joueur. Chaque action valide ses préconditions AVANT de
 // modifier l'état : une action refusée ne laisse aucune trace (ni argent, ni objet).
-import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY, GRAIN_BINS, GRID_W, GRID_Z0, GRID_Z1, HEN_PACKS, GRAIN_SACKS, GRASS, HEALTH, PARCELS, REPUTATION, WATER_PACKS, WATER_TANKS, WORLD, parcelPrice, sackPrice, waterPrice } from '../config/balance';
+import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY, GRAIN_BINS, GRID_W, GRID_Z0, GRID_Z1, HEN_PACKS, GRAIN_SACKS, GRASS, HEALTH, PARCELS, REPUTATION, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, parcelPrice, sackPrice, waterPrice } from '../config/balance';
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
-import { buildingCenter, emit, invalidateLayout, isShelter, isWalkable, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
+import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
 import { GATE_IN, arriveAt, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
 import { COOP_LIMIT, canPlace, cleaningCost, coopInExcess, coopSiteFree, countOfType } from './buildings';
@@ -616,8 +616,61 @@ export function growSpot(s: GameState, b: { id: number; type: BuildingType; x: n
   for (let dx = 0; dx <= nxt.w - cur.w; dx++) for (let dz = 0; dz <= nxt.d - cur.d; dz++) for (const j of [0, -1, 1]) tries.push(nxt.w > cur.w ? [b.x - dx, b.z - dz + j] : [b.x - dx + j, b.z - dz]);
   tries.push(nxt.w > cur.w ? [b.x + 1, b.z] : [b.x, b.z + 1]);
   tries.push(nxt.w > cur.w ? [b.x - (nxt.w - cur.w) - 1, b.z] : [b.x, b.z - (nxt.d - cur.d) - 1]);
-  for (const [x, z] of tries) if (canPlace(s, b.type, x, z, b.id, b.level + 1, b.rot ?? 0).ok) return [x, z];
-  return null;
+  const fits = tries.filter(([x, z]) => canPlace(s, b.type, x, z, b.id, b.level + 1, b.rot ?? 0).ok);
+  // le grand pondoir : de préférence là où ses deux rangées de nids sont accessibles
+  if (b.type === 'nest') return fits.find(([x, z]) => nestFacesFree(s, x, z, b.level + 1, b.rot, b.id) > 1) ?? fits[0] ?? null;
+  return fits[0] ?? null;
+}
+
+/** Faces d'un pondoir dont toute la rangée de cases, devant, est praticable (la place de `ignoreId` compte comme libre). */
+function nestFacesFree(s: GameState, x: number, z: number, level: number, rot = 0, ignoreId = -1) {
+  const own = getBuilding(s, ignoreId);
+  const f = own ? footprint(own) : null;
+  const free = (cx: number, cz: number) => isWalkable(s, cx + 0.5, cz + 0.5) || (!!f && cx >= f.x && cx < f.x + f.w && cz >= f.z && cz < f.z + f.d);
+  return accessFaces({ type: 'nest', x, z, level, rot }).filter((c) => c.every(([cx, cz]) => free(cx, cz))).length;
+}
+
+/**
+ * Anciennes parties : le dernier niveau de pondoir passe de 2 × 1 à 3 × 2 cases. Chacun est reposé là où
+ * il tient, au plus près de sa place. Si vraiment rien n'est libre, il redevient un pondoir double et
+ * son amélioration est remboursée.
+ */
+export function refitNests(s: GameState) {
+  const big = s.buildings.filter((b) => b.type === 'nest' && isTwoFaced(b));
+  if (!big.length) return;
+  const wanted = big.map((b) => b.level);
+  // (le temps de chercher, chacun occupe sa place d'avant)
+  for (const b of big) b.level = 2;
+  let refunded = 0;
+  big.forEach((b, i) => {
+    invalidateLayout(s);
+    const level = wanted[i];
+    const c = buildingCenter(b);
+    const { w, d } = sizeOf('nest', level, b.rot);
+    const at: Array<[number, number, number]> = [];
+    for (let z = GRID_Z0; z <= GRID_Z1 - d; z++) for (let x = 0; x <= GRID_W - w; x++) at.push([x, z, Math.hypot(x + w / 2 - c.x, z + d / 2 - c.z)]);
+    at.sort((p, q) => p[2] - q[2]);
+    const spot = at.find(([x, z]) => isOwnedCell(s, x, z) && isOwnedCell(s, x + w - 1, z + d - 1) && canPlace(s, 'nest', x, z, b.id, level, b.rot ?? 0).ok);
+    if (spot) {
+      b.level = level;
+      [b.x, b.z] = spot;
+      return;
+    }
+    const cost = BUILDINGS.nest.levels[level - 1].cost;
+    b.invested = Math.max(0, b.invested - cost);
+    earn(s, cost, 'reventes', `Amélioration remboursée : ${BUILDINGS.nest.levels[level - 1].name}`);
+    refunded++;
+  });
+  invalidateLayout(s);
+  for (const b of big) {
+    const c = buildingCenter(b);
+    for (const e of s.worldEggs) if (e.nestId === b.id) (e.x = c.x), (e.z = c.z);
+    for (const h of s.hens) if (h.targetId === b.id && h.act !== 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
+  }
+  relocateGroundEggs(s);
+  resetHenAfterLayout(s);
+  notify(s, 'Vos pondoirs à rouleau deviennent de grands pondoirs : 3 × 2 cases, des nids des deux côtés, 10 poules à la fois.', 'good', '🪺');
+  if (refunded) notify(s, `${refunded} pondoir${refunded > 1 ? 's' : ''} sans la place de s’agrandir : l’amélioration est remboursée, vous pourrez la refaire quand vous voudrez.`, 'info', '🪺');
 }
 
 export function upgrade(s: GameState, id: number): ActionResult {
@@ -632,6 +685,9 @@ export function upgrade(s: GameState, id: number): ActionResult {
   if (grows) {
     // l'équipement s'allonge : nouvelle emprise, les poules qui s'en servaient recommencent
     [b.x, b.z] = spot;
+    // (les œufs du pondoir suivent)
+    const c = buildingCenter(b);
+    for (const e of s.worldEggs) if (e.nestId === b.id) (e.x = c.x), (e.z = c.z);
     for (const h of s.hens) if (h.targetId === b.id && h.act !== 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
     invalidateLayout(s);
     relocateGroundEggs(s);
@@ -827,18 +883,21 @@ export function checkBuyParcel(s: GameState, key: string): ActionResult {
   if (!parcelNeighbours(key).some((k) => s.parcels.includes(k))) return fail('Doit toucher votre terrain');
   const max = maxParcelsOf(s);
   if (s.parcels.length >= max) return fail(`Niveau de ferme insuffisant (max ${max} parcelle${max > 1 ? 's' : ''})`);
-  if (s.money < parcelPrice(s.parcels.length)) return fail('Fonds insuffisants');
+  if (s.money < parcelCost(s.parcels.length)) return fail(s.money < parcelPrice(s.parcels.length) ? 'Fonds insuffisants' : 'Fonds insuffisants pour les frais de notaire');
   return OK;
 }
 
 export function buyParcel(s: GameState, key: string): ActionResult {
   const chk = checkBuyParcel(s, key);
   if (!chk.ok) return chk;
-  const price = parcelPrice(s.parcels.length);
-  if (!spend(s, price, 'terrain', `Parcelle ${key}`)) return fail('Fonds insuffisants');
+  const owned = s.parcels.length;
+  const [c, r] = parcelCoords(key);
+  const name = `${String.fromCharCode(65 + c)}${r + 1}`;
+  // le terrain au vendeur, les frais au notaire : deux lignes distinctes dans les comptes
+  spend(s, parcelPrice(owned), 'terrain', `Parcelle ${name}`);
+  spend(s, notaryFee(owned), 'notaire', `Frais de notaire, parcelle ${name}`);
   s.parcels.push(key);
   // ses arbres et ses buissons restent : ils font désormais partie de la ferme
-  const [c, r] = parcelCoords(key);
   for (const p of wildPlants(c, r)) {
     const cx = Math.floor(p.x);
     const cz = Math.floor(p.z);
@@ -863,7 +922,7 @@ export function reseed(s: GameState, key: string): ActionResult {
   return OK;
 }
 
-export { parcelPrice, PARCELS };
+export { notaryFee, parcelCost, parcelPrice, PARCELS };
 
 // ------------------------------------------------------------ Personnel ----
 /** Temps (ms) avant de pouvoir regarder une autre publicité récompensée. */
@@ -878,7 +937,4 @@ export function rewardAd(s: GameState, now = Date.now()): ActionResult {
   return OK;
 }
 
-/** Pause ou vitesse normale : le temps ne s'accélère pas. */
-export function setSpeed(s: GameState, speed: number) {
-  s.clock.speed = speed > 0 ? 1 : 0;
-}
+export { setSpeed } from './boost';

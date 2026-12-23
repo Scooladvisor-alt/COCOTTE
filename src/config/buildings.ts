@@ -102,7 +102,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     levels: [
       { name: 'Pondoir simple', cost: 2000, reqLevel: 1, upkeep: 5, capacity: 8, quality: 0 },
       { name: 'Pondoir double', cost: 7500, reqLevel: 2, upkeep: 10, capacity: 20, quality: 0.04 },
-      { name: 'Pondoir à rouleau', cost: 25000, reqLevel: 4, upkeep: 30, capacity: 50, quality: 0.08, autoCollect: true, perk: 'Collecte automatique vers le stockage' },
+      { name: 'Grand pondoir à rouleau', cost: 25000, reqLevel: 4, upkeep: 30, capacity: 80, quality: 0.08, autoCollect: true, w: 3, d: 2, perk: 'Des nids des deux côtés (3 × 2 cases) : 10 poules à la fois, œufs envoyés tout seuls au stockage' },
     ],
   },
   feeder: {
@@ -162,7 +162,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       { name: 'Chambre froide', cost: 42000, reqLevel: 4, upkeep: 60, capacity: 900, decay: 0.35, perk: 'Œufs frais 3× plus longtemps' },
       { name: 'Entrepôt réfrigéré', cost: 170000, reqLevel: 7, upkeep: 150, capacity: 2500, decay: 0.25 },
       { name: 'Plateforme frigorifique', cost: 420000, reqLevel: 9, upkeep: 320, capacity: 6000, decay: 0.15, w: 6, d: 4, perk: 'Trois quais de chargement : 6 000 œufs, fraîcheur prolongée (6 × 4 cases)' },
-      { name: 'Maison des œufs', cost: 4000000, reqLevel: 12, upkeep: 450, capacity: 15000, decay: 0.1, w: 6, d: 4, perk: 'Une réserve contemporaine de la taille de la maison des oies (bardage blanc et bois, pavillon vitré, toit solaire) : 15 000 œufs, gardés frais deux fois plus longtemps' },
+      { name: 'Maison des œufs', cost: 4000000, reqLevel: 12, upkeep: 450, capacity: 15000, decay: 0.1, w: 6, d: 4, perk: 'La grande réserve de bois et de pierre, avec son pavillon vitré et son toit solaire : 15 000 œufs, frais 10× plus longtemps' },
     ],
   },
   dustbath: {
@@ -442,6 +442,19 @@ export function sizeOf(type: BuildingType, level = 1, rot = 0): { w: number; d: 
   const w = L?.w ?? def.w;
   const d = L?.d ?? def.d;
   return rot % 2 ? { w: d, d: w } : { w, d };
+}
+
+/**
+ * Nids d'un pondoir, dans son repère (façade vers +z) : `n` compartiments par rangée, de x0 à x1, et la
+ * profondeur z de chaque rangée. Le grand pondoir (3 × 2) en a deux, dos à dos.
+ */
+export function nestPlan(level = 1) {
+  const { w, d } = sizeOf('nest', level);
+  const n = [3, 4, 5][Math.min(level, 3) - 1];
+  // (au bout du grand pondoir, la table où arrivent les œufs)
+  const x0 = 0.1;
+  const x1 = d > 1 ? w - 0.5 : w - 0.1;
+  return { n, w, d, x0, x1, rows: d > 1 ? [d - 0.5, 0.5] : [0.5], x: (i: number) => x0 + ((i + 0.5) * (x1 - x0)) / n };
 }
 
 export const BUILD_ORDER: BuildingType[] = ['coop', 'goosehouse', 'nest', 'feeder', 'drinker', 'pond', 'tree', 'dustbath', 'compost', 'nursery', 'incubator', 'gooseincubator'];

@@ -8,7 +8,7 @@ import { nurseryGateOpen } from '../sim/hens';
 import { gameSpeed } from '../sim/boost';
 import { feedPose, type FeedPose } from '../sim/feeding';
 import { vaultOf } from '../sim/vault';
-import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter, parcelCenter, parcelCoords, parcelKeyOfCell, rt, toLocal } from '../sim/core';
+import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter, isTwoFaced, parcelCenter, parcelCoords, parcelKeyOfCell, rt, toLocal } from '../sim/core';
 import { lvl } from '../sim/queries';
 import { rtHen } from '../sim/hens';
 import { simAlpha } from '../sim/simulation';
@@ -264,6 +264,25 @@ function fullRatio() {
   const dpr = window.devicePixelRatio || 1;
   const small = Math.min(window.screen.width, window.screen.height) < 600;
   return Math.min(dpr, small ? 2 : 1.5);
+}
+
+/**
+ * Passage d'une poule entre l'allée et son nid : elle saute par-dessus le perchoir et le rebord, pattes
+ * repliées (`tuck`), baisse la tête pour passer sous le toit (`duck`), puis se pose dans la paille.
+ */
+const NEST_Y = 0.36;
+const NEST_HOP = 0.46;
+const smooth = (k: number) => {
+  const c = Math.max(0, Math.min(1, k));
+  return c * c * (3 - 2 * c);
+};
+function nestPassage(b: Building, x: number, z: number) {
+  const { d } = sizeOf('nest', b.level);
+  const lz = toLocal(b, x, z)[1];
+  // distance au creux du nid, vers l'allée de sa rangée
+  const out = isTwoFaced(b) && lz < d / 2 ? 0.5 - lz : lz - (d - 0.5);
+  const y = out > 0.4 ? NEST_HOP * smooth((0.82 - out) / 0.3) : NEST_Y + (NEST_HOP - NEST_Y) * smooth((out - 0.05) / 0.3);
+  return { y, tuck: smooth((0.78 - out) / 0.2), duck: smooth((0.62 - out) / 0.16) * smooth((out - 0.02) / 0.12) };
 }
 
 export class FarmRenderer {
@@ -1458,15 +1477,13 @@ export class FarmRenderer {
     while (dh < -Math.PI) dh += Math.PI * 2;
     const heading = r.ph + dh * alpha;
     const target = h.targetId >= 0 ? s.buildings.find((b) => b.id === h.targetId) : undefined;
-    const onNest = target?.type === 'nest' && (h.act === 'lay' || ((h.act === 'enter' || h.act === 'exit') && toLocal(target, h.x, h.z)[1] < 1.02));
+    const nestWay = target?.type === 'nest' && (h.act === 'enter' || h.act === 'exit' || h.act === 'lay') ? nestPassage(target, x, z) : null;
     const inBath = target?.type === 'dustbath' && (h.act === 'bathe' || h.act === 'enter' || h.act === 'exit');
     // poulailler : la poule gravit la rampe, passe le seuil de la trappe et disparaît derrière le mur
     const coopWay = target && (isShelter(target) || target.type === 'nursery') && (h.act === 'enter' || h.act === 'exit') ? coopPassage(target.type, target.level, toLocal(target, x, z)[1]) : null;
-    const yTarget = onNest ? 0.36 : inBath ? GRASS_TOP + 0.02 : coopWay ? GRASS_TOP - 0.02 + coopWay.y : GRASS_TOP;
-    v.y += (yTarget - v.y) * Math.min(1, dt * (coopWay ? 30 : 14));
-    // petit saut pour monter dans le nid
-    const hop = onNest && Math.abs(v.y - yTarget) > 0.04 ? Math.sin(((v.y - GRASS_TOP) / 0.26) * Math.PI) * 0.06 : 0;
-    v.root.position.set(x, v.y + hop, z);
+    const yTarget = nestWay ? Math.max(GRASS_TOP, nestWay.y) : inBath ? GRASS_TOP + 0.02 : coopWay ? GRASS_TOP - 0.02 + coopWay.y : GRASS_TOP;
+    v.y += (yTarget - v.y) * Math.min(1, dt * (coopWay || nestWay ? 30 : 14));
+    v.root.position.set(x, v.y, z);
     v.root.rotation.y = heading;
 
     // visibilité : la poule dort dans le poulailler ; elle n'y rétrécit jamais, elle disparaît
@@ -1669,6 +1686,15 @@ export class FarmRenderer {
       const up = h.act === 'enter' ? 1 : -1;
       bodyX -= coopWay.slope * 0.75 * up;
       headX -= coopWay.slope * 0.35 * up;
+    }
+    // au pondoir : pattes repliées au-dessus du rebord, tête baissée sous le toit en entrant
+    if (nestWay && h.act !== 'lay') {
+      sit = nestWay.tuck;
+      wing = Math.max(wing, 0.3 * nestWay.tuck * (1 - nestWay.duck));
+      if (h.act === 'enter') {
+        headX += (1.15 - headX) * nestWay.duck;
+        bodyX += 0.1 * nestWay.duck;
+      }
     }
     const k = Math.min(1, dt * 16);
     const kh = Math.min(1, dt * 22);
@@ -2277,7 +2303,11 @@ export class FarmRenderer {
       // œuf d'un pondoir : il part de sa place dans le nid et passe par-dessus le rebord
       const b = nest;
       const bv = nv;
-      const slot = bv.eggSlots[Math.min(bv.eggSlots.length - 1, b.eggIds.length)];
+      // (d'un grand pondoir, un œuf de la rangée devant laquelle il se tient)
+      const { w: nw, d: nd } = sizeOf('nest', b.level);
+      const back = nd > 1 && toLocal(b, r.x, r.z)[1] < nd / 2;
+      const last = Math.min(bv.eggSlots.length - 1, b.eggIds.length);
+      const slot = bv.eggSlots.slice(0, last + 1).reverse().find((q) => nd === 1 || q.z < nd / 2 === back) ?? bv.eggSlots.find((q) => q.z < nd / 2 === back) ?? bv.eggSlots[last];
       if (!bv || !slot) return;
       scale = 1;
       bv.group.updateMatrixWorld(true);
@@ -2286,7 +2316,7 @@ export class FarmRenderer {
       bv.group.getWorldQuaternion(q0);
       q0.premultiply(inv);
       // il passe par l'ouverture du nid, au-dessus du rebord et du perchoir (il ne les traverse pas)
-      arc = new THREE.Vector3((slot.x + 1) / 2, 0.85, 0.9);
+      arc = new THREE.Vector3((slot.x + nw / 2) / 2, 0.85, back ? 0.1 : nd - 0.1);
       bv.group.localToWorld(arc);
       v.root.worldToLocal(arc);
     } else return;

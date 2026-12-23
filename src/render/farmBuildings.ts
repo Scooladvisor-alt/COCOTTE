@@ -15,7 +15,8 @@ const TIMBER = 0x6d4a35;
 const STONE = 0xbdb2a0;
 const STONE_DARK = 0xa99d8a;
 const IRON = 0x3a3f4a;
-const FRAME_DARK = 0x5b6170;
+const GALVA = 0xc3cad0;
+const GALVA_DARK = 0x9aa3ab;
 const GERANIUMS = [0xd9534f, 0xe85d75, 0xf08a3a, 0xffffff];
 
 const shade = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
@@ -823,39 +824,150 @@ export function eggCrate() {
 /** Emplacements des cageots devant la réserve [x, z, y, rotation] (remplis selon le stock). */
 export type CrateSpot = [number, number, number, number];
 
+// Une seule famille, du garde-manger à la maison des œufs (et la même que les pondoirs) : planches
+// claires, poteaux sombres, toit de bardeaux bruns. Chaque niveau reprend le précédent en un peu plus
+// grand et y ajoute son équipement. Les quatre côtés sont finis : le joueur peut tourner la réserve.
+const BARN_A = C.woodLight;
+const BARN_B = 0xdcb27c;
+const BARN_CORE = 0x8a5d36;
+const SHINGLE_A = 0x8a6a4a;
+const SHINGLE_B = 0x7d5f42;
+const SHINGLE_RIDGE = 0x6b4f37;
+
+interface Barn {
+  x0: number;
+  x1: number;
+  zb: number;
+  zf: number;
+  /** Hauteur du soubassement de pierre, des murs, et du faîtage au-dessus des murs. */
+  plinth: number;
+  H: number;
+  rise: number;
+  over?: number;
+  n?: number;
+}
+/** La grange à œufs : soubassement, murs de planches et pignons sur les quatre côtés, toit de bardeaux. */
+function eggBarn(parts: Parts, o: Barn): Roof {
+  const w = o.x1 - o.x0;
+  const d = o.zf - o.zb;
+  const cx = (o.x0 + o.x1) / 2;
+  const cz = (o.zb + o.zf) / 2;
+  const [hw, hd] = [w / 2, d / 2];
+  parts.push(box(w + 0.06, o.plinth, d + 0.06, STONE, [cx, o.plinth / 2, cz]));
+  parts.push(box(w, o.H - o.plinth, d, BARN_CORE, [cx, (o.plinth + o.H) / 2, cz]));
+  for (const ry of [0, Math.PI]) {
+    const sub: Parts = [];
+    boardsZ(sub, -hw, hw, o.plinth, o.H, hd, BARN_A, BARN_B, 0.16);
+    boardsX(sub, -hd, hd, o.plinth, o.H, hw, BARN_A, BARN_B, 0.16);
+    gableBoardsX(sub, -hd, hd, o.H, o.rise, hw, BARN_A, BARN_B, 0.16);
+    if (o.plinth > 0.12) stones(sub, -hw - 0.03, hw + 0.03, -hd - 0.03, hd + 0.03, o.plinth);
+    for (const s of [-1, 1]) sub.push(box(0.07, o.H - o.plinth, 0.07, C.woodDark, [s * hw, (o.plinth + o.H) / 2, hd]));
+    sub.push(box(w + 0.06, 0.06, 0.05, C.woodDark, [0, o.H - 0.03, hd + 0.025]));
+    place(parts, sub, cx, 0, cz, ry);
+  }
+  return gableRoof(parts, { cx, cz, y: o.H, w, d, h: o.rise, over: o.over ?? 0.13, side: 0.12, a: SHINGLE_A, b: SHINGLE_B, n: o.n ?? 5, ridge: SHINGLE_RIDGE, rive: C.woodDark, gable: BARN_A });
+}
+
+/** Panneau de persiennes (l'air circule), sur un mur tourné de `ry` (0 : façade, π/2 : côté +x). */
+function louvre(parts: Parts, x: number, y: number, z: number, w: number, h: number, ry = 0) {
+  const sub: Parts = [box(w + 0.06, h + 0.06, 0.03, C.woodDark, [0, 0, 0.036]), box(w, h, 0.02, 0x4a3324, [0, 0, 0.045])];
+  const n = Math.max(3, Math.round(h / 0.065));
+  for (let i = 0; i < n; i++) sub.push(box(w, 0.03, 0.03, BARN_A, [0, -h / 2 + ((i + 0.5) * h) / n, 0.062], [0.5, 0, 0]));
+  for (const s of [-1, 1]) sub.push(box(0.035, h + 0.07, 0.05, C.woodDark, [s * (w / 2 + 0.017), 0, 0.05]));
+  place(parts, sub, x, y, z, ry);
+}
+
+/** Porte de planches à barres et écharpe, pentures de fer (bas en y0, sur la façade z). */
+function plankDoor(parts: Parts, x: number, y0: number, z: number, w: number, h: number, flip: 1 | -1 = 1) {
+  const dz = z + 0.022;
+  parts.push(box(w, h, 0.03, C.wood, [x, y0 + h / 2, dz + 0.012]));
+  const [lo, hi] = [y0 + h * 0.22, y0 + h * 0.81];
+  for (const y of [lo, hi]) parts.push(box(w * 0.91, 0.06, 0.02, C.woodDark, [x, y, dz + 0.035]));
+  const [bw, bh] = [w * 0.77, hi - lo - 0.02];
+  parts.push(box(0.05, Math.hypot(bw, bh) - 0.03, 0.02, C.woodDark, [x, (lo + hi) / 2, dz + 0.035], [0, 0, -flip * Math.atan2(bw, bh)]));
+  for (const y of [lo, hi]) parts.push(box(w * 0.4, 0.025, 0.02, IRON, [x - flip * w * 0.27, y, dz + 0.048]));
+  parts.push(sph(0.022, 6, 4, IRON, [x + flip * w * 0.39, y0 + h * 0.5, dz + 0.04]));
+}
+
+/** Grande porte coulissante sur son rail : mêmes planches et mêmes écharpes que la petite. */
+function slidingDoor(parts: Parts, x: number, y0: number, z: number, w: number, h: number) {
+  parts.push(box(w + 0.1, h + 0.05, 0.03, C.woodDark, [x, y0 + h / 2 + 0.01, z + 0.03]));
+  const n = Math.max(3, Math.round(w / 0.12));
+  for (let i = 0; i < n; i++) parts.push(box(w / n - 0.012, h - 0.02, 0.03, i % 3 === 1 ? 0xc98f52 : C.wood, [x - w / 2 + ((i + 0.5) * w) / n, y0 + h / 2, z + 0.055]));
+  const [lo, hi] = [y0 + 0.07, y0 + h - 0.08];
+  for (const y of [lo, (lo + hi) / 2, hi]) parts.push(box(w - 0.02, 0.055, 0.02, C.woodDark, [x, y, z + 0.078]));
+  const bh = (hi - lo) / 2 - 0.05;
+  for (const [y, s] of [
+    [(lo * 3 + hi) / 4, 1],
+    [(lo + hi * 3) / 4, -1],
+  ])
+    parts.push(box(0.04, Math.hypot(w - 0.12, bh), 0.018, C.woodDark, [x, y, z + 0.077], [0, 0, s * Math.atan2(w - 0.12, bh)]));
+  parts.push(box(w * 1.3, 0.028, 0.03, IRON, [x, y0 + h + 0.055, z + 0.085]));
+  for (const s of [-1, 1]) {
+    parts.push(cyl(0.03, 0.03, 0.02, 10, IRON, [x + s * w * 0.32, y0 + h + 0.06, z + 0.108], [Math.PI / 2, 0, 0]));
+    parts.push(box(0.03, 0.1, 0.014, IRON, [x + s * w * 0.32, y0 + h + 0.005, z + 0.1]));
+  }
+  parts.push(box(0.025, 0.16, 0.03, IRON, [x + w * 0.38, y0 + h * 0.42, z + 0.1]));
+}
+
+/** Petit auvent de bardeaux sur ses jambes de force, au-dessus d'une porte (de xa à xb). */
+function hood(parts: Parts, xa: number, xb: number, y: number, z: number, depth: number) {
+  const drop = depth * 0.42;
+  shedRoof(parts, { x0: xa, x1: xb, z0: z, z1: z + depth, y0: y, y1: y - drop, a: SHINGLE_A, b: SHINGLE_B, n: depth > 0.3 ? 3 : 2 });
+  parts.push(box(xb - xa + 0.02, 0.045, 0.03, C.woodDark, [(xa + xb) / 2, y - drop - 0.01, z + depth]));
+  const L = Math.hypot(depth * 0.8, 0.24);
+  for (const x of [xa + 0.05, xb - 0.05]) parts.push(box(0.04, L, 0.04, C.woodDark, [x, y - drop - 0.1, z + depth * 0.42], [Math.atan2(depth * 0.8, 0.24), 0, 0]));
+}
+
+/** Groupe froid dans son coffre de bois, contre un mur tourné vers +x (ventilateur, tuyaux de cuivre). */
+function coldUnit(parts: Parts, x1: number, z: number, y = 0.1) {
+  parts.push(box(0.22, 0.44, 0.44, 0xd7dce2, [x1 + 0.13, y + 0.22, z]));
+  for (const s of [-1, 1]) parts.push(box(0.26, 0.5, 0.05, C.woodDark, [x1 + 0.14, y + 0.25, z + s * 0.235]));
+  parts.push(box(0.29, 0.035, 0.58, SHINGLE_A, [x1 + 0.14, y + 0.52, z], [0, 0, -0.16]));
+  parts.push(cyl(0.155, 0.155, 0.03, 16, 0x2a2f3a, [x1 + 0.245, y + 0.23, z], [0, 0, Math.PI / 2]));
+  for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) parts.push(box(0.01, 0.29, 0.016, 0xb7c0c7, [x1 + 0.264, y + 0.23, z], [a, 0, 0]));
+  for (const [dz, c] of [
+    [-0.08, 0xc98a55],
+    [0.0, 0xb7c0c7],
+  ] as const)
+    parts.push(cyl(0.018, 0.018, 0.24, 6, c, [x1 + 0.045, y + 0.64, z + dz]));
+}
+
+/** Lanternon d'aération à cheval sur le faîtage, coiffé des mêmes bardeaux. */
+function ridgeVent(parts: Parts, x: number, ridgeY: number, cz: number, w: number) {
+  const y = ridgeY - 0.12;
+  parts.push(box(w, 0.32, 0.34, BARN_CORE, [x, y + 0.16, cz]));
+  for (const ry of [0, Math.PI]) {
+    const sub: Parts = [];
+    for (let k = 0; k < 3; k++) sub.push(box(w - 0.06, 0.02, 0.05, BARN_A, [0, 0.13 + k * 0.065, 0.178], [0.6, 0, 0]), box(0.05, 0.02, 0.26, BARN_A, [w / 2 + 0.01, 0.13 + k * 0.065, 0], [0, 0, -0.6]));
+    for (const s of [-1, 1]) sub.push(box(0.045, 0.32, 0.045, C.woodDark, [s * (w / 2 - 0.01), 0.16, 0.165]));
+    place(parts, sub, x, y, cz, ry);
+  }
+  return gableRoof(parts, { cx: x, cz, y: y + 0.32, w, d: 0.34, h: 0.15, over: 0.07, side: 0.07, a: SHINGLE_A, b: SHINGLE_B, n: 2, ridge: SHINGLE_RIDGE, rive: C.woodDark, gable: BARN_A });
+}
+
+/** Boîtier du thermomètre : un petit écran qui s'allume le soir. */
+function thermometer(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z: number) {
+  parts.push(box(0.19, 0.13, 0.03, 0x2a2f3a, [x, y, z + 0.034]));
+  windows.push(glassPane(0.14, 0.08, [x, y, z + 0.052], 0, 0.012));
+}
+
+/** Palette de bois sous les cageots. */
+function pallet(parts: Parts, x: number, z: number, w: number, d: number, y = 0.04) {
+  for (const k of [-1, 0, 1]) parts.push(box(0.07, 0.05, d, BARN_CORE, [x + k * (w / 2 - 0.045), y + 0.025, z]));
+  for (let i = 0; i < 4; i++) parts.push(box(w, 0.022, d / 4 - 0.02, i % 2 ? 0xc98f52 : C.wood, [x, y + 0.06, z - d / 2 + ((i + 0.5) * d) / 4]));
+}
+
 /** Niveau 1 — garde-manger en planches, porte à écharpe, aération, lanterne, petite table. */
 export function storeLarder(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const x0 = 0.35;
-  const x1 = 1.65;
-  const zb = 0.25;
   const zf = 1.35;
-  const y0 = 0.08;
-  const y1 = 0.98;
-  parts.push(box(x1 - x0 + 0.06, y0, zf - zb + 0.06, STONE, [1, y0 / 2, (zb + zf) / 2]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, 0x8a5d36, [1, (y0 + y1) / 2, (zb + zf) / 2]));
-  boardsZ(parts, x0, x1, y0, y1, zf, C.woodLight, 0xdcb27c, 0.16);
-  boardsX(parts, zb, zf, y0, y1, x1, C.woodLight, 0xdcb27c, 0.16);
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.06, y1 - y0, 0.06, C.woodDark, [x, (y0 + y1) / 2, z]));
-  gableRoof(parts, { cx: 1, cz: (zb + zf) / 2, y: y1, w: x1 - x0, d: zf - zb, h: 0.44, over: 0.13, side: 0.12, a: 0x8a6a4a, b: 0x7d5f42, n: 5, ridge: 0x6b4f37, rive: C.woodDark, gable: C.woodLight });
-  // porte à barres et écharpe, pentures
-  const dz = zf + 0.022;
-  parts.push(box(0.44, 0.74, 0.03, C.wood, [0.78, y0 + 0.37, dz + 0.012]));
-  for (const y of [0.24, 0.68]) parts.push(box(0.4, 0.06, 0.02, C.woodDark, [0.78, y, dz + 0.035]));
-  parts.push(box(0.05, 0.56, 0.02, C.woodDark, [0.78, 0.46, dz + 0.035], [0, 0, -Math.atan2(0.34, 0.42)]));
-  for (const y of [0.24, 0.68]) parts.push(box(0.18, 0.025, 0.02, IRON, [0.66, y, dz + 0.048]));
-  parts.push(sph(0.022, 6, 4, IRON, [0.95, 0.46, dz + 0.04]));
-  // aération à lames
-  parts.push(box(0.3, 0.26, 0.03, C.woodDark, [1.33, 0.68, dz + 0.012]));
-  for (let i = 0; i < 4; i++) parts.push(box(0.25, 0.028, 0.03, C.woodLight, [1.33, 0.59 + i * 0.06, dz + 0.03], [0.5, 0, 0]));
-  lantern(parts, windows, 1.1, 0.86, dz);
+  eggBarn(parts, { x0: 0.35, x1: 1.65, zb: 0.25, zf, plinth: 0.08, H: 0.98, rise: 0.44 });
+  plankDoor(parts, 0.78, 0.08, zf, 0.44, 0.74);
+  louvre(parts, 1.33, 0.68, zf, 0.25, 0.22);
+  lantern(parts, windows, 1.08, 0.86, zf + 0.022);
+  louvre(parts, 1.65, 0.62, 0.8, 0.3, 0.22, Math.PI / 2);
   // petite table où l'on pose les cageots
-  parts.push(box(0.62, 0.04, 0.42, C.wood, [1.42, 0.3, 1.66]));
-  for (const x of [1.15, 1.69]) for (const z of [1.49, 1.83]) parts.push(box(0.04, 0.27, 0.04, C.woodDark, [x, 0.165, z]));
+  crateTable(parts, 1.42, 1.66, 0.62, [0.3]);
   return [
     [1.26, 1.66, 0.32, 0],
     [1.58, 1.66, 0.32, 0],
@@ -866,392 +978,259 @@ export function storeLarder(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
   ];
 }
 
-/** Niveau 2 — cellier à persiennes (l'air circule), double porte grillagée, étagère à cageots. */
+/** La table du garde-manger ; un plateau de plus à chaque hauteur donnée, elle devient étagère. */
+function crateTable(parts: Parts, x: number, z: number, w: number, tops: number[]) {
+  const h = tops[tops.length - 1];
+  for (const y of tops) parts.push(box(w, 0.04, 0.42, C.wood, [x, y, z]));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box(0.04, h - 0.03, 0.04, C.woodDark, [x + sx * (w / 2 - 0.04), 0.03 + (h - 0.03) / 2, z + sz * 0.17]));
+}
+
+/**
+ * Niveau 2 — le garde-manger qui a grandi : mêmes planches, même toit, mais deux portes au lieu d'une,
+ * de grandes persiennes sur la façade et le côté, et la table devient une étagère à deux plateaux.
+ */
 export function storeVented(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const x0 = 0.2;
-  const x1 = 1.8;
-  const zb = 0.2;
-  const zf = 1.3;
-  const y0 = 0.1;
-  const y1 = 1.1;
-  const cz = (zb + zf) / 2;
-  parts.push(box(x1 - x0 + 0.06, y0, zf - zb + 0.06, STONE, [1, y0 / 2, cz]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, 0x5b3d26, [1, (y0 + y1) / 2, cz]));
-  // persiennes : lames inclinées sur la façade (de part et d'autre de la porte) et le côté
-  for (let y = y0 + 0.07; y < y1 - 0.03; y += 0.085) {
-    for (const [a, b] of [
-      [x0, 0.43],
-      [1.07, x1],
-    ])
-      parts.push(box(b - a, 0.06, 0.03, C.woodLight, [(a + b) / 2, y, zf + 0.012], [0.45, 0, 0]));
-    parts.push(box(0.03, 0.06, zf - zb, C.woodLight, [x1 + 0.012, y, cz], [0, 0, -0.45]));
-  }
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.065, y1 - y0, 0.065, C.woodDark, [x, (y0 + y1) / 2, z]));
-  parts.push(box(x1 - x0 + 0.04, 0.06, 0.05, C.woodDark, [1, y1 - 0.03, zf + 0.02]));
-  gableRoof(parts, { cx: 1, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.46, over: 0.14, side: 0.12, a: 0xc0573f, b: 0xb04c36, n: 6, ridge: 0x9c4433, rive: C.woodDark, gable: C.woodLight });
-  // double porte à moustiquaires
-  for (const [x, s] of [
-    [0.6, -1],
-    [0.9, 1],
-  ] as const) {
-    parts.push(box(0.29, 0.84, 0.035, C.wood, [x, y0 + 0.42, zf + 0.02]));
-    parts.push(box(0.19, 0.26, 0.02, 0x3a3f4a, [x, 0.72, zf + 0.04]));
-    for (let i = 1; i < 4; i++) {
-      parts.push(box(0.008, 0.26, 0.012, 0x8e939b, [x - 0.095 + i * 0.0475, 0.72, zf + 0.052]));
-      parts.push(box(0.19, 0.008, 0.012, 0x8e939b, [x, 0.72 - 0.13 + i * 0.065, zf + 0.052]));
-    }
-    parts.push(box(0.2, 0.04, 0.02, C.woodDark, [x, 0.36, zf + 0.04]));
-    parts.push(box(0.03, 0.1, 0.03, IRON, [x - s * 0.11, 0.5, zf + 0.05]));
-  }
-  // étagère à cageots à droite de la porte
-  for (const x of [1.42, 2.0]) for (const z of [1.5, 1.88]) parts.push(box(0.04, 1.0, 0.04, C.woodDark, [x, 0.5, z]));
-  for (const y of [0.25, 0.5, 0.75, 1.0]) parts.push(box(0.62, 0.03, 0.42, C.woodLight, [1.71, y, 1.69]));
-  parts.push(box(0.62, 0.06, 0.03, C.woodDark, [1.71, 1.04, 1.9]));
-  void windows;
-  const R = Math.PI / 2;
+  const zf = 1.36;
+  eggBarn(parts, { x0: 0.24, x1: 1.76, zb: 0.2, zf, plinth: 0.1, H: 1.06, rise: 0.48 });
+  plankDoor(parts, 0.55, 0.1, zf, 0.33, 0.78);
+  plankDoor(parts, 0.89, 0.1, zf, 0.33, 0.78, -1);
+  louvre(parts, 1.42, 0.7, zf, 0.44, 0.4);
+  louvre(parts, 1.76, 0.62, 0.78, 0.6, 0.42, Math.PI / 2);
+  louvre(parts, 0.24, 0.62, 0.78, 0.6, 0.42, -Math.PI / 2);
+  lantern(parts, windows, 1.13, 0.92, zf + 0.022);
+  crateTable(parts, 1.5, 1.7, 0.72, [0.22, 0.52]);
   return [
-    [1.56, 1.69, 0.265, R],
-    [1.86, 1.69, 0.265, R],
-    [1.56, 1.69, 0.515, R],
-    [1.86, 1.69, 0.515, R],
-    [1.56, 1.69, 0.765, R],
-    [1.86, 1.69, 0.765, R],
-  ];
-}
-
-/** Niveau 3 — chambre froide : panneaux isolés, porte inox, groupe froid, palette de cageots. */
-export function storeCold(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const x0 = 0.15;
-  const x1 = 1.65;
-  const zb = 0.15;
-  const zf = 1.4;
-  const y0 = 0.12;
-  const y1 = 1.32;
-  const cz = (zb + zf) / 2;
-  const cx = (x0 + x1) / 2;
-  parts.push(box(x1 - x0 + 0.08, y0, zf - zb + 0.08, 0x9aa0a6, [cx, y0 / 2, cz]));
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, 0xf4f6f8, [cx, (y0 + y1) / 2, cz]));
-  for (let x = x0 + 0.3; x < x1 - 0.1; x += 0.3) parts.push(box(0.018, y1 - y0, 0.014, 0xdde2e8, [x, (y0 + y1) / 2, zf + 0.007]));
-  for (let z = zb + 0.31; z < zf - 0.1; z += 0.31) parts.push(box(0.014, y1 - y0, 0.018, 0xdde2e8, [x1 + 0.007, (y0 + y1) / 2, z]));
-  for (const [x, z] of [
-    [x0, zf],
-    [x1, zf],
-    [x1, zb],
-  ])
-    parts.push(box(0.05, y1 - y0, 0.05, 0xc9ced4, [x, (y0 + y1) / 2, z]));
-  parts.push(box(x1 - x0 + 0.1, 0.08, zf - zb + 0.1, 0xdfe3e8, [cx, y1 + 0.04, cz]));
-  parts.push(box(x1 - x0 + 0.12, 0.05, 0.05, 0xb9c1ca, [cx, y1 + 0.1, zf + 0.04]));
-  // porte inox, poignée, plaque « froid », écran du thermomètre
-  parts.push(box(0.58, 0.96, 0.03, 0x9aa3ad, [0.6, y0 + 0.48, zf + 0.015]));
-  parts.push(box(0.5, 0.9, 0.03, 0xc9d1d9, [0.6, y0 + 0.46, zf + 0.035]));
-  parts.push(box(0.05, 0.24, 0.05, FRAME_DARK, [0.8, 0.62, zf + 0.07]));
-  parts.push(box(0.14, 0.035, 0.05, FRAME_DARK, [0.75, 0.66, zf + 0.09]));
-  parts.push(box(0.2, 0.2, 0.02, C.blue, [0.6, 0.94, zf + 0.06]));
-  for (const a of [0, Math.PI / 3, -Math.PI / 3]) parts.push(box(0.15, 0.02, 0.01, C.white, [0.6, 0.94, zf + 0.073], [0, 0, a]));
-  parts.push(box(0.17, 0.11, 0.02, 0x2a2f3a, [1.08, 0.94, zf + 0.012]));
-  windows.push(glassPane(0.13, 0.07, [1.08, 0.94, zf + 0.024], 0, 0.012));
-  // groupe froid sur le côté, avec son ventilateur et ses tuyaux
-  parts.push(box(0.3, 0.5, 0.62, 0xd7dce2, [x1 + 0.17, 0.42, cz]));
-  parts.push(cyl(0.17, 0.17, 0.03, 14, 0x2a2f3a, [x1 + 0.33, 0.42, cz], [0, 0, Math.PI / 2]));
-  for (const a of [0, Math.PI / 4, Math.PI / 2, -Math.PI / 4]) parts.push(box(0.01, 0.33, 0.016, 0xb7c0c7, [x1 + 0.345, 0.42, cz], [a, 0, 0]));
-  for (const [z, c] of [
-    [cz - 0.2, 0xc98a55],
-    [cz - 0.12, 0xb7c0c7],
-  ] as const)
-    parts.push(cyl(0.022, 0.022, 0.3, 6, c, [x1 + 0.1, 0.8, z]));
-  // palette de cageots devant la porte
-  parts.push(box(0.76, 0.1, 0.54, C.wood, [1.42, 0.1, 1.73]));
-  for (const x of [1.16, 1.42, 1.68]) parts.push(box(0.08, 0.06, 0.55, 0x8a5d36, [x, 0.07, 1.73]));
-  return [
-    [1.26, 1.61, 0.15, 0],
-    [1.6, 1.61, 0.15, 0],
-    [1.26, 1.86, 0.15, 0],
-    [1.6, 1.86, 0.15, 0],
-    [1.26, 1.61, 0.32, 0],
-    [1.6, 1.61, 0.32, 0],
-  ];
-}
-
-/** Niveau 4 — entrepôt réfrigéré : bardage nervuré, rideau métallique, quai, groupes froids. */
-export function storeWarehouse(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const x0 = 0.08;
-  const x1 = 1.92;
-  const zb = 0.08;
-  const zf = 1.38;
-  const y0 = 0.1;
-  const y1 = 1.5;
-  const cz = (zb + zf) / 2;
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, 0xeef1f4, [1, (y0 + y1) / 2, cz]));
-  parts.push(box(x1 - x0 + 0.02, 0.14, zf - zb + 0.02, 0x6b7280, [1, y0 + 0.07, cz]));
-  for (let x = x0 + 0.1; x < x1 - 0.04; x += 0.1) if (x < 0.8 || x > 1.7) parts.push(box(0.03, y1 - y0 - 0.14, 0.02, 0xd9dee4, [x, (y0 + y1 + 0.14) / 2, zf + 0.01]));
-  for (let z = zb + 0.1; z < zf - 0.04; z += 0.1) if (z < 0.24 || z > 0.78) parts.push(box(0.02, y1 - y0 - 0.14, 0.03, 0xd9dee4, [x1 + 0.01, (y0 + y1 + 0.14) / 2, z]));
-  // rideau métallique et son coffre
-  parts.push(box(0.9, 1.0, 0.03, FRAME_DARK, [1.25, y0 + 0.5, zf + 0.015]));
-  for (let i = 0; i < 15; i++) parts.push(box(0.8, 0.055, 0.03, i % 2 ? 0xc9ced4 : 0xb7bec6, [1.25, y0 + 0.04 + i * 0.062, zf + 0.035]));
-  parts.push(box(0.92, 0.12, 0.1, 0x9aa3ad, [1.25, y0 + 1.04, zf + 0.05]));
-  lantern(parts, windows, 1.25, 1.27, zf);
-  parts.push(box(x1 - x0 + 0.02, 0.15, 0.03, C.blue, [1, y1 - 0.12, zf + 0.025]));
-  parts.push(box(x1 - x0 + 0.02, 0.025, 0.035, C.white, [1, y1 - 0.2, zf + 0.03]));
-  // porte de service bleue sur le côté
-  parts.push(box(0.03, 0.82, 0.44, C.blue, [x1 + 0.02, y0 + 0.41, 0.51]));
-  parts.push(box(0.04, 0.04, 0.1, IRON, [x1 + 0.04, 0.5, 0.65]));
-  gableRoof(parts, { cx: 1, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.22, over: 0.08, side: 0.06, a: 0xa7b0b9, b: 0x97a0a9, style: 'ribs', ridge: 0x7f8993, rive: 0x7f8993, gable: 0xeef1f4 });
-  // groupes froids sur le toit
-  for (const ux of [0.55, 1.45]) {
-    parts.push(box(0.46, 0.2, 0.42, 0xdfe3e8, [ux, y1 + 0.27, cz]));
-    parts.push(cyl(0.15, 0.15, 0.03, 14, 0x2a2f3a, [ux, y1 + 0.385, cz]));
-    for (const a of [0, Math.PI / 2]) parts.push(box(0.3, 0.012, 0.016, 0xb7c0c7, [ux, y1 + 0.405, cz], [0, a, 0]));
-  }
-  // quai de chargement
-  parts.push(box(x1 - x0, 0.24, 0.5, 0xc9c9c4, [1, 0.12, zf + 0.25]));
-  parts.push(box(x1 - x0, 0.03, 0.06, 0xf0c94a, [1, 0.245, zf + 0.47]));
-  for (const x of [0.95, 1.55]) parts.push(box(0.1, 0.14, 0.06, 0x2b2b31, [x, 0.13, zf + 0.52]));
-  return [
-    [0.3, 1.52, 0.24, 0],
-    [0.64, 1.52, 0.24, 0],
-    [0.3, 1.76, 0.24, 0],
-    [0.64, 1.76, 0.24, 0],
-    [0.3, 1.52, 0.41, 0],
-    [0.64, 1.52, 0.41, 0],
+    [1.32, 1.7, 0.24, 0],
+    [1.68, 1.7, 0.24, 0],
+    [1.32, 1.7, 0.54, 0],
+    [1.68, 1.7, 0.54, 0],
+    [0.5, 1.72, 0.05, 0.2],
+    [0.5, 1.72, 0.22, 0.25],
+    [1.5, 1.7, 0.71, 0.06],
+    [0.5, 1.72, 0.39, 0.15],
   ];
 }
 
 /**
- * Niveau 5 — plateforme frigorifique (dessinée sur 3 × 2, plus longue que les autres) : grand
- * volume en panneaux isolants, bandeau bleu, trois quais de chargement (portes sectionnelles, sas
- * d'étanchéité, butoirs, niveleurs), quai surélevé où s'empilent les palettes de cageots, groupes
- * froids et tuyauteries sur le toit, bureau d'expédition vitré au bout, porte de service.
+ * Niveau 3 — chambre froide : la même réserve sur un vrai soubassement de pierre, avec une porte
+ * isolée sous un petit auvent, un thermomètre et un groupe froid dans son coffre de bois.
+ */
+export function storeCold(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
+  const zf = 1.36;
+  const x0 = 0.12;
+  const x1 = 1.68;
+  eggBarn(parts, { x0, x1, zb: 0.16, zf, plinth: 0.2, H: 1.16, rise: 0.5 });
+  // porte isolée : les mêmes planches dans un cadre épais, longue poignée
+  parts.push(box(0.64, 0.84, 0.04, C.woodDark, [0.52, 0.62, zf + 0.03]));
+  plankDoor(parts, 0.52, 0.2, zf + 0.028, 0.55, 0.8);
+  parts.push(box(0.03, 0.26, 0.05, 0xb7c0c7, [0.72, 0.6, zf + 0.115]));
+  parts.push(box(0.7, 0.1, 0.16, STONE_DARK, [0.52, 0.09, zf + 0.1]));
+  hood(parts, 0.15, 0.89, 1.14, zf + 0.02, 0.24);
+  thermometer(parts, windows, 1.05, 0.52, zf);
+  louvre(parts, 1.4, 0.72, zf, 0.36, 0.36);
+  lantern(parts, windows, 1.05, 0.84, zf + 0.022);
+  louvre(parts, x0, 0.72, 0.76, 0.6, 0.36, -Math.PI / 2);
+  coldUnit(parts, x1 + 0.022, 0.76);
+  pallet(parts, 1.4, 1.73, 0.76, 0.46);
+  return [
+    [1.22, 1.62, 0.11, 0],
+    [1.58, 1.62, 0.11, 0],
+    [1.22, 1.85, 0.11, 0],
+    [1.58, 1.85, 0.11, 0],
+    [1.22, 1.62, 0.28, 0],
+    [1.58, 1.62, 0.28, 0],
+    [1.22, 1.85, 0.28, 0],
+    [1.4, 1.62, 0.45, 0],
+  ];
+}
+
+/** Quai de chargement devant la façade : pierre, plancher de bois, bord et butoirs. */
+function loadingDock(parts: Parts, xa: number, xb: number, zf: number, h: number, depth: number) {
+  const w = xb - xa;
+  const cx = (xa + xb) / 2;
+  parts.push(box(w, h - 0.03, depth, STONE, [cx, (h - 0.03) / 2, zf + depth / 2]));
+  stones(parts, xa, xb, zf + 0.03, zf + depth, h - 0.03);
+  const n = Math.round(w / 0.16);
+  for (let i = 0; i < n; i++) parts.push(box(w / n - 0.01, 0.03, depth + 0.03, i % 3 === 1 ? 0xc98f52 : C.wood, [xa + ((i + 0.5) * w) / n, h - 0.015, zf + depth / 2 + 0.015]));
+  parts.push(box(w + 0.02, 0.06, 0.04, C.woodDark, [cx, h - 0.03, zf + depth + 0.03]));
+}
+
+/**
+ * Niveau 4 — entrepôt réfrigéré : la chambre froide agrandie. Même soubassement, mêmes planches, même
+ * toit ; la porte devient une grande porte coulissante sur un quai de chargement, l'auvent s'allonge,
+ * un second groupe froid et un lanternon d'aération s'ajoutent.
+ */
+export function storeWarehouse(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
+  const x0 = 0.12;
+  const x1 = 1.68;
+  const zb = 0.14;
+  const zf = 1.36;
+  const cz = (zb + zf) / 2;
+  const roof = eggBarn(parts, { x0, x1, zb, zf, plinth: 0.22, H: 1.32, rise: 0.54, n: 6 });
+  loadingDock(parts, x0, x1, zf + 0.03, 0.22, 0.44);
+  slidingDoor(parts, 1.1, 0.22, zf, 0.76, 0.76);
+  hood(parts, 0.62, 1.58, 1.28, zf + 0.02, 0.28);
+  louvre(parts, 0.33, 0.82, zf, 0.28, 0.34);
+  thermometer(parts, windows, 0.565, 0.52, zf);
+  lantern(parts, windows, 0.575, 0.84, zf + 0.022);
+  louvre(parts, x0, 0.8, cz, 0.66, 0.42, -Math.PI / 2);
+  for (const z of [cz - 0.31, cz + 0.31]) coldUnit(parts, x1 + 0.022, z);
+  louvre(parts, x1, 1.02, cz, 0.5, 0.2, Math.PI / 2);
+  ridgeVent(parts, (x0 + x1) / 2, roof.ridgeY, cz, 0.5);
+  return [
+    [0.3, 1.58, 0.22, 0],
+    [0.63, 1.58, 0.22, 0],
+    [0.3, 1.58, 0.39, 0],
+    [0.63, 1.58, 0.39, 0],
+    [0.3, 1.58, 0.56, 0.05],
+    [1.5, 1.64, 0.22, 0.1],
+    [1.5, 1.64, 0.39, 0.02],
+    [1.5, 1.64, 0.56, 0.12],
+  ];
+}
+
+/**
+ * Niveau 5 — plateforme frigorifique (dessinée sur 3 × 2) : l'entrepôt en long. Trois portes
+ * coulissantes sous un auvent continu, un quai plus long avec son escalier, le bureau d'expédition au
+ * bout, deux lanternons.
  */
 export function storeColdHub(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const x0 = 0.08;
-  const x1 = 2.45;
-  const zb = 0.1;
-  const zf = 1.25;
-  const y0 = 0.1;
-  const y1 = 1.6;
-  const cx = (x0 + x1) / 2;
+  const x0 = 0.34;
+  const x1 = 2.76;
+  const zb = 0.14;
+  const zf = 1.36;
   const cz = (zb + zf) / 2;
-  const PANEL = 0xf1f3f5;
-  const SEAM = 0xd8dde3;
-  // volume principal : panneaux isolants, soubassement, bandeau bleu, acrotère
-  parts.push(box(x1 - x0, y1 - y0, zf - zb, PANEL, [cx, (y0 + y1) / 2, cz]));
-  parts.push(box(x1 - x0 + 0.02, 0.16, zf - zb + 0.02, 0x6b7280, [cx, y0 + 0.08, cz]));
-  for (let x = x0 + 0.12; x < x1 - 0.04; x += 0.12) parts.push(box(0.025, y1 - y0 - 0.16, 0.018, SEAM, [x, (y0 + y1 + 0.16) / 2, zf + 0.01]));
-  for (let z = zb + 0.12; z < zf - 0.04; z += 0.12) parts.push(box(0.018, y1 - y0 - 0.16, 0.025, SEAM, [x1 + 0.01, (y0 + y1 + 0.16) / 2, z]));
-  parts.push(box(x1 - x0 + 0.03, 0.17, 0.035, C.blue, [cx, y1 - 0.16, zf + 0.03]));
-  parts.push(box(0.035, 0.17, zf - zb + 0.03, C.blue, [x1 + 0.03, y1 - 0.16, cz]));
-  parts.push(box(x1 - x0 + 0.03, 0.03, 0.04, 0xffffff, [cx, y1 - 0.26, zf + 0.035]));
-  parts.push(box(x1 - x0 + 0.06, 0.08, zf - zb + 0.06, 0xdfe3e8, [cx, y1 + 0.04, cz]));
-  parts.push(box(x1 - x0 - 0.04, 0.03, zf - zb - 0.04, 0xb9c0c8, [cx, y1 + 0.02, cz]));
-  // trois quais : portes sectionnelles, sas d'étanchéité noirs, butoirs, niveleurs
-  const docks = [0.5, 1.2, 1.9];
-  for (const dx of docks) {
-    parts.push(box(0.56, 0.86, 0.06, 0x23262c, [dx, y0 + 0.62, zf + 0.03]));
-    parts.push(box(0.5, 0.06, 0.08, 0x23262c, [dx, y0 + 1.07, zf + 0.05]));
-    for (const s2 of [-1, 1]) parts.push(box(0.05, 0.86, 0.08, 0x23262c, [dx + s2 * 0.27, y0 + 0.62, zf + 0.05]));
-    for (let i = 0; i < 7; i++) parts.push(box(0.44, 0.105, 0.03, i % 2 ? 0xd6dbe0 : 0xc6ccd3, [dx, y0 + 0.24 + i * 0.112, zf + 0.075]));
-    parts.push(box(0.12, 0.05, 0.02, 0x9aa3ad, [dx, y0 + 0.3, zf + 0.095]));
-    // feux de quai et butoirs
-    parts.push(box(0.05, 0.05, 0.03, 0x48b86b, [dx - 0.34, y0 + 0.95, zf + 0.04]));
-    parts.push(box(0.05, 0.05, 0.03, 0xd9534f, [dx - 0.34, y0 + 0.89, zf + 0.04]));
-    for (const s2 of [-1, 1]) parts.push(box(0.07, 0.12, 0.06, 0x2b2b31, [dx + s2 * 0.2, 0.32, zf + 0.53]));
-    parts.push(box(0.42, 0.02, 0.42, 0x8e939b, [dx, 0.27, zf + 0.25]));
+  const roof = eggBarn(parts, { x0, x1, zb, zf, plinth: 0.22, H: 1.38, rise: 0.56, n: 6 });
+  loadingDock(parts, x0, 2.08, zf + 0.03, 0.22, 0.44);
+  const doors = [0.62, 1.2, 1.78];
+  for (const x of doors) slidingDoor(parts, x, 0.22, zf, 0.44, 0.76);
+  hood(parts, x0 + 0.02, 2.06, 1.32, zf + 0.02, 0.28);
+  for (const x of [0.91, 1.49]) lantern(parts, windows, x, 0.84, zf + 0.022);
+  // escalier du quai
+  for (let k = 0; k < 2; k++) parts.push(box(0.14, 0.13 - k * 0.06, 0.34, STONE_DARK, [2.15 + k * 0.13, (0.13 - k * 0.06) / 2, zf + 0.25]));
+  // bureau d'expédition : fenêtre fleurie en façade, porte et fenêtre au bout
+  farmWindow(parts, windows, 2.4, 0.8, zf + 0.004, 0.34, 0.34);
+  flowerBox(parts, 2.4, 0.53, zf + 0.1, 0.44, 3);
+  {
+    const sub: Parts = [];
+    plankDoor(sub, 0, 0.1, 0, 0.36, 0.78);
+    sub.push(box(0.44, 0.1, 0.14, STONE_DARK, [0, 0.05, 0.1]));
+    hood(sub, -0.26, 0.26, 1.1, 0.02, 0.2);
+    eggSign(sub, 0.28, 1.5, 0.03, C.wood);
+    place(parts, sub, x1, 0, cz + 0.28, Math.PI / 2);
   }
-  // quai surélevé, bord jaune et noir, escalier
-  parts.push(box(x1 - x0, 0.26, 0.5, 0xc9c9c4, [cx, 0.13, zf + 0.25]));
-  for (let i = 0; i < 12; i++) parts.push(box((x1 - x0) / 12 - 0.01, 0.03, 0.05, i % 2 ? 0x2b2b31 : 0xf0c94a, [x0 + ((i + 0.5) * (x1 - x0)) / 12, 0.255, zf + 0.48]));
-  for (let k = 0; k < 3; k++) parts.push(box(0.3, 0.08, 0.12, 0xb9b9b4, [x1 + 0.12, 0.04 + k * 0.08, zf + 0.42 - k * 0.12]));
-  // groupes froids, tuyauteries et grille d'aération sur le toit
-  for (const ux of [0.45, 1.05, 1.65]) {
-    parts.push(box(0.46, 0.22, 0.4, 0xdfe3e8, [ux, y1 + 0.2, cz - 0.1]));
-    for (const dz of [-0.09, 0.09]) {
-      parts.push(cyl(0.085, 0.085, 0.02, 14, 0x2a2f3a, [ux - 0.1, y1 + 0.32, cz - 0.1 + dz * 1.6]));
-      parts.push(cyl(0.085, 0.085, 0.02, 14, 0x2a2f3a, [ux + 0.1, y1 + 0.32, cz - 0.1 + dz * 1.6]));
-    }
-    parts.push(cyl(0.02, 0.02, 0.3, 8, 0xb7c0c7, [ux, y1 + 0.15, cz + 0.2], [Math.PI / 2, 0, 0]));
+  farmWindow(parts, windows, x1 + 0.004, 0.8, cz - 0.28, 0.32, 0.32, true);
+  // groupes froids sur le pignon opposé et à l'arrière
+  {
+    const sub: Parts = [];
+    for (const z of [-0.3, 0.3]) coldUnit(sub, 0.022, z);
+    place(parts, sub, x0, 0, cz, Math.PI);
   }
-  parts.push(cyl(0.025, 0.025, y1 - 0.2, 8, 0xb7c0c7, [x1 + 0.05, (y1 + 0.2) / 2, zb + 0.15]));
-  parts.push(cyl(0.025, 0.025, y1 - 0.2, 8, 0xb7c0c7, [x1 + 0.05, (y1 + 0.2) / 2, zb + 0.25]));
-  // bureau d'expédition vitré au bout (côté +x)
-  const ox0 = x1 + 0.02;
-  const ox1 = 2.95;
-  const oz0 = 0.35;
-  const oz1 = 1.3;
-  const oy = 1.05;
-  const ocx = (ox0 + ox1) / 2;
-  const ocz = (oz0 + oz1) / 2;
-  parts.push(box(ox1 - ox0, oy, oz1 - oz0, 0xe9ece8, [ocx, oy / 2, ocz]));
-  parts.push(box(ox1 - ox0 + 0.06, 0.06, oz1 - oz0 + 0.06, 0x5f6870, [ocx, oy + 0.03, ocz]));
-  windows.push(glassPane(ox1 - ox0 - 0.12, 0.34, [ocx, 0.66, oz1 + 0.012], 0, 0.02));
-  for (let i = 0; i <= 3; i++) parts.push(box(0.03, 0.4, 0.035, FRAME_DARK, [ox0 + 0.06 + (i * (ox1 - ox0 - 0.12)) / 3, 0.66, oz1 + 0.025]));
-  for (const y of [0.47, 0.85]) parts.push(box(ox1 - ox0 - 0.08, 0.03, 0.035, FRAME_DARK, [ocx, y, oz1 + 0.025]));
-  windows.push(glassPane(oz1 - oz0 - 0.4, 0.34, [ox1 + 0.012, 0.66, ocz + 0.12], Math.PI / 2, 0.02));
-  parts.push(box(0.035, 0.66, 0.26, C.blue, [ox1 + 0.02, 0.38, oz0 + 0.2]));
-  parts.push(box(0.04, 0.04, 0.06, IRON, [ox1 + 0.045, 0.4, oz0 + 0.29]));
-  parts.push(box(0.4, 0.1, 0.03, C.blue, [ocx, oy - 0.12, oz1 + 0.03]));
-  parts.push(box(0.12, 0.05, 0.02, 0xffffff, [ocx, oy - 0.12, oz1 + 0.048]));
-  lantern(parts, windows, ox1 - 0.05, 0.86, oz1);
-  // porte de service sur le volume froid, à l'arrière du bureau
-  parts.push(box(0.03, 0.82, 0.32, 0xe1e5ea, [x1 + 0.02, y0 + 0.41, zb + 0.08 + 0.16]));
-  // palettes de cageots sur le quai (remplies selon le stock), une palette posée devant
+  for (const x of [0.85, 1.55, 2.25]) louvre(parts, x, 0.84, zb, 0.44, 0.38, Math.PI);
+  for (const x of [0.95, 2.15]) ridgeVent(parts, x, roof.ridgeY, cz, 0.5);
+  // piles de cageots entre les portes, puis devant
   const spots: CrateSpot[] = [];
-  for (const dx of [0.25, 0.85, 1.55, 2.2])
-    for (const k of [0, 1, 2]) {
-      spots.push([dx - 0.08, zf + 0.2, 0.3 + k * 0.17, 0]);
-      spots.push([dx + 0.12, zf + 0.34, 0.3 + k * 0.17, 0.08]);
-    }
-  for (const dx of [0.25, 0.85, 1.55, 2.2]) parts.push(box(0.42, 0.04, 0.36, 0xc8a46f, [dx + 0.02, 0.28, zf + 0.27]));
+  for (const k of [0, 1, 2]) for (const x of [0.51, 0.91, 1.49, 1.9]) spots.push([x, zf + 0.3 + (k % 2) * 0.02, 0.22 + k * 0.17, k * 0.05]);
   return spots;
 }
 
+/** Panneau de verre à montants de bois, de xa à xb et de ya à yb, sur la façade z. */
+function glassFront(parts: Parts, windows: THREE.Mesh[], xa: number, xb: number, ya: number, yb: number, z: number, n: number) {
+  const cx = (xa + xb) / 2;
+  parts.push(box(xb - xa, yb - ya, 0.02, 0x3a332c, [cx, (ya + yb) / 2, z + 0.02]));
+  windows.push(glassPane(xb - xa - 0.02, yb - ya - 0.02, [cx, (ya + yb) / 2, z + 0.036], 0, 0.014));
+  for (let k = 0; k <= n; k++) parts.push(box(0.04, yb - ya + 0.02, 0.05, C.woodDark, [xa + (k * (xb - xa)) / n, (ya + yb) / 2, z + 0.045]));
+  for (const y of [ya, ya + (yb - ya) * 0.72, yb]) parts.push(box(xb - xa + 0.04, 0.035, 0.045, C.woodDark, [cx, y, z + 0.045]));
+}
+
 /**
- * Maison des œufs (dernier niveau du stockage), sur 3 × 2 comme la plateforme : une réserve
- * contemporaine. Grand volume froid en panneaux blancs à joints creux sur socle anthracite, toit plat
- * couvert de panneaux solaires et groupe froid ; à gauche, un bardage de lames de bois verticales
- * portant le grand logo en forme d'œuf (rétroéclairé le soir) ; au centre, la porte de quai sous un
- * auvent à LED et un bandeau vitré ; à droite, le pavillon d'accueil tout en verre, toit-plateau en
- * porte-à-faux sur un poteau fin. Devant : parvis de béton clair, jardinière de graminées, sculpture
- * d'œuf doré sur son socle, et deux palettes de cageots devant la porte (remplies selon le stock).
+ * Niveau 6 — la maison des œufs (3 × 2 aussi) : la plateforme devenue belle demeure. Mêmes planches,
+ * même pierre, mêmes bardeaux ; au centre s'avance un pavillon vitré coiffé d'un pignon à l'œuf d'or,
+ * de chaque côté une aile avec sa porte coulissante, des panneaux solaires sur le toit, des fleurs.
  */
 export function storeEggHouse(parts: Parts, windows: THREE.Mesh[]): CrateSpot[] {
-  const WHITE = 0xf5f6f8;
-  const REVEAL = 0xd9dee4;
-  const ANTH = 0x3b4049;
-  const ANTH_L = 0x5a616b;
-  const WOOD = 0xc69058;
-  const WOOD_D = 0xa9743f;
-  const CONCRETE = 0xdcd9d2;
   const GOLD = 0xe0b13f;
-  const LED = 0xfff1c8;
-  // le grand volume froid
-  const x0 = 0.1;
-  const x1 = 2.15;
-  const z0 = 0.12;
-  const z1 = 1.28;
-  const y1 = 1.32;
-  const cx = (x0 + x1) / 2;
-  const cz = (z0 + z1) / 2;
-  const W = x1 - x0;
-  const D = z1 - z0;
-  parts.push(box(W + 0.04, 0.12, D + 0.04, ANTH, [cx, 0.06, cz]));
-  parts.push(box(W, y1 - 0.12, D, WHITE, [cx, (0.12 + y1) / 2, cz]));
-  // joints creux horizontaux des panneaux (façade et pignon visible)
-  for (let y = 0.36; y < y1 - 0.1; y += 0.24) {
-    parts.push(box(W, 0.008, 0.008, REVEAL, [cx, y, z1 + 0.004]));
-    parts.push(box(0.008, 0.008, D, REVEAL, [x1 + 0.004, y, cz]));
+  const x0 = 0.13;
+  const x1 = 2.87;
+  const zb = 0.14;
+  const zf = 1.24;
+  const cx = 1.5;
+  const cz = (zb + zf) / 2;
+  const H = 1.4;
+  const rise = 0.6;
+  const roof = eggBarn(parts, { x0, x1, zb, zf, plinth: 0.22, H, rise, n: 6 });
+  // le pavillon central, en avancée : murs, vitrage sur toute la façade, pignon de bois à l'œuf d'or
+  const pw = 1.04;
+  const [px0, px1] = [cx - pw / 2, cx + pw / 2];
+  const pz = 1.52;
+  parts.push(box(pw + 0.06, 0.12, pz - zf + 0.04, STONE, [cx, 0.06, (zf + pz) / 2 + 0.01]));
+  parts.push(box(pw - 0.02, H - 0.12, pz - zf, BARN_CORE, [cx, (H + 0.12) / 2, (zf + pz) / 2]));
+  for (const ry of [0, Math.PI]) {
+    const sub: Parts = [];
+    boardsX(sub, -(pz - zf) / 2, (pz - zf) / 2, 0.12, H, pw / 2 - 0.012, BARN_A, BARN_B, 0.14);
+    place(parts, sub, cx, 0, (zf + pz) / 2, ry);
   }
-  // acrotère anthracite et membrane de toiture
-  parts.push(box(W + 0.06, 0.05, D + 0.06, ANTH, [cx, y1 + 0.025, cz]));
-  parts.push(box(W - 0.06, 0.012, D - 0.06, 0xb3b9c0, [cx, y1 + 0.052, cz]));
-  // bardage de bois à gauche de la façade, et le logo-œuf rétroéclairé
-  for (let x = x0 + 0.03, i = 0; x < 0.95; x += 0.05, i++) parts.push(box(0.036, y1 - 0.13, 0.03, i % 3 === 1 ? WOOD_D : WOOD, [x, (0.12 + y1) / 2 + 0.005, z1 + 0.015]));
-  parts.push(box(0.86, 0.03, 0.05, ANTH, [0.52, y1 - 0.015, z1 + 0.02]));
-  parts.push(sph(0.23, 22, 16, GOLD, [0.52, 0.76, z1 + 0.04], [0.78, 1, 0.16]));
-  const logo = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 16), GLOW);
-  logo.scale.set(0.2 * 0.78, 0.2, 0.2 * 0.18);
-  logo.position.set(0.52, 0.76, z1 + 0.055);
-  windows.push(logo);
-  // porte de quai sectionnelle sous son auvent à LED, butoirs
-  const dx = 1.5;
-  const dw = 0.84;
-  const dh = 0.84;
-  parts.push(box(dw + 0.08, dh + 0.04, 0.04, ANTH, [dx, 0.12 + dh / 2, z1 + 0.02]));
-  for (let i = 0; i < 6; i++) parts.push(box(dw - 0.04, dh / 6 - 0.012, 0.03, i % 2 ? 0xc9ced4 : 0xbcc2c9, [dx, 0.14 + (i + 0.5) * ((dh - 0.03) / 6), z1 + 0.042]));
-  windows.push(glassPane(dw - 0.16, 0.05, [dx, 0.14 + 4.5 * ((dh - 0.03) / 6), z1 + 0.06], 0, 0.012));
-  parts.push(box(0.12, 0.03, 0.02, ANTH_L, [dx, 0.3, z1 + 0.062]));
-  parts.push(box(dw + 0.24, 0.035, 0.32, ANTH, [dx, 0.12 + dh + 0.08, z1 + 0.16]));
-  parts.push(box(dw + 0.12, 0.008, 0.02, LED, [dx, 0.12 + dh + 0.06, z1 + 0.3]));
-  for (const s of [-1, 1]) parts.push(box(0.07, 0.14, 0.06, 0x23262c, [dx + s * (dw / 2 + 0.02), 0.24, z1 + 0.05]));
-  // bandeau vitré en haut de la façade, entre le bardage et le pavillon
-  windows.push(glassPane(1.1, 0.09, [1.53, y1 - 0.12, z1 + 0.008], 0, 0.012));
-  for (let k = 0; k <= 5; k++) parts.push(box(0.016, 0.11, 0.02, ANTH, [0.98 + k * 0.22, y1 - 0.12, z1 + 0.012]));
-  // toit : rangées de panneaux solaires inclinés, sur leurs pieds, et groupe froid
-  for (const pz of [0.38, 0.74])
-    for (let px = 0.32; px < 1.95; px += 0.42) {
-      const r: V3 = [0.32, 0, 0];
-      parts.push(box(0.38, 0.018, 0.3, 0x1f3a5f, [px, y1 + 0.13, pz], r));
-      parts.push(box(0.385, 0.022, 0.012, 0xc9ced4, [px, y1 + 0.13 - Math.sin(0.32) * 0.15, pz + Math.cos(0.32) * 0.15], r));
-      for (const gx of [-0.095, 0.095]) parts.push(box(0.006, 0.021, 0.29, 0x6f8db0, [px + gx, y1 + 0.13, pz], r));
-      parts.push(box(0.37, 0.021, 0.006, 0x6f8db0, [px, y1 + 0.13, pz], r));
-      // (pieds jusque sous le panneau, sans le traverser)
-      for (const sx of [-1, 1]) {
-        parts.push(box(0.02, 0.094, 0.02, ANTH_L, [px + sx * 0.16, y1 + 0.099, pz - 0.08]));
-        parts.push(box(0.02, 0.04, 0.02, ANTH_L, [px + sx * 0.16, y1 + 0.072, pz + 0.09]));
-      }
-    }
-  parts.push(box(0.5, 0.22, 0.3, 0xe8ebef, [1.72, y1 + 0.16, 1.06]));
-  for (const ux of [1.6, 1.84]) {
-    parts.push(cyl(0.09, 0.09, 0.012, 16, 0x2a2f3a, [ux, y1 + 0.275, 1.06]));
-    parts.push(cyl(0.02, 0.02, 0.014, 8, 0x9aa3ad, [ux, y1 + 0.282, 1.06]));
+  glassFront(parts, windows, px0 + 0.07, px1 - 0.07, 0.14, H - 0.1, pz, 4);
+  for (const x of [px0, px1]) parts.push(box(0.08, H, 0.08, C.woodDark, [x, H / 2, pz]));
+  // double porte vitrée : poignées dorées, seuil de pierre
+  for (const s of [-1, 1]) parts.push(box(0.018, 0.2, 0.03, GOLD, [cx + s * 0.045, 0.52, pz + 0.085]));
+  parts.push(box(0.6, 0.07, 0.18, STONE_DARK, [cx, 0.055, pz + 0.12]));
+  const gh = 0.46;
+  const gz = pz + 0.1;
+  {
+    const back = cz + ((zf - zb) / 2) * (1 - (gh + 0.1) / rise);
+    const sub: Parts = [];
+    gableRoof(sub, { cx: 0, cz: 0, y: H, w: gz - back, d: pw + 0.06, h: gh, over: 0.11, side: 0.04, a: SHINGLE_A, b: SHINGLE_B, n: 4, ridge: SHINGLE_RIDGE, rive: C.woodDark, gable: BARN_A });
+    place(parts, sub, cx, 0, (gz + back) / 2, Math.PI / 2);
+    boardsZ(parts, px0, px1, H - 0.02, (bx) => H + gh * (1 - (Math.abs(bx - cx) + 0.06) / (pw / 2 + 0.03)), gz - 0.004, BARN_A, BARN_B, 0.12);
+    parts.push(box(pw + 0.06, 0.08, 0.05, C.woodDark, [cx, H - 0.02, gz + 0.02]));
   }
-  // pavillon d'accueil tout en verre, à droite
-  const px0 = x1;
-  const px1 = 2.9;
-  const pz0 = 0.32;
-  const pz1 = 1.36;
-  const ph = 0.84;
-  const pcx = (px0 + px1) / 2;
-  const pcz = (pz0 + pz1) / 2;
-  parts.push(box(px1 - px0 + 0.02, 0.12, pz1 - pz0 + 0.04, ANTH, [pcx, 0.06, pcz]));
-  windows.push(glassPane(px1 - px0 - 0.02, ph - 0.04, [pcx, 0.12 + ph / 2, pz1 - 0.01], 0, 0.02));
-  windows.push(glassPane(pz1 - pz0 - 0.02, ph - 0.04, [px1 - 0.01, 0.12 + ph / 2, pcz], Math.PI / 2, 0.02));
-  parts.push(box(px1 - px0 - 0.04, ph, pz1 - pz0 - 0.04, 0xe9edf1, [pcx, 0.12 + ph / 2, pcz]));
-  for (let k = 0; k <= 4; k++) parts.push(box(0.022, ph, 0.03, ANTH, [px0 + 0.01 + (k * (px1 - px0 - 0.02)) / 4, 0.12 + ph / 2, pz1 + 0.002]));
-  for (let k = 0; k <= 5; k++) parts.push(box(0.03, ph, 0.022, ANTH, [px1 + 0.002, 0.12 + ph / 2, pz0 + 0.01 + (k * (pz1 - pz0 - 0.02)) / 5]));
-  for (const y of [0.13, 0.12 + ph - 0.01]) {
-    parts.push(box(px1 - px0, 0.025, 0.035, ANTH, [pcx, y, pz1 + 0.004]));
-    parts.push(box(0.035, 0.025, pz1 - pz0, ANTH, [px1 + 0.004, y, pcz]));
+  parts.push(cyl(0.15, 0.15, 0.03, 24, C.woodDark, [cx, H + gh * 0.4, gz + 0.03], [Math.PI / 2, 0, 0]));
+  parts.push(cyl(0.128, 0.128, 0.012, 24, 0xf6efe2, [cx, H + gh * 0.4, gz + 0.05], [Math.PI / 2, 0, 0]));
+  parts.push(sph(0.088, 18, 14, GOLD, [cx, H + gh * 0.4, gz + 0.056], [0.8, 1.05, 0.3]));
+  // les deux ailes : porte coulissante sous son auvent, sur son petit quai
+  for (const s of [-1, 1]) {
+    const wx = cx + s * 0.95;
+    loadingDock(parts, wx - 0.4, wx + 0.4, zf + 0.03, 0.22, 0.3);
+    slidingDoor(parts, wx, 0.22, zf, 0.52, 0.76);
+    hood(parts, wx - 0.38, wx + 0.38, 1.3, zf + 0.02, 0.26);
+    lantern(parts, windows, cx + s * 0.605, 0.82, zf + 0.022);
+    for (const t of [0.44]) solarPanel(parts, roof, cx + s * 0.96, t, 0.7, 0.44);
+    ridgeVent(parts, cx + s * 0.86, roof.ridgeY, cz, 0.44);
+    // bacs fleuris de part et d'autre de l'entrée
+    flowerBox(parts, cx + s * 0.58, 0.12, pz + 0.24, 0.36, 5 + s);
+    parts.push(box(0.4, 0.09, 0.14, STONE_DARK, [cx + s * 0.58, 0.05, pz + 0.24]));
   }
-  // porte d'entrée vitrée (verre teinté) et sa poignée
-  parts.push(box(0.2, 0.62, 0.012, 0x3d5566, [pcx + 0.05, 0.12 + 0.31, pz1 + 0.024]));
-  parts.push(box(0.012, 0.22, 0.02, 0xd9dde3, [pcx + 0.12, 0.44, pz1 + 0.038]));
-  // toit-plateau blanc en porte-à-faux, liseré doré, LED en sous-face, poteau d'angle fin
-  parts.push(box(0.86, 0.07, 1.3, WHITE, [2.56, 0.12 + ph + 0.035, 0.93]));
-  parts.push(box(0.865, 0.012, 1.305, GOLD, [2.56, 0.12 + ph + 0.06, 0.93]));
-  parts.push(box(0.76, 0.008, 0.02, LED, [2.56, 0.12 + ph - 0.004, 1.54]));
-  parts.push(cyl(0.018, 0.018, ph + 0.07, 8, ANTH, [2.95, 0.05 + (ph + 0.07) / 2, 1.52]));
-  // parvis de béton clair et ses joints
-  parts.push(box(2.96, 0.05, 0.64, CONCRETE, [1.5, 0.025, 1.66]));
-  for (let x = 0.3; x < 2.95; x += 0.4) parts.push(box(0.008, 0.004, 0.62, 0xc4c0b8, [x, 0.051, 1.66]));
-  parts.push(box(2.94, 0.004, 0.008, 0xc4c0b8, [1.5, 0.051, 1.66]));
-  // jardinière de graminées devant le bardage
-  parts.push(box(0.58, 0.16, 0.16, ANTH, [0.42, 0.13, 1.46]));
-  parts.push(box(0.54, 0.02, 0.12, 0x5a4632, [0.42, 0.205, 1.46]));
-  for (let i = 0; i < 9; i++) {
-    const gx = 0.17 + i * 0.062;
-    for (let k = 0; k < 3; k++) parts.push(cone(0.012, 0.16 + rnd(i * 3 + k) * 0.08, 3, k % 2 ? 0x6f9a48 : 0x86b257, [gx + (k - 1) * 0.015, 0.29, 1.46 + (k - 1) * 0.025], [(k - 1) * 0.25, 0, (rnd(i + k * 7) - 0.5) * 0.4]));
-    if (i % 2 === 0) parts.push(sph(0.018, 6, 4, 0x9b7fd1, [gx, 0.36 + rnd(i) * 0.04, 1.46]));
-  }
-  // sculpture d'œuf doré sur son socle blanc, près de l'entrée
-  parts.push(cyl(0.13, 0.14, 0.16, 20, WHITE, [2.66, 0.13, 1.76]));
-  parts.push(cyl(0.135, 0.135, 0.01, 20, GOLD, [2.66, 0.215, 1.76]));
-  parts.push(sph(0.11, 22, 16, GOLD, [2.66, 0.33, 1.76], [0.85, 1.15, 0.85]));
-  // deux palettes de cageots devant la porte : deux de front, deux de fond, sur trois rangs
+  // pignons et arrière : fenêtre et grandes persiennes (le froid est sous le plancher)
+  farmWindow(parts, windows, x1 + 0.004, 0.84, cz, 0.4, 0.38, true);
+  louvre(parts, x0, 0.84, cz, 0.6, 0.4, -Math.PI / 2);
+  for (const s of [-1, 0, 1]) louvre(parts, cx + s * 0.88, 0.84, zb, 0.52, 0.42, Math.PI);
+  // l'œuf d'or dans son coquetier, au sommet
+  parts.push(box(0.2, 0.1, 0.2, C.woodDark, [cx, roof.ridgeY + 0.03, cz]));
+  parts.push(cyl(0.1, 0.05, 0.07, 14, IRON, [cx, roof.ridgeY + 0.115, cz]));
+  parts.push(sph(0.12, 20, 16, GOLD, [cx, roof.ridgeY + 0.26, cz], [0.82, 1.12, 0.82]));
+  // piles de cageots sur les quais, et deux palettes devant
   const spots: CrateSpot[] = [];
-  for (const px of [1.13, 1.87]) {
-    parts.push(box(0.72, 0.075, 0.54, 0xc8a46f, [px, 0.0875, 1.64]));
-    for (const ox of [-0.17, 0.17]) for (const oz of [-0.13, 0.13]) for (const k of [0, 1, 2]) spots.push([px + ox, 1.64 + oz, 0.125 + k * 0.18, 0]);
-  }
+  for (const s of [-1, 1]) pallet(parts, cx + s * 1.13, 1.81, 0.68, 0.3);
+  for (const k of [0, 1, 2]) for (const s of [-1, 1]) for (const o of [-0.17, 0.17]) spots.push([cx + s * 1.13 + o, 1.81, 0.11 + k * 0.17, 0]);
+  for (const s of [-1, 1]) for (const k of [0, 1]) spots.push([cx + s * 1.18, zf + 0.21, 0.22 + k * 0.17, 0.04 * k]);
   return spots;
 }
 
 // ================================================================ PONDOIRS ====
-// Repères communs : bâtiment de 2 × 1, compartiments répartis sur x ∈ [0,1 ; 1,9], fond de nid
-// (paille ou tapis) à y = 0,42, poule et œufs vers z = 0,5. Le toit couvre seulement l'arrière :
-// sous l'angle de la caméra, on voit toujours la poule qui couve et les œufs.
+// Une seule famille, qui grandit pas à pas : planches de bois et toit de bardeaux bruns à tous les
+// niveaux (les mêmes que la réserve à œufs), paille dans les nids. Le niveau 2 est le pondoir simple
+// mieux équipé ; le dernier, deux pondoirs dos à dos sous un toit à deux pans.
+// Repères (nestPlan) : fond de nid à y = 0,42, poule et œufs au milieu de leur case. Le toit couvre
+// seulement l'arrière des nids : sous l'angle de la caméra, on voit la poule qui couve et les œufs.
 
-const GALVA = 0xc3cad0;
-const GALVA_DARK = 0x9aa3ab;
-const GALVA_LIGHT = 0xdfe4e8;
 const NEST_TOP = 0.42;
+const NEST_WOOD = C.wood;
+const NEST_ALT = 0xc98f52;
+const NEST_FRAME = 0x9a6a3e;
 
-/** Toit à une pente qui descend vers +z (de y0 en z0 à y1 en z1), en rangées ou nervuré. */
-function shedRoof(parts: Parts, o: { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; a: number; b: number; n?: number; style?: 'rows' | 'ribs' }) {
+/** Toit à une pente qui descend vers +z (de y0 en z0 à y1 en z1), en rangées de bardeaux. */
+function shedRoof(parts: Parts, o: { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; a: number; b: number; n?: number }) {
   const ang = Math.atan2(o.y0 - o.y1, o.z1 - o.z0);
   const L = Math.hypot(o.z1 - o.z0, o.y0 - o.y1);
   const W = o.x1 - o.x0;
@@ -1261,50 +1240,31 @@ function shedRoof(parts: Parts, o: { x0: number; x1: number; z0: number; z1: num
   const r: V3 = [ang, 0, 0];
   const [cy, cz] = at(L / 2, t / 2);
   parts.push(box(W, t, L, o.a, [cx, cy, cz], r));
-  if (o.style === 'ribs') {
-    const n = Math.max(2, Math.round(W / 0.16));
-    const [y, z] = at(L / 2, t + 0.012);
-    for (let i = 0; i <= n; i++) parts.push(box(0.035, 0.025, L, o.b, [o.x0 + 0.02 + (i * (W - 0.04)) / n, y, z], r));
-  } else {
-    const n = o.n ?? 4;
-    for (let k = 0; k < n; k++) {
-      const [y, z] = at(((k + 0.5) / n) * L, t + 0.011);
-      parts.push(box(W + 0.01, 0.022, L / n + 0.008, k % 2 ? o.b : o.a, [cx, y, z], r));
-      const [ly, lz] = at(((k + 1) / n) * L - 0.01, t + 0.024);
-      parts.push(box(W + 0.012, 0.026, 0.02, shade(o.b, 0.82), [cx, ly, lz], r));
-    }
+  const n = o.n ?? 4;
+  for (let k = 0; k < n; k++) {
+    const [y, z] = at(((k + 0.5) / n) * L, t + 0.011);
+    parts.push(box(W + 0.01, 0.022, L / n + 0.008, k % 2 ? o.b : o.a, [cx, y, z], r));
+    const [ly, lz] = at(((k + 1) / n) * L - 0.01, t + 0.024);
+    parts.push(box(W + 0.012, 0.026, 0.02, shade(o.b, 0.82), [cx, ly, lz], r));
   }
   return { at, ang, L };
 }
 
-/** Bord des compartiments (x des cloisons, de 0,1 à 1,9). */
-const nestEdges = (n: number) => Array.from({ length: n + 1 }, (_, i) => 0.1 + (i * 1.8) / n);
+/** Bord des compartiments (x des cloisons, de x0 à x1). */
+const nestEdges = (n: number, x0 = 0.1, x1 = 1.9) => Array.from({ length: n + 1 }, (_, i) => x0 + (i * (x1 - x0)) / n);
 
-interface NestStyle {
-  wood: number;
-  woodAlt: number;
-  /** Teinte des joues, cloisons et du fond (peut différer du bardage). */
-  frame: number;
-  roofA: number;
-  roofB: number;
-  roofStyle?: 'rows' | 'ribs';
-  /** Hauteur du toit au fond (z = 0,04) et à l'avant (z = 0,6). */
-  back: number;
-  front: number;
-}
-/** Caisse commune : pieds, coffre sous les nids, fond, joues, cloisons et toit. */
-function nestShell(parts: Parts, n: number, st: NestStyle) {
+/** Caisse des pondoirs à une face : pieds, coffre sous les nids, joues, cloisons et toit, finie des quatre côtés. */
+function nestShell(parts: Parts, n: number, back: number, front: number) {
   const zB = 0.12;
   const zF = 0.88;
-  const roofY = (z: number) => st.back + ((z - 0.04) / (0.6 - 0.04)) * (st.front - st.back);
-  for (const x of [0.12, 1.88]) for (const z of [0.18, 0.82]) parts.push(box(0.06, 0.15, 0.06, shade(st.frame, 0.8), [x, 0.075, z]));
+  const roofY = (z: number) => back + ((z - 0.04) / (0.6 - 0.04)) * (front - back);
+  for (const x of [0.12, 1.88]) for (const z of [0.18, 0.82]) parts.push(box(0.06, 0.15, 0.06, shade(NEST_FRAME, 0.8), [x, 0.075, z]));
   // coffre sous les nids
-  parts.push(box(1.8, 0.24, zF - zB, st.frame, [1, 0.27, (zB + zF) / 2]));
-  for (const y of [0.21, 0.33]) parts.push(box(1.8, 0.11, 0.022, y < 0.3 ? st.wood : st.woodAlt, [1, y, zF + 0.011]));
-  boardsX(parts, zB, zF, 0.15, 0.39, 1.9, st.wood, st.woodAlt, 0.19);
+  parts.push(box(1.8, 0.24, zF - zB, NEST_FRAME, [1, 0.27, (zB + zF) / 2]));
+  for (const y of [0.21, 0.33]) parts.push(box(1.8, 0.11, 0.022, y < 0.3 ? NEST_WOOD : NEST_ALT, [1, y, zF + 0.011]));
   // fond, joues et cloisons découpées en biais (le profil suit le toit)
-  parts.push(box(1.84, roofY(zB) - 0.15, 0.05, st.frame, [1, (0.15 + roofY(zB)) / 2, zB]));
-  boardsZ(parts, 0.11, 1.89, NEST_TOP, roofY(zB + 0.03) - 0.02, zB + 0.025, st.woodAlt, st.wood, 0.15);
+  parts.push(box(1.84, roofY(zB) - 0.15, 0.05, NEST_FRAME, [1, (0.15 + roofY(zB)) / 2, zB]));
+  boardsZ(parts, 0.11, 1.89, NEST_TOP, roofY(zB + 0.03) - 0.02, zB + 0.025, NEST_ALT, NEST_WOOD, 0.15);
   const side: Array<[number, number]> = [
     [zB - 0.02, 0.15],
     [zF, 0.15],
@@ -1312,8 +1272,14 @@ function nestShell(parts: Parts, n: number, st: NestStyle) {
     [0.52, roofY(0.52) - 0.01],
     [zB - 0.02, roofY(zB - 0.02) - 0.01],
   ];
-  for (const x of [0.085, 1.915]) parts.push(extrudeX(side, 0.05, st.frame, x));
-  boardsX(parts, zB, zF, 0.15, (z) => Math.min(z < 0.52 ? roofY(z) - 0.02 : 0.52 + ((zF - z) / (zF - 0.52)) * (roofY(0.52) - 0.53), 0.95), 1.94, st.wood, st.woodAlt, 0.15);
+  for (const x of [0.085, 1.915]) parts.push(extrudeX(side, 0.05, NEST_FRAME, x));
+  const top = (z: number) => Math.min(z < 0.52 ? roofY(z) - 0.02 : 0.52 + ((zF - z) / (zF - 0.52)) * (roofY(0.52) - 0.53), 0.95);
+  boardsX(parts, zB, zF, 0.15, top, 1.94, NEST_WOOD, NEST_ALT, 0.15);
+  // l'arrière et l'autre joue : les mêmes planches (on les voit quand le pondoir est tourné)
+  const sub: Parts = [];
+  boardsZ(sub, -0.93, 0.93, 0.15, roofY(zB - 0.03) - 0.03, 0.5 - zB + 0.025, NEST_WOOD, NEST_ALT, 0.17);
+  boardsX(sub, 0.5 - zF, 0.5 - zB, 0.15, (z) => top(0.5 - z), 0.94, NEST_WOOD, NEST_ALT, 0.15);
+  place(parts, sub, 1, 0, 0.5, Math.PI);
   const div: Array<[number, number]> = [
     [zB + 0.04, NEST_TOP - 0.02],
     [zF - 0.04, NEST_TOP - 0.02],
@@ -1322,95 +1288,156 @@ function nestShell(parts: Parts, n: number, st: NestStyle) {
     [zB + 0.04, roofY(zB + 0.04) - 0.03],
   ];
   const edges = nestEdges(n);
-  for (let i = 1; i < n; i++) parts.push(extrudeX(div, 0.035, st.frame, edges[i]));
-  return shedRoof(parts, { x0: 0.02, x1: 1.98, z0: 0.0, z1: 0.62, y0: roofY(0.0) + 0.02, y1: roofY(0.62) + 0.02, a: st.roofA, b: st.roofB, n: 4, style: st.roofStyle });
+  for (let i = 1; i < n; i++) parts.push(extrudeX(div, 0.035, NEST_FRAME, edges[i]));
+  return shedRoof(parts, { x0: 0.02, x1: 1.98, z0: 0.0, z1: 0.62, y0: roofY(0.0) + 0.02, y1: roofY(0.62) + 0.02, a: SHINGLE_A, b: SHINGLE_B, n: 4 });
 }
 
-/** Litière de paille : tapis, creux du nid dans chaque compartiment, brins qui dépassent. */
-function strawBed(parts: Parts, n: number) {
-  parts.push(box(1.78, 0.05, 0.7, C.straw, [1, NEST_TOP - 0.025, 0.5]));
-  const edges = nestEdges(n);
+/** Litière de paille : tapis, creux du nid dans chaque compartiment, brins qui dépassent (nids en zc, rebord en zLip). */
+function strawBed(parts: Parts, edges: number[], zc = 0.5, zLip = 0.9) {
+  const n = edges.length - 1;
+  parts.push(box(edges[n] - edges[0] - 0.02, 0.05, 2 * (zLip - 0.05 - zc), C.straw, [(edges[0] + edges[n]) / 2, NEST_TOP - 0.025, zc]));
   for (let i = 0; i < n; i++) {
     const cx = (edges[i] + edges[i + 1]) / 2;
-    parts.push(ico(0.15, 1, 0xf2d987, [cx, NEST_TOP - 0.005, 0.5], [1, 0.3, 0.95]));
-    parts.push(ico(0.1, 0, 0xe2c25c, [cx, NEST_TOP + 0.01, 0.5], [1, 0.25, 1]));
+    parts.push(ico(0.15, 1, 0xf2d987, [cx, NEST_TOP - 0.005, zc], [1, 0.3, 0.95]));
+    parts.push(ico(0.1, 0, 0xe2c25c, [cx, NEST_TOP + 0.01, zc], [1, 0.25, 1]));
     for (let k = 0; k < 7; k++) {
       const a = rnd(i * 13 + k) * Math.PI * 2;
       const r = 0.12 + rnd(i * 7 + k * 3) * 0.06;
-      parts.push(box(0.12, 0.01, 0.014, k % 2 ? 0xe9cf7a : 0xd9b85a, [cx + Math.cos(a) * r, NEST_TOP + 0.012, 0.5 + Math.sin(a) * r * 0.9], [0, a + 1.2, 0.1]));
+      parts.push(box(0.12, 0.01, 0.014, k % 2 ? 0xe9cf7a : 0xd9b85a, [cx + Math.cos(a) * r, NEST_TOP + 0.012, zc + Math.sin(a) * r * 0.9], [0, a + 1.2, 0.1]));
     }
     // brins qui pendent par-dessus le rebord
-    for (let k = 0; k < 3; k++) parts.push(box(0.013, 0.12, 0.012, 0xe9cf7a, [edges[i] + 0.06 + rnd(i * 5 + k) * (edges[i + 1] - edges[i] - 0.12), NEST_TOP - 0.02, 0.9], [0.25, 0, (rnd(k + i) - 0.5) * 0.6]));
+    for (let k = 0; k < 3; k++) parts.push(box(0.013, 0.12, 0.012, 0xe9cf7a, [edges[i] + 0.06 + rnd(i * 5 + k) * (edges[i + 1] - edges[i] - 0.12), NEST_TOP - 0.02, zLip + 0.012], [0.25, 0, (rnd(k + i) - 0.5) * 0.6]));
   }
 }
 
-/** Niveau 1 — pondoir simple : caisse de planches sur petits pieds, toit de bardeaux, perchoir. */
-export function nestSimple(parts: Parts, n: number) {
-  const st: NestStyle = { wood: C.wood, woodAlt: 0xc98f52, frame: 0x9a6a3e, roofA: 0x8a6a4a, roofB: 0x7d5f42, back: 1.0, front: 0.82 };
-  nestShell(parts, n, st);
-  strawBed(parts, n);
-  parts.push(box(1.82, 0.08, 0.035, C.woodLight, [1, NEST_TOP + 0.03, 0.89]));
-  // planche d'envol devant les nids
-  parts.push(box(1.8, 0.03, 0.13, C.plank, [1, 0.3, 1.0]));
-  for (const x of [0.2, 1.0, 1.8]) parts.push(box(0.04, 0.1, 0.12, C.woodDark, [x, 0.25, 0.94], [0.6, 0, 0]));
-}
-
-/** Niveau 2 — pondoir double peint, rideaux vichy, tiroir à œufs, toit de tuiles, perchoir rond. */
-export function nestCurtains(parts: Parts, n: number) {
-  const SAGE = 0x7fa898;
-  const st: NestStyle = { wood: SAGE, woodAlt: 0x76a090, frame: 0x5f8a79, roofA: 0xc0573f, roofB: 0xb04c36, back: 1.04, front: 0.84 };
-  const roof = nestShell(parts, n, st);
-  strawBed(parts, n);
-  parts.push(box(1.82, 0.08, 0.035, TRIM, [1, NEST_TOP + 0.03, 0.89]));
-  // rive et bandeau blancs sous le toit
-  const [ey, ez] = roof.at(roof.L, 0);
-  parts.push(box(1.98, 0.06, 0.03, TRIM, [1, ey - 0.03, ez]));
-  parts.push(box(0.03, 0.06, roof.L, TRIM, [1.99, ...roof.at(roof.L / 2, 0.02)], [roof.ang, 0, 0]));
-  // tiroir de ramassage et ses boutons
-  parts.push(box(1.7, 0.15, 0.025, shade(SAGE, 1.08), [1, 0.25, 0.905]));
-  for (const x of [0.55, 1.45]) parts.push(sph(0.025, 6, 4, TRIM, [x, 0.25, 0.93]));
-  // tringle et rideaux vichy noués de chaque côté des compartiments
-  parts.push(cyl(0.012, 0.012, 1.84, 6, 0xd9b35a, [1, 0.78, 0.9], [0, 0, Math.PI / 2]));
-  const edges = nestEdges(n);
+/** Rideaux vichy noués de chaque côté des compartiments, sur leur tringle. */
+function nestCurtain(parts: Parts, edges: number[], z: number) {
+  const n = edges.length - 1;
+  parts.push(cyl(0.012, 0.012, edges[n] - edges[0] + 0.04, 6, C.woodDark, [(edges[0] + edges[n]) / 2, 0.78, z], [0, 0, Math.PI / 2]));
   for (let i = 0; i <= n; i++)
     for (const s of [-1, 1]) {
       if ((i === 0 && s < 0) || (i === n && s > 0)) continue;
       const x = edges[i] + s * 0.06;
-      for (let r = 0; r < 4; r++)
-        for (let c = 0; c < 2; c++) parts.push(box(0.045, 0.065, 0.02, (r + c) % 2 ? 0xd9534f : 0xf6f2ea, [x - 0.0225 + c * 0.045, 0.745 - r * 0.065, 0.905]));
-      parts.push(box(0.1, 0.02, 0.03, 0xd9534f, [x, 0.55, 0.915]));
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) parts.push(box(0.045, 0.065, 0.02, (r + c) % 2 ? 0xc9574a : 0xf6f2ea, [x - 0.0225 + c * 0.045, 0.745 - r * 0.065, z + 0.005]));
+      parts.push(box(0.1, 0.02, 0.03, 0xc9574a, [x, 0.55, z + 0.015]));
     }
-  // perchoir rond sur consoles
-  parts.push(cyl(0.022, 0.022, 1.8, 8, TRIM, [1, 0.3, 1.02], [0, 0, Math.PI / 2]));
-  for (const x of [0.15, 1.0, 1.85]) parts.push(box(0.04, 0.04, 0.16, st.frame, [x, 0.29, 0.95]));
 }
 
-/** Niveau 3 — pondoir à rouleau : caisson galvanisé, tapis inclinés, tapis roulant de collecte. */
-export function nestRollaway(parts: Parts, n: number) {
-  const st: NestStyle = { wood: GALVA, woodAlt: GALVA_LIGHT, frame: GALVA_DARK, roofA: GALVA, roofB: GALVA_DARK, roofStyle: 'ribs', back: 1.02, front: 0.86 };
-  nestShell(parts, n, st);
-  // tapis de ponte verts, légèrement inclinés vers l'avant (l'œuf roule jusqu'au tapis de collecte)
-  const edges = nestEdges(n);
-  for (let i = 0; i < n; i++) {
-    const cx = (edges[i] + edges[i + 1]) / 2;
-    const w = edges[i + 1] - edges[i] - 0.05;
-    parts.push(box(w, 0.03, 0.66, 0x5f8f6a, [cx, NEST_TOP - 0.02, 0.5], [0.08, 0, 0]));
-    for (let k = 0; k < 4; k++) parts.push(box(w - 0.04, 0.008, 0.02, 0x4f7a5a, [cx, NEST_TOP - 0.002, 0.28 + k * 0.15], [0.08, 0, 0]));
-    // rabat de caoutchouc en haut de l'ouverture
-    parts.push(box(w, 0.05, 0.015, 0x3a3f4a, [cx, 0.78, 0.6]));
+/** Perchoir rond sur ses consoles, devant les nids. */
+function nestPerch(parts: Parts, xa: number, xb: number, y: number, z: number, wall: number) {
+  const cx = (xa + xb) / 2;
+  parts.push(cyl(0.022, 0.022, xb - xa, 8, C.woodLight, [cx, y, z], [0, 0, Math.PI / 2]));
+  for (const x of [xa + 0.06, cx, xb - 0.06]) parts.push(box(0.04, 0.04, z - wall + 0.02, C.woodDark, [x, y - 0.012, (z + wall) / 2 - 0.01]));
+}
+
+/** Niveau 1 — pondoir simple : caisse de planches sur petits pieds, toit de bardeaux, perchoir. */
+export function nestSimple(parts: Parts, n: number) {
+  nestShell(parts, n, 1.0, 0.82);
+  strawBed(parts, nestEdges(n));
+  parts.push(box(1.82, 0.08, 0.035, C.woodLight, [1, NEST_TOP + 0.03, 0.89]));
+  // planche d'envol devant les nids
+  parts.push(box(1.8, 0.03, 0.1, C.plank, [1, 0.3, 0.948]));
+  for (const x of [0.2, 1.0, 1.8]) parts.push(box(0.04, 0.1, 0.06, C.woodDark, [x, 0.25, 0.925], [0.5, 0, 0]));
+}
+
+/**
+ * Niveau 2 — le même pondoir, mieux équipé : un nid de plus, des poteaux d'angle et une rive sombres,
+ * des rideaux vichy pour pondre au calme, un tiroir pour ramasser les œufs, un perchoir rond.
+ */
+export function nestCurtains(parts: Parts, n: number) {
+  const roof = nestShell(parts, n, 1.04, 0.84);
+  strawBed(parts, nestEdges(n));
+  parts.push(box(1.82, 0.08, 0.035, C.woodLight, [1, NEST_TOP + 0.03, 0.89]));
+  // rive sous le toit, sur le devant et les côtés
+  const [ey, ez] = roof.at(roof.L, 0);
+  parts.push(box(1.98, 0.06, 0.03, C.woodDark, [1, ey - 0.02, ez]));
+  for (const x of [0.01, 1.99]) parts.push(box(0.03, 0.07, roof.L, C.woodDark, [x, ...roof.at(roof.L / 2, 0.02)], [roof.ang, 0, 0]));
+  for (const x of [0.085, 1.915]) parts.push(box(0.07, 0.38, 0.05, C.woodDark, [x, 0.33, 0.9]));
+  // tiroir de ramassage et ses boutons
+  parts.push(box(1.6, 0.15, 0.025, C.woodLight, [1, 0.25, 0.912]));
+  for (const x of [0.55, 1.45]) parts.push(sph(0.025, 6, 4, C.woodDark, [x, 0.25, 0.935]));
+  nestCurtain(parts, nestEdges(n), 0.9);
+  nestPerch(parts, 0.1, 1.9, 0.33, 0.975, 0.9);
+}
+
+/**
+ * Niveau 3 — grand pondoir à rouleau, sur 3 × 2 cases : deux pondoirs du niveau 2 dos à dos sous un toit
+ * à deux pans. Mêmes planches, mêmes bardeaux, mêmes rideaux et perchoirs des deux côtés ; les œufs
+ * roulent dans une gouttière à tapis jusqu'à la table de tri, au bout.
+ */
+export function nestRollaway(parts: Parts, plan: { n: number; x0: number; x1: number }) {
+  const hw = (plan.x1 - plan.x0) / 2;
+  const cx = (plan.x0 + plan.x1) / 2;
+  const zF = 0.76;
+  const EAVE = 0.52;
+  const roofY = (z: number) => 0.92 + 0.27 * (1 - Math.abs(z) / EAVE);
+  // coffre sous les nids, cloison centrale
+  parts.push(box(2 * hw, 0.24, 2 * zF, NEST_FRAME, [cx, 0.27, 1]));
+  parts.push(box(2 * hw, 0.98, 0.16, NEST_FRAME, [cx, 0.64, 1]));
+  for (const x of [plan.x0 + 0.06, cx, plan.x1 - 0.06]) for (const s of [-1, 1]) parts.push(box(0.07, 0.15, 0.07, shade(NEST_FRAME, 0.8), [x, 0.075, 1 + s * 0.7]));
+  const edges = nestEdges(plan.n, -hw, hw);
+  const cheek: Array<[number, number]> = [
+    [1 - zF, 0.15],
+    [1 + zF, 0.15],
+    [1 + zF, 0.52],
+    [1 + 0.5, roofY(0.5) - 0.02],
+    [1, roofY(0) - 0.02],
+    [1 - 0.5, roofY(0.5) - 0.02],
+    [1 - zF, 0.52],
+  ];
+  for (const x of [plan.x0 - 0.015, plan.x1 + 0.015]) parts.push(extrudeX(cheek, 0.05, NEST_FRAME, x));
+  const top = (z: number) => {
+    const a = Math.abs(z) + 0.06;
+    return a < 0.5 ? roofY(a) - 0.03 : Math.max(0.5, 0.52 + ((zF - a) / (zF - 0.5)) * (roofY(0.5) - 0.54));
+  };
+  const div: Array<[number, number]> = [
+    [0.08, NEST_TOP - 0.02],
+    [zF - 0.04, NEST_TOP - 0.02],
+    [zF - 0.04, 0.52],
+    [0.5, roofY(0.5) - 0.04],
+    [0.08, roofY(0.08) - 0.03],
+  ];
+  // les deux faces, identiques : on dessine la première, puis la même tournée d'un demi-tour
+  for (const ry of [0, Math.PI]) {
+    const sub: Parts = [];
+    for (const y of [0.21, 0.33]) sub.push(box(2 * hw, 0.11, 0.022, y < 0.3 ? NEST_WOOD : NEST_ALT, [0, y, zF + 0.011]));
+    boardsZ(sub, -hw, hw, NEST_TOP, roofY(0.12) - 0.03, 0.08, NEST_ALT, NEST_WOOD, 0.15);
+    boardsX(sub, -zF, zF, 0.15, top, hw + 0.04, NEST_WOOD, NEST_ALT, 0.16);
+    for (let i = 1; i < plan.n; i++) sub.push(extrudeX(div, 0.035, NEST_FRAME, edges[i]));
+    strawBed(sub, edges, 0.47, zF + 0.02);
+    sub.push(box(2 * hw, 0.08, 0.035, C.woodLight, [0, NEST_TOP + 0.03, zF + 0.01]));
+    for (const s of [-1, 1]) sub.push(box(0.07, 0.38, 0.05, C.woodDark, [s * (hw + 0.015), 0.33, zF + 0.02]));
+    nestCurtain(sub, edges, zF + 0.02);
+    // gouttière de bois où les œufs roulent sur leur tapis, jusqu'à la table (du côté +x du bâtiment)
+    const reach = ry ? [-hw - 0.42, hw] : [-hw, hw + 0.42];
+    const gl = reach[1] - reach[0];
+    const gx = (reach[0] + reach[1]) / 2;
+    sub.push(box(gl, 0.02, 0.13, C.woodDark, [gx, 0.35, zF + 0.09]));
+    sub.push(box(gl - 0.01, 0.01, 0.1, 0x4a4f57, [gx, 0.366, zF + 0.085]));
+    for (let x = reach[0] + 0.06; x < reach[1] - 0.03; x += 0.1) sub.push(box(0.012, 0.005, 0.1, 0x6b7280, [x, 0.373, zF + 0.085]));
+    sub.push(box(gl, 0.075, 0.02, C.woodLight, [gx, 0.375, zF + 0.16]));
+    nestPerch(sub, -hw, hw, 0.27, zF + 0.215, zF);
+    place(parts, sub, cx, 0, 1, ry);
   }
-  // gouttière et tapis de collecte le long de la façade
-  parts.push(box(1.86, 0.025, 0.14, GALVA_DARK, [1, 0.37, 0.95]));
-  parts.push(box(1.86, 0.09, 0.02, GALVA, [1, 0.41, 1.025]));
-  parts.push(box(1.82, 0.012, 0.1, 0x3a3f4a, [1, 0.388, 0.95]));
-  for (let x = 0.15; x < 1.9; x += 0.12) parts.push(box(0.012, 0.006, 0.1, 0x6b7280, [x, 0.396, 0.95]));
-  // moteur du tapis, voyant
-  parts.push(box(0.16, 0.22, 0.2, 0x5b6170, [1.98, 0.32, 0.95]));
-  parts.push(box(0.012, 0.03, 0.03, 0x4ade80, [2.065, 0.38, 0.95]));
-  parts.push(cyl(0.012, 0.012, 0.25, 5, 0x2b2b31, [1.98, 0.15, 1.0]));
-  // perchoir galvanisé
-  parts.push(cyl(0.02, 0.02, 1.84, 8, GALVA_LIGHT, [1, 0.22, 1.1], [0, 0, Math.PI / 2]));
-  for (const x of [0.15, 1.0, 1.85]) parts.push(box(0.03, 0.03, 0.2, GALVA_DARK, [x, 0.22, 1.0]));
+  gableRoof(parts, { cx, cz: 1, y: 0.92, w: 2 * hw + 0.08, d: 2 * EAVE, h: 0.27, over: 0.1, side: 0.05, a: SHINGLE_A, b: SHINGLE_B, n: 4, ridge: SHINGLE_RIDGE, rive: C.woodDark });
+  // la table de tri au bout : plateau de planches, alvéoles empilées, petit moteur des tapis
+  const tx = plan.x1 + 0.25;
+  for (let i = 0; i < 8; i++) parts.push(box(0.38, 0.03, 0.2, i % 3 === 1 ? NEST_ALT : NEST_WOOD, [tx, 0.33, 0.265 + i * 0.21]));
+  for (const x of [tx - 0.14, tx + 0.14]) for (const z of [0.26, 1.74]) parts.push(box(0.05, 0.31, 0.05, C.woodDark, [x, 0.155, z]));
+  parts.push(box(0.04, 0.05, 1.5, C.woodDark, [tx + 0.14, 0.29, 1]));
+  for (const [z, k] of [
+    [0.68, 5],
+    [1.02, 3],
+  ])
+    for (let i = 0; i < k; i++) parts.push(box(0.27, 0.022, 0.27, i % 2 ? 0xc9c0ae : 0xd9d1c0, [tx + (i % 2) * 0.008, 0.358 + i * 0.026, z]));
+  parts.push(box(0.26, 0.12, 0.22, C.woodLight, [tx, 0.405, 1.36]));
+  parts.push(box(0.2, 0.02, 0.16, 0x8a5d36, [tx, 0.467, 1.36]));
+  parts.push(box(0.2, 0.18, 0.24, 0x5b6170, [tx, 0.19, 1]));
+  parts.push(box(0.012, 0.03, 0.03, 0x4ade80, [tx + 0.106, 0.22, 1.06]));
+  // l'enseigne à l'œuf sur le pignon
+  const sign: Parts = [];
+  eggSign(sign, 0, 0, 0.012, C.woodLight);
+  place(parts, sign, plan.x1 + 0.062, 0.86, 1, Math.PI / 2);
 }
 
 // ===================================================== BAIN DE POUSSIÈRE ====

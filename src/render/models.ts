@@ -3,7 +3,7 @@ import { fountainModel, flowerbedModel, forestModel, gardenModel, meadowModel, s
 import * as THREE from 'three';
 import { EGG_TYPES } from '../config/balance';
 import { BREEDS } from '../config/breeds';
-import { COOP_SCALE, PET_POS, STORAGE_SCALE, petLayout, sizeOf, FIRST_HATCH_X, penHatch, petLane } from '../config/buildings';
+import { COOP_SCALE, PET_POS, STORAGE_SCALE, nestPlan, petLayout, sizeOf, FIRST_HATCH_X, penHatch, petLane } from '../config/buildings';
 import { GROUND_MAT, TREE_MAT, WATER_MAT, pondGeometry, reed, speciesGeometry, MEADOW_GRASS, plant, type Plant } from './nature';
 import { HEN_MAT, HEN_PIVOT, type HenGeo } from './henModel';
 import type { BreedId, BuildingType, EggType } from '../sim/types';
@@ -563,20 +563,20 @@ function nurseryModel(level: number): BuildingView {
 }
 
 function nestModel(level: number): BuildingView {
-  const parts: THREE.BufferGeometry[] = [slab(2, 1, 0xe2d3b5)];
-  const n = level === 1 ? 3 : level === 2 ? 4 : 5;
-  if (level === 1) nestSimple(parts, n);
-  else if (level === 2) nestCurtains(parts, n);
-  else nestRollaway(parts, n);
-  // places des œufs dans chaque nid (2, 4 ou 6 par compartiment)
+  const plan = nestPlan(level);
+  const parts: THREE.BufferGeometry[] = [slab(plan.w, plan.d, 0xe2d3b5)];
+  if (level === 1) nestSimple(parts, plan.n);
+  else if (level === 2) nestCurtains(parts, plan.n);
+  else nestRollaway(parts, plan);
+  // places des œufs dans chaque nid (2 par nid, puis 4) : un œuf par nid d'abord, puis le suivant…
   const slots: THREE.Vector3[] = [];
   const top = 0.42;
-  for (let i = 0; i < n; i++) {
-    const cx = 0.1 + ((i + 0.5) * 1.8) / n;
-    for (let k = 0; k < (level === 1 ? 2 : level === 2 ? 4 : 6); k++) {
-      slots.push(new THREE.Vector3(cx + ((k % 2) - 0.5) * 0.11, top + 0.02, 0.48 + Math.floor(k / 2) * 0.09 - 0.05));
-    }
-  }
+  for (let k = 0; k < (level === 1 ? 2 : 4); k++)
+    for (let i = 0; i < plan.n; i++)
+      for (const z of plan.rows) {
+        const out = z < plan.d / 2 && plan.d > 1 ? -1 : 1;
+        slots.push(new THREE.Vector3(plan.x(i) + ((k % 2) - 0.5) * 0.11, top + 0.02, z + out * (Math.floor(k / 2) * 0.09 - 0.07)));
+      }
   const g = new THREE.Group();
   g.add(mesh(merge(parts)));
   return { group: g, eggSlots: slots, eggMeshes: [], key: `nest${level}` };
@@ -1087,7 +1087,7 @@ function storageModel(level: number): BuildingView {
   // dessinée sur 2 × 2 (3 × 2 pour la plateforme frigorifique), puis agrandie (le groupe
   // extérieur reste libre pour l'animation de pose)
   const outer = new THREE.Group();
-  const parts: THREE.BufferGeometry[] = [slab(level >= 5 ? 3 : 2, 2, level === 6 ? 0xd7ccb8 : level >= 3 ? 0xd6d8da : 0xe0d4bc)];
+  const parts: THREE.BufferGeometry[] = [slab(level >= 5 ? 3 : 2, 2, 0xe0d4bc)];
   const windows: THREE.Mesh[] = [];
   const spots =
     level === 6 ? storeEggHouse(parts, windows) : level === 1 ? storeLarder(parts, windows) : level === 2 ? storeVented(parts, windows) : level === 3 ? storeCold(parts, windows) : level === 4 ? storeWarehouse(parts, windows) : storeColdHub(parts, windows);

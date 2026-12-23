@@ -1,5 +1,5 @@
 // Contrôleur : boucle de jeu, entrées, évènements → effets, sauvegarde automatique.
-import { AUTOSAVE_SECONDS, EGG_TYPES, FRESHNESS, LEVELS, PREDATORS, TIME } from './config/balance';
+import { AUTOSAVE_SECONDS, BOOST, EGG_TYPES, FRESHNESS, LEVELS, PREDATORS, TIME } from './config/balance';
 import { BUILDINGS, COOP_SCALE, STORAGE_SCALE, sizeOf, standLayout } from './config/buildings';
 import { sound } from './audio/sound';
 import { music } from './audio/music';
@@ -19,7 +19,7 @@ import { JOB_LABELS } from './sim/workers';
 import { PREDATOR_INFO, livePredators, setPredatorsQuiet, shootPredator } from './sim/predators';
 import { getBuilding, lvl, storageCapacity, storedCount } from './sim/queries';
 import { acceptOrder, canDeliver, deliverOrder } from './sim/market';
-import { startBoost } from './sim/boost';
+import { boostOn, chosenSpeed } from './sim/boost';
 import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
@@ -265,13 +265,6 @@ export class Game {
     } else this.toast(`Commande ${e.client} livrée : ${e.qty} œufs ${EGG_TYPES[e.type].short.toLowerCase()}, +${fmtMoney(e.amount)}.`, 'good', '📦');
   }
 
-  /** Lance le boost offert : trois minutes à vitesse double. */
-  startBoost() {
-    if (!this.act(() => startBoost(this.state), 'level')) return;
-    this.toasts = this.toasts.filter((t) => t.action?.kind !== 'startBoost');
-    this.changed();
-  }
-
   /** Page d'accueil : la ferme vitrine vit derrière le titre, la caméra dérive lentement au-dessus. */
   private showcase: GameState | null = null;
   private landingT = 0;
@@ -467,7 +460,7 @@ export class Game {
       visited.settings.musicVolume = this.state.settings.musicVolume;
       visited.clock.speed = 1;
       visited.tutorial.done = true;
-      visited.boost = { left: 0, wait: Infinity };
+      visited.boost = { left: 0, wait: Infinity, on: false };
       // (une ancienne partie vient d'être remise à jour : ses messages ne regardent pas le visiteur)
       drainEvents(visited);
       if (!this.visiting) {
@@ -573,7 +566,7 @@ export class Game {
     if (t.action?.kind === 'deliverOrder') {
       const id = t.action.id;
       this.act(() => deliverOrder(this.state, id), 'coin');
-    } else if (t.action?.kind === 'startBoost') this.startBoost();
+    } else if (t.action?.kind === 'startBoost') this.setSpeed(BOOST.speed);
     this.dismissToast(t.id);
   }
 
@@ -621,9 +614,9 @@ export class Game {
         break;
       case 'boost':
         if (e.state === 'ready') {
-          this.toast('Un boost ×2 vous est offert. Trois minutes à vitesse double, quand vous voulez.', 'good', undefined, { kind: 'startBoost', id: 0, label: 'Lancer' });
+          this.toast('Trois minutes en vitesse ×2 vous sont offertes. Utilisez-les quand vous voulez, en une ou plusieurs fois.', 'good', undefined, { kind: 'startBoost', id: 0, label: 'Lancer' });
           sound.play('level');
-        } else this.toast('Le boost ×2 est terminé. Le prochain sera offert dans une dizaine de minutes.', 'info');
+        } else this.toast('Votre temps ×2 est écoulé, retour à la vitesse normale. Le prochain sera offert dans une dizaine de minutes.', 'info');
         break;
       case 'money':
         R.labels.float(e.x, 1, e.z, `+${fmtMoney(e.amount)}`, 'money');
@@ -679,7 +672,7 @@ export class Game {
         sound.play(e.species === 'hawk' ? 'screech' : 'alarm');
         if (e.species !== 'hawk') sound.play('squawk');
         // le joueur doit pouvoir réagir : on repasse en vitesse normale
-        if (this.state.settings.predatorSlowdown && this.state.boost.left > 0 && !this.visiting) this.toast('Attaque ! Le boost ×2 se met en attente, le temps repasse en vitesse normale.', 'warn');
+        if (this.state.settings.predatorSlowdown && boostOn(this.state) && !this.visiting) this.toast('Attaque ! Le temps repasse en vitesse normale, votre ×2 attend la fin de l’attaque.', 'warn');
         break;
       }
       case 'shot': {
@@ -835,7 +828,7 @@ export class Game {
       for (const key of candidateParcels(s)) {
         const [c, r] = key.split(',').map(Number);
         const chk = A.checkBuyParcel(s, key);
-        const price = A.parcelPrice(s.parcels.length);
+        const price = A.parcelCost(s.parcels.length);
         const locked = chk.reason?.startsWith('Niveau');
         const need = LEVELS.find((l) => l.maxParcels > s.parcels.length)?.level ?? 10;
         const [px, pz] = parcelCenter(c, r);
@@ -1230,8 +1223,11 @@ export class Game {
         else this.select(null);
       } else if (e.key === ' ') {
         e.preventDefault();
-        this.setSpeed(this.state.clock.speed === 0 ? 1 : 0);
-      } else if (e.key.toLowerCase() === 'b') this.openPanel('shop');
+        // (reprendre après une pause : à la vitesse d'avant)
+        this.setSpeed(this.state.clock.speed ? 0 : boostOn(this.state) ? BOOST.speed : 1);
+      } else if (e.key === '1') this.setSpeed(1);
+      else if (e.key === '2') this.setSpeed(BOOST.speed);
+      else if (e.key.toLowerCase() === 'b') this.openPanel('shop');
       else if (e.key.toLowerCase() === 'v') this.openPanel('market');
       else if (e.key.toLowerCase() === 'r') {
         if (this.placing) this.rotatePlacing();
@@ -1251,7 +1247,7 @@ export class Game {
     if (wait > 0) return this.toast(`Prochaine publicité dans ${Math.ceil(wait / 1000)} s.`, 'info', '⏳');
     this.adBusy = true;
     this.changed();
-    const speed = this.state.clock.speed;
+    const speed = chosenSpeed(this.state);
     const musicOn = music.enabled;
     const soundOn = sound.enabled;
     showRewardedAd({
@@ -1280,7 +1276,16 @@ export class Game {
 
   setSpeed(v: number) {
     sound.unlock();
-    A.setSpeed(this.state, v);
+    const s = this.state;
+    // plus de temps ×2 : on dit quand le prochain arrive
+    if (v === BOOST.speed && s.boost.left <= 0) {
+      const min = Math.max(1, Math.ceil(s.boost.wait / 60));
+      this.toast(s.tutorial.done ? `Plus de temps ×2 pour le moment. Le prochain sera offert dans ${min} minute${min > 1 ? 's' : ''} de jeu.` : 'Le temps ×2 vous sera offert après la prise en main.', 'info');
+      return;
+    }
+    A.setSpeed(s, v);
+    // (l'annonce qui proposait le ×2 n'a plus lieu d'être)
+    if (v === BOOST.speed) this.toasts = this.toasts.filter((t) => t.action?.kind !== 'startBoost');
     sound.play('click');
     this.changed();
   }

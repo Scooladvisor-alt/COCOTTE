@@ -29,7 +29,7 @@ export const TIME = {
   WAKE_HOUR: 6.5,
   SPEEDS: [0, 1, 3, 10] as const,
 };
-/** Boost offert de temps en temps : trois minutes à vitesse double (secondes réelles de jeu). */
+/** Temps ×2 offert de temps en temps : trois minutes à vitesse double, à utiliser en une ou plusieurs fois (secondes réelles de jeu). */
 export const BOOST = {
   speed: 2,
   seconds: 180,
@@ -951,6 +951,8 @@ export const PARCELS = {
   /** Une parcelle de 20 × 20 (quatre fois les anciennes) : prix en conséquence. */
   basePrice: 45000,
   growth: 1.5,
+  /** Frais de notaire à l'achat d'un terrain (droits de mutation compris) : environ 8 % du prix. */
+  notaryRate: 0.08,
   /** Nombre de poules que peut accueillir une parcelle confortablement (limite dure). */
   hensPerParcel: 100,
   /** Poulaillers par parcelle : on agrandit les siens plutôt que d'en aligner partout. */
@@ -959,6 +961,12 @@ export const PARCELS = {
 export function parcelPrice(owned: number): number {
   return Math.round(PARCELS.basePrice * Math.pow(PARCELS.growth, Math.max(0, owned - 1)) / 100) * 100;
 }
+/** Frais de notaire de la prochaine parcelle (arrondis à l'euro). */
+export function notaryFee(owned: number): number {
+  return Math.round((parcelPrice(owned) * PARCELS.notaryRate) / 100) * 100;
+}
+/** Ce que coûte vraiment la prochaine parcelle : le terrain et le notaire. */
+export const parcelCost = (owned: number) => parcelPrice(owned) + notaryFee(owned);
 
 /** Publicité récompensée (boutique) : 1 000 €, au plus une toutes les deux minutes. */
 export const AD_REWARD = { amount: 100000, cooldownMs: 2 * 60 * 1000 };
@@ -989,7 +997,7 @@ export const MARKETS = {
 };
 
 export const AUTOSAVE_SECONDS = 15;
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /**
  * Mentions légales (obligatoires en France, même pour un site personnel non commercial).

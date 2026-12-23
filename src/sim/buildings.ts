@@ -2,7 +2,7 @@
 import { AUTO_DOOR, COOP_HYGIENE, GRID_H, GRID_W, GRID_Z0, NATURE, PARCELS, TIME, WORLD, inTruckBay } from '../config/balance';
 import { seasonIndex } from './seasons';
 import { BUILDINGS, sizeOf, solidCell } from '../config/buildings';
-import { GATE, accessCells, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType } from './core';
+import { GATE, accessCells, accessFaces, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType } from './core';
 import { coopOccupancy, lvl } from './queries';
 import { takeGrain, takeWater } from './stocks';
 import type { Building, BuildingType, GameState } from './types';
@@ -85,7 +85,11 @@ export function canPlace(s: GameState, type: BuildingType, x: number, z: number,
   // l'accès du nouveau bâtiment doit exister
   const ownAccess = accessCells({ type, x, z, level, rot }).filter(([ax, az]) => walk[cellIndex(ax, az)]);
   if (def.access !== 'none' && ownAccess.length === 0) return { ok: false, reason: 'Accès bloqué' };
-  if (type === 'nest' && ownAccess.length < (rot % 2 ? def.d : def.w)) return { ok: false, reason: 'L’avant du pondoir doit rester libre' };
+  // (le grand pondoir a deux faces : il lui en faut au moins une entièrement libre)
+  if (type === 'nest') {
+    const faces = accessFaces({ type, x, z, level, rot });
+    if (!faces.some((f) => f.every(([ax, az]) => inGrid(ax, az) && walk[cellIndex(ax, az)]))) return { ok: false, reason: faces.length > 1 ? 'Laissez libre au moins un côté du pondoir' : 'L’avant du pondoir doit rester libre' };
+  }
   if ((isShelterType(type) || type === 'nursery') && coopDoorCells({ x, z, level, type, rot }).some(([cx, cz]) => inGrid(cx, cz) && !walk[cellIndex(cx, cz)])) return { ok: false, reason: 'La porte doit rester dégagée' };
 
   // connexité : toutes les installations doivent rester accessibles depuis l'entrée

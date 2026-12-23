@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, EGG_TYPES, TIME, GRADES, HEALTH, LAYING, NATURE, PARCELS, ROBOT, WORKER_SKILLS, parcelPrice, WORLD } from '../config/balance';
+import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, EGG_TYPES, TIME, GRADES, HEALTH, LAYING, NATURE, PARCELS, ROBOT, WORKER_SKILLS, notaryFee, parcelCost, parcelPrice, WORLD } from '../config/balance';
 import { season, seasonIndex } from '../sim/seasons';
 import { hopperCount, nextUpgradePrice, robotCapacity, sellRobot, upgradeRobot } from '../sim/robots';
 import { crowdedChicks, crowdedGoslings, dadCount, eggHatchIn, fertileStock, fertility, hatchesGeese, isIncubator, growthLabel, growthStage, incubatable, incubateAll, incubatingCount, loadIncubator, nextHatchIn, roosterCount, toggleIncubatorAuto } from '../sim/breeding';
@@ -818,7 +818,10 @@ function levelDiff(type: Building['type'], cur: BuildingLevel, next: BuildingLev
   if (next.perk) out.push(next.perk);
   const w0 = cur.w ?? BUILDINGS[type].w;
   const w1 = next.w ?? BUILDINGS[type].w;
-  if (w1 !== w0) out.push(`S’allonge : ${w0} → ${w1} cases de long (décalé si besoin)`);
+  const d0 = cur.d ?? BUILDINGS[type].d;
+  const d1 = next.d ?? BUILDINGS[type].d;
+  if (d1 !== d0) out.push(`S’agrandit : ${w0} × ${d0} → ${w1} × ${d1} cases (décalé si besoin)`);
+  else if (w1 !== w0) out.push(`S’allonge : ${w0} → ${w1} cases de long (décalé si besoin)`);
   out.push(`Entretien ${fmtMoney(cur.upkeep)} → ${fmtMoney(next.upkeep)}/j`);
   return out;
 }
@@ -1298,6 +1301,7 @@ function ParcelCard({ keyId }: { keyId: string }) {
   }
   const chk = A.checkBuyParcel(s, keyId);
   const price = parcelPrice(s.parcels.length);
+  const total = parcelCost(s.parcels.length);
   return (
     <div class="insp">
       <div class="insp-head">
@@ -1325,8 +1329,16 @@ function ParcelCard({ keyId }: { keyId: string }) {
         );
       })()}
       <div class="kv">
-        <span>Prix</span>
+        <span>Prix du terrain</span>
         <b>{fmtMoney(price)}</b>
+      </div>
+      <div class="kv">
+        <span>Frais de notaire ({Math.round(PARCELS.notaryRate * 100)} %)</span>
+        <b>{fmtMoney(notaryFee(s.parcels.length))}</b>
+      </div>
+      <div class="kv total">
+        <span>Total à payer</span>
+        <b>{fmtMoney(total)}</b>
       </div>
       <div class="kv">
         <span>Taxe foncière</span>
@@ -1340,7 +1352,7 @@ function ParcelCard({ keyId }: { keyId: string }) {
       </div>
       <div class="actions">
         <Btn kind="primary" block disabled={!chk.ok} onClick={() => game.act(() => A.buyParcel(s, keyId), 'level')}>
-          {chk.ok ? `Acheter · ${fmtMoney(price)}` : chk.reason}
+          {chk.ok ? `Acheter · ${fmtMoney(total)}` : chk.reason}
         </Btn>
       </div>
     </div>

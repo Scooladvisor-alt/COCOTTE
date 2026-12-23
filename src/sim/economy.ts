@@ -23,6 +23,7 @@ export const EXPENSE_LABELS: Record<ExpenseCat, string> = {
   poules: 'Achat de poules',
   constructions: 'Constructions',
   terrain: 'Terrain',
+  notaire: 'Frais de notaire',
   soins: 'Vétérinaire',
   litiere: 'Litière',
   penalites: 'Pénalités',

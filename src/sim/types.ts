@@ -542,6 +542,7 @@ export type ExpenseCat =
   | 'poules'
   | 'constructions'
   | 'terrain'
+  | 'notaire'
   | 'soins'
   | 'litiere'
   | 'penalites'
@@ -790,8 +791,8 @@ export interface GameState {
   missionIndex: number;
   missionsDone: string[];
   tutorial: { step: number; done: boolean };
-  /** Boost ×2 : temps restant s'il tourne, sinon attente avant le prochain (0 : il est offert). */
-  boost: { left: number; wait: number };
+  /** Temps ×2 offert : ce qu'il en reste, s'il est en marche, et l'attente avant le prochain une fois épuisé. */
+  boost: { left: number; wait: number; on: boolean };
   settings: Settings;
   /** Horodatage réel de la dernière sauvegarde (ms). */
   savedAt: number;

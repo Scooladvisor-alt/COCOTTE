@@ -4,7 +4,7 @@ import { REWARDED_ADS } from '../ads';
 import { eggRefNow } from '../sim/realMarkets';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { AD_REWARD, BREEDING, COSTS, DELIVERY, HEN_PACKS, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, parcelPrice, sackPrice, waterPrice, type StoreLevel, COMPOST, NATURE } from '../config/balance';
+import { AD_REWARD, BREEDING, COSTS, DELIVERY, HEN_PACKS, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, parcelPrice, sackPrice, waterPrice, type StoreLevel, COMPOST, NATURE } from '../config/balance';
 import { grainBinDef, grainPerDay, waterPerDay, waterTankDef } from '../sim/stocks';
 import { BREEDS, BREED_ORDER, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, BUILD_ORDER, DECO_ORDER } from '../config/buildings';
@@ -806,7 +806,7 @@ function Reserve(props: { kind: 'grain' | 'water'; name: string; value: number; 
 function LandTab() {
   const game = useGame();
   const s = game.state;
-  const price = parcelPrice(s.parcels.length);
+  const total = parcelCost(s.parcels.length);
   const rows = [];
   for (let r = 0; r < WORLD.ROWS; r++) {
     const cells = [];
@@ -820,7 +820,7 @@ function LandTab() {
           key={key}
           class={`plot ${owned ? 'owned' : chk.ok ? 'buyable' : adj ? 'adj' : ''}`}
           disabled={owned || !adj}
-          title={owned ? 'Votre parcelle' : chk.reason ?? `Acheter pour ${fmtMoney(price)}`}
+          title={owned ? 'Votre parcelle' : chk.reason ?? `Acheter pour ${fmtMoney(total)}, frais de notaire compris`}
           onClick={() => {
             game.select({ kind: 'parcel', key });
             game.renderer.focusOn(...parcelCenter(c, r));
@@ -831,7 +831,7 @@ function LandTab() {
             {String.fromCharCode(65 + c)}
             {r + 1}
           </span>
-          <small>{owned ? 'à vous' : adj ? fmtMoney(price) : ''}</small>
+          <small>{owned ? 'à vous' : adj ? fmtMoney(total) : ''}</small>
         </button>,
       );
     }
@@ -855,9 +855,9 @@ function LandTab() {
       <section class="hero ok land">
         <img src={parcelThumb()} alt="" />
         <div>
-          <b>Prochaine parcelle : {fmtMoney(price)}</b>
+          <b>Prochaine parcelle : {fmtMoney(total)}</b>
           <span>
-            +{PARCELS.hensPerParcel} poules de capacité · taxe foncière {fmtMoney(COSTS.landTaxPerParcel)} / jour. Elle doit toucher votre terrain ; la clôture s’agrandit d’elle-même.
+            {fmtMoney(parcelPrice(s.parcels.length))} de terrain et {fmtMoney(notaryFee(s.parcels.length))} de frais de notaire. +{PARCELS.hensPerParcel} poules de capacité · taxe foncière {fmtMoney(COSTS.landTaxPerParcel)} / jour. Elle doit toucher votre terrain ; la clôture s’agrandit d’elle-même.
           </span>
         </div>
       </section>

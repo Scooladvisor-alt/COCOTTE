@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
+import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, notaryFee, parcelCost, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
 import { GATE_EDGE, TRUCK_GATE_EDGES, farmEnclosed, hCode, perimeter, truckHatchEdges } from '../src/sim/fences';
 import { RAMP_FOOT, TRUCK_REAR, alongPath, boardPath, boardRoute } from '../src/sim/deliveries';
 import { autoEnclose } from '../src/sim/fences';
@@ -9,7 +9,7 @@ import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BOD
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
 import { canPlace, coopInExcess } from '../src/sim/buildings';
-import { boostReady, boostTime, gameSpeed, startBoost } from '../src/sim/boost';
+import { boostOn, boostReady, boostTime, chosenSpeed, gameSpeed } from '../src/sim/boost';
 import { makeBuilding } from '../src/sim/state';
 import { wildPlants } from '../src/sim/wild';
 import { nearestTree } from '../src/sim/perks';
@@ -627,15 +627,26 @@ describe('Test 4 — dépenses', () => {
 });
 
 describe('Test 5 — agrandissement', () => {
-  it('acheter une parcelle débite son prix et agrandit réellement le terrain', () => {
+  it('acheter une parcelle débite son prix et le notaire, et agrandit réellement le terrain', () => {
     const s = createNewGame(12);
     s.xp = 50; // niveau 2
-    s.money = 50000;
     const price = parcelPrice(1);
+    const fee = notaryFee(1);
+    expect(fee).toBe(3600); // 8 % de 450 €
+    // de quoi payer le terrain, mais pas le notaire : refusé, rien n'est débité
+    s.money = price + fee - 1;
+    expect(A.checkBuyParcel(s, '1,2').reason).toContain('notaire');
+    expect(A.buyParcel(s, '1,2').ok).toBe(false);
+    expect(s.money).toBe(price + fee - 1);
+    s.money = 50000;
     const cap = landCapacity(s);
     expect(isOwnedCell(s, 25, 25)).toBe(false);
     expect(A.buyParcel(s, '1,2').ok).toBe(true);
-    expect(s.money).toBe(50000 - price);
+    expect(s.money).toBe(50000 - price - fee);
+    // deux lignes distinctes dans les comptes
+    const d = s.finance.days[s.finance.days.length - 1];
+    expect(d.expense.terrain).toBe(price);
+    expect(d.expense.notaire).toBe(fee);
     expect(s.parcels).toContain('1,2');
     expect(landCapacity(s)).toBe(cap + PARCELS.hensPerParcel);
     expect(isOwnedCell(s, 25, 25)).toBe(true);
@@ -1499,7 +1510,7 @@ describe('Clôture automatique', () => {
     const key = A.parcelNeighbours(s.parcels[0]).find((k) => A.checkBuyParcel(s, k).ok)!;
     const before = s.money;
     expect(A.buyParcel(s, key).ok).toBe(true);
-    expect(before - s.money).toBe(parcelPrice(1));
+    expect(before - s.money).toBe(parcelCost(1));
     expect(farmEnclosed(s)).toBe(true);
     // plus de grillage entre l'ancienne et la nouvelle parcelle : seul le contour est clôturé
     const fenced = [...s.fenceH, ...s.fenceV].filter((v) => v > 0).length;
@@ -6248,14 +6259,147 @@ describe('Déplacer un bâtiment', () => {
   });
 });
 
-describe('Boost ×2 offert', () => {
+describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
+  /** Une ferme avec un pondoir du niveau voulu, seul au milieu d'une place dégagée. */
+  const withNest = (level: number, rot = 0) => {
+    const s = createNewGame(77);
+    s.tutorial.done = true;
+    s.settings.predators = false;
+    s.money = 10_000_000;
+    s.xp = 5000;
+    s.buildings = s.buildings.filter((b) => b.type !== 'nest');
+    const b = makeBuilding(s.nextId++, 'nest', 8, 14, s.clock.t);
+    b.level = level;
+    b.rot = rot;
+    s.buildings.push(b);
+    invalidateLayout(s);
+    return { s, b };
+  };
+
+  it('3, 4 puis 10 places ; le grand pondoir prend 3 × 2 cases, la moitié des places de chaque côté', () => {
+    for (const [level, n, w, d] of [
+      [1, 3, 2, 1],
+      [2, 4, 2, 1],
+      [3, 10, 3, 2],
+    ])
+      for (const rot of [0, 1, 2, 3]) {
+        const { s, b } = withNest(level, rot);
+        const f = footprint(b);
+        expect([f.w, f.d]).toEqual(rot % 2 ? [d, w] : [w, d]);
+        const spots = slotSpots(s, b);
+        expect(spots).toHaveLength(n);
+        for (const [x, z] of spots) expect(x > f.x && x < f.x + f.w && z > f.z && z < f.z + f.d).toBe(true);
+        const back = spots.filter(([x, z]) => toLocal(b, x, z)[1] < sizeOf('nest', level).d / 2 - 0.01);
+        expect(back).toHaveLength(level === 3 ? 5 : 0);
+      }
+  });
+
+  it('les poules pondent des deux côtés, la tête vers l’extérieur, et leurs œufs partent au stockage', () => {
+    const { s, b } = withNest(3);
+    for (let i = 0; i < 10; i++) A.buyHen(s, 'rousse');
+    advance(s, 60);
+    for (const h of s.hens) {
+      h.age = 300;
+      delete h.young;
+    }
+    const rows = new Set<number>();
+    const mid = sizeOf('nest', 3).d / 2;
+    let eggs = 0;
+    for (let i = 0; i < 1600; i++) {
+      advance(s, 0.5);
+      for (const h of s.hens)
+        if (h.act === 'lay' && h.targetId === b.id) {
+          const row = toLocal(b, h.x, h.z)[1] > mid ? 1 : -1;
+          rows.add(row);
+          // face à l'allée de sa rangée : +z devant, −z derrière
+          expect(Math.sign(Math.cos(h.heading))).toBe(row);
+        }
+      eggs = Math.max(eggs, s.lots.reduce((n, l) => n + l.count, 0));
+    }
+    expect([...rows].sort()).toEqual([-1, 1]);
+    expect(eggs).toBeGreaterThan(5);
+  });
+
+  it('le niveau 3 s’agrandit en se décalant si besoin, œufs compris ; refusé sans la place', () => {
+    const { s, b } = withNest(2);
+    const e = { id: s.nextId++, type: 'roux' as const, quality: 0.7, freshness: 100, where: 'nest' as const, nestId: b.id, x: 9, z: 14.5, laidAt: 0 };
+    s.worldEggs.push(e);
+    b.eggIds.push(e.id);
+    // une mangeoire collée à droite : il s'étend de l'autre côté
+    s.buildings.push(makeBuilding(s.nextId++, 'feeder', 10, 14, s.clock.t));
+    invalidateLayout(s);
+    expect(A.upgrade(s, b.id).ok).toBe(true);
+    expect(b.level).toBe(3);
+    const f = footprint(b);
+    expect([f.w, f.d]).toEqual([3, 2]);
+    expect(f.x + f.w).toBeLessThanOrEqual(10);
+    const c = buildingCenter(b);
+    expect([e.x, e.z]).toEqual([c.x, c.z]);
+  });
+
+  it('un seul côté libre suffit ; les deux bouchés, c’est refusé', () => {
+    const { s, b } = withNest(3);
+    s.buildings = s.buildings.filter((o) => o !== b);
+    const wall = (z: number, xs: number[]) => {
+      for (const x of xs) s.buildings.push(makeBuilding(s.nextId++, 'tree', x, z, s.clock.t));
+      invalidateLayout(s);
+    };
+    wall(16, [8, 9, 10]);
+    expect(canPlace(s, 'nest', 8, 14, -1, 3).ok).toBe(true);
+    // un arbre devant l'autre rangée : plus aucun côté n'est entièrement libre
+    wall(13, [9]);
+    const no = canPlace(s, 'nest', 8, 14, -1, 3);
+    expect(no.ok).toBe(false);
+    expect(no.reason).toContain('côté du pondoir');
+    wall(13, [8, 10]);
+    expect(canPlace(s, 'nest', 8, 14, -1, 3).ok).toBe(false);
+  });
+
+  it('anciennes parties : un pondoir à rouleau de 2 × 1 devient un grand pondoir, sans rien recouvrir', () => {
+    const { s, b } = withNest(3);
+    for (const x of [6, 10]) s.buildings.push(makeBuilding(s.nextId++, 'nest', x, 14, s.clock.t));
+    invalidateLayout(s);
+    const raw = JSON.parse(serialize(s));
+    raw.version = 12;
+    const back = deserialize(JSON.stringify(raw))!;
+    const nest = back.buildings.find((o) => o.id === b.id)!;
+    expect(nest.level).toBe(3);
+    const f = footprint(nest);
+    for (const o of back.buildings) {
+      if (o === nest) continue;
+      const g = footprint(o);
+      expect(f.x < g.x + g.w && g.x < f.x + f.w && f.z < g.z + g.d && g.z < f.z + f.d).toBe(false);
+    }
+    // une partie déjà à jour n'est pas retouchée
+    const again = deserialize(serialize(back))!;
+    const same = again.buildings.find((o) => o.id === b.id)!;
+    expect([same.x, same.z, same.level]).toEqual([nest.x, nest.z, 3]);
+  });
+
+  it('anciennes parties : sans la place de s’agrandir, l’amélioration est remboursée', () => {
+    const { s, b } = withNest(3);
+    // tout le terrain est pris
+    b.level = 2;
+    for (let z = GRID_Z0; z < GRID_Z1; z++) for (let x = 0; x < GRID_W; x++) if (canPlace(s, 'tree', x, z).ok) { s.buildings.push(makeBuilding(s.nextId++, 'tree', x, z, s.clock.t)); invalidateLayout(s); }
+    b.level = 3;
+    b.invested = 50000;
+    const money = s.money;
+    A.refitNests(s);
+    expect(b.level).toBe(2);
+    expect([b.x, b.z]).toEqual([8, 14]);
+    expect(s.money).toBe(money + BUILDINGS.nest.levels[2].cost);
+    expect(b.invested).toBe(50000 - BUILDINGS.nest.levels[2].cost);
+  });
+});
+
+describe('Temps ×2 offert', () => {
   const ready = (seed = 991) => {
     const s = newFarm(seed);
     morning(s);
     s.tutorial.done = true;
     s.clock.speed = 1;
     s.settings.predators = false;
-    s.boost = { left: 0, wait: 0 };
+    s.boost = { left: BOOST.seconds, wait: 0, on: false };
     return s;
   };
 
@@ -6268,18 +6412,23 @@ describe('Boost ×2 offert', () => {
     advanceRealtime(s, 30);
     expect(s.boost.wait).toBe(wait);
     s.tutorial.done = true;
+    // pas encore de temps offert : le bouton ×2 laisse la vitesse normale
     expect(boostReady(s)).toBe(false);
-    expect(startBoost(s).ok).toBe(false);
+    A.setSpeed(s, 2);
+    expect(chosenSpeed(s)).toBe(1);
     drainEvents(s);
     advanceRealtime(s, BOOST.firstWait + 1);
     expect(boostReady(s)).toBe(true);
+    expect(s.boost.left).toBe(BOOST.seconds);
     expect(drainEvents(s).filter((e) => e.kind === 'boost' && e.state === 'ready')).toHaveLength(1);
+    // offert, pas lancé d'office
+    expect(chosenSpeed(s)).toBe(1);
   });
 
   it('trois minutes à vitesse double, puis il faut attendre le suivant', () => {
     const s = ready();
     const t0 = s.clock.t;
-    expect(startBoost(s).ok).toBe(true);
+    A.setSpeed(s, 2);
     expect(gameSpeed(s)).toBe(2);
     advanceRealtime(s, 60);
     expect(s.clock.t - t0).toBeCloseTo(120, 0);
@@ -6288,20 +6437,40 @@ describe('Boost ×2 offert', () => {
     // il s'arrête pile à la fin des trois minutes : 120 s doublées, puis 20 s normales
     advanceRealtime(s, 140);
     expect(s.clock.t - t0).toBeCloseTo(120 + 240 + 20, 0);
-    expect(gameSpeed(s)).toBe(1);
+    expect(chosenSpeed(s)).toBe(1);
     expect(drainEvents(s).some((e) => e.kind === 'boost' && e.state === 'over')).toBe(true);
     expect(boostReady(s)).toBe(false);
     expect(s.boost.wait).toBeGreaterThan(BOOST.wait[0] - 21);
     expect(s.boost.wait).toBeLessThanOrEqual(BOOST.wait[1]);
   });
 
-  it('il ne s’use ni en pause, ni pendant une attaque', () => {
-    const s = ready(992);
-    startBoost(s);
-    s.clock.speed = 0;
+  it('on passe de ×2 à normal ou à pause quand on veut : le quota ne s’use qu’en ×2', () => {
+    const s = ready(994);
+    A.setSpeed(s, 2);
     advanceRealtime(s, 30);
-    expect(s.boost.left).toBe(BOOST.seconds);
-    s.clock.speed = 1;
+    const left = s.boost.left;
+    expect(left).toBeCloseTo(BOOST.seconds - 30, 5);
+    // retour à la vitesse normale : rien ne s'use, et aucun autre quota n'arrive entre-temps
+    A.setSpeed(s, 1);
+    const t0 = s.clock.t;
+    for (let i = 0; i < 3; i++) advanceRealtime(s, 300);
+    expect(s.clock.t - t0).toBeCloseTo(900, 0);
+    expect(s.boost.left).toBe(left);
+    // pause, puis reprise : le choix du ×2 est gardé en mémoire
+    A.setSpeed(s, 2);
+    A.setSpeed(s, 0);
+    expect(chosenSpeed(s)).toBe(0);
+    advanceRealtime(s, 30);
+    expect(s.boost.left).toBe(left);
+    expect(boostOn(s)).toBe(true);
+    A.setSpeed(s, 2);
+    advanceRealtime(s, 30);
+    expect(s.boost.left).toBeCloseTo(left - 30, 5);
+  });
+
+  it('il ne s’use pas pendant une attaque', () => {
+    const s = ready(992);
+    A.setSpeed(s, 2);
     s.predators.push({ id: 1 } as never);
     expect(gameSpeed(s)).toBe(1);
     expect(boostTime(s, 5)).toBe(5);
@@ -6311,14 +6480,24 @@ describe('Boost ×2 offert', () => {
     expect(s.boost.left).toBe(BOOST.seconds - 5);
   });
 
-  it('il est enregistré ; une ancienne partie le reçoit tout de suite', () => {
+  it('il est enregistré ; les anciennes parties le retrouvent', () => {
     const s = ready(993);
-    startBoost(s);
+    A.setSpeed(s, 2);
     advanceRealtime(s, 10);
-    expect(deserialize(serialize(s))!.boost.left).toBeCloseTo(BOOST.seconds - 10, 5);
+    const back = deserialize(serialize(s))!;
+    expect(back.boost.left).toBeCloseTo(BOOST.seconds - 10, 5);
+    expect(boostOn(back)).toBe(true);
+    A.setSpeed(s, 1);
+    expect(boostOn(deserialize(serialize(s))!)).toBe(false);
+    // sauvegarde d'avant le quota : un boost lancé continue, un boost offert est crédité
     const raw = JSON.parse(serialize(s));
+    raw.boost = { left: 90, wait: 0 };
+    expect(boostOn(deserialize(JSON.stringify(raw))!)).toBe(true);
     delete raw.boost;
-    expect(deserialize(JSON.stringify(raw))!.boost).toEqual({ left: 0, wait: 0 });
+    const old = deserialize(JSON.stringify(raw))!;
+    expect(old.boost).toEqual({ left: 0, wait: 0, on: false });
+    advanceRealtime(old, 1);
+    expect(old.boost.left).toBe(BOOST.seconds);
   });
 });
 

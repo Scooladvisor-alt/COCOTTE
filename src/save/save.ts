@@ -9,7 +9,7 @@ import { createNewGame, makeBuilding } from '../sim/state';
 import type { BreedId, Building, Delivery, BuildingType, EggType, GameState, Grade, Hen, HenAct, Worker, WorkerRole, WorkerSkill } from '../sim/types';
 import { ROLES } from '../config/staff';
 import { createWorker } from '../sim/workers';
-import { rehouseGeese, settleIncubators } from '../sim/actions';
+import { refitNests, rehouseGeese, settleIncubators } from '../sim/actions';
 import { autoEnclose } from '../sim/fences';
 import { refitCoops, refitStorage } from '../sim/buildings';
 import { decodeGenes } from '../sim/genetics';
@@ -740,9 +740,11 @@ export function sanitize(input: unknown): GameState | null {
   s.missionIndex = done.size ? (firstOpen < 0 ? MISSIONS.length : firstOpen) : int(raw.missionIndex, 0, 0, MISSIONS.length);
   const tut = obj(raw.tutorial);
   s.tutorial = { step: int(tut.step, 0, 0, 50), done: bool(tut.done, false) };
-  // (absent d'une ancienne partie : le premier boost est offert tout de suite)
+  // (absent d'une ancienne partie : le premier temps ×2 est offert tout de suite ; un boost lancé avant
+  // que l'on puisse le couper était forcément en marche)
   const boost = obj(raw.boost);
-  s.boost = { left: num(boost.left, 0, 0, BOOST.seconds), wait: num(boost.wait, 0, 0, BOOST.wait[1]) };
+  const left = num(boost.left, 0, 0, BOOST.seconds);
+  s.boost = { left, wait: num(boost.wait, 0, 0, BOOST.wait[1]), on: left > 0 && bool(boost.on, true) };
   const set = obj(raw.settings);
   s.settings = {
     sound: bool(set.sound, true),
@@ -778,6 +780,8 @@ export function sanitize(input: unknown): GameState | null {
   if (fromVersion < 9) refitStorage(s);
   s.version = SAVE_VERSION;
   invalidateLayout(s);
+  // v12 -> v13 : le dernier pondoir passe à 3 × 2 cases
+  if (fromVersion < 13) refitNests(s);
   // les couveuses à leur place, dans la poussinière (y compris celles d'une ancienne partie)
   settleIncubators(s);
   // les oies d'une ancienne partie quittent le poulailler s'il existe un abri à oies

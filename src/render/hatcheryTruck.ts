@@ -133,10 +133,11 @@ function bust(breed: BreedId) {
   if (!g) {
     const k = BREEDS[breed].look;
     const tall = isGoose(breed) ? 0.05 : 0;
+    const neck = k.nakedNeck ? 0xd8604c : k.hackle;
     g = merge([
       sph(0.125, 9, 7, k.breast, [0, 0.11, -0.01], [1.1, 0.95, 0.85]),
-      cyl(0.045, 0.085, 0.12 + tall, 8, k.hackle, [0, 0.19 + tall / 2, 0.035]),
-      sph(0.058, 8, 6, k.hackle, [0, 0.255 + tall, 0.05]),
+      cyl(0.045, 0.085, 0.12 + tall, 8, neck, [0, 0.19 + tall / 2, 0.035]),
+      sph(0.058, 8, 6, neck, [0, 0.255 + tall, 0.05]),
       cone(0.018, 0.035, 6, k.beak, [0, 0.25 + tall, 0.112], [Math.PI / 2, 0, 0]),
       ...(isGoose(breed) ? [] : [box(0.014, 0.035, 0.06, k.comb, [0, 0.315, 0.05]), box(0.02, 0.03, 0.012, k.comb, [0, 0.215, 0.098])]),
       ...[-1, 1].map((s) => sph(0.01, 5, 4, 0x17140f, [s * 0.05, 0.265 + tall, 0.075])),

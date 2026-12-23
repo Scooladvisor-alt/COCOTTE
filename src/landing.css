@@ -593,12 +593,14 @@ html.anim-on .site .build-steps li.on::before {
 /* le perchoir : les poules alignées sur une même poutre */
 .site .perch {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 14px;
 }
 .site .bird {
   position: relative;
   display: grid;
+  /* (un nom trop long n'élargit pas sa place sur la poutre) */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: start;
   gap: 6px;
@@ -616,7 +618,7 @@ html.anim-on .site .build-steps li.on::before {
   position: relative;
   justify-self: stretch;
   margin-top: 26px;
-  font-size: clamp(16px, 1.55vw, 20px);
+  font-size: 16px;
   white-space: nowrap;
 }
 /* la poutre, sous les pattes */
@@ -1210,22 +1212,31 @@ html.anim-on .site .build-pics img + img {
   .site .build-pics {
     order: -1;
   }
-  .site .perch {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 36px;
-  }
   .site .rare-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 64px;
   }
 }
-@media (min-width: 601px) and (max-width: 899px) {
-  /* trois poules par rangée : la poutre s'arrondit au bout de chaque rangée */
-  .site .bird:nth-child(3n + 1) h3::before {
-    border-radius: 7px 0 0 7px;
+@media (min-width: 601px) and (max-width: 1219px) {
+  /* quatre poules puis trois, centrées dessous : la poutre s'arrondit au bout de chaque rangée */
+  .site .perch {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    row-gap: 36px;
   }
-  .site .bird:nth-child(3n) h3::before {
+  .site .bird {
+    grid-column: span 2;
+  }
+  .site .bird:nth-child(5) {
+    grid-column: 2 / span 2;
+  }
+  .site .bird h3 {
+    font-size: clamp(15px, 2.1vw, 20px);
+  }
+  .site .bird:nth-child(4) h3::before {
     border-radius: 0 7px 7px 0;
+  }
+  .site .bird:nth-child(5) h3::before {
+    border-radius: 7px 0 0 7px;
   }
 }
 @media (max-width: 899px) {

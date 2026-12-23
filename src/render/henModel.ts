@@ -102,6 +102,7 @@ const ss = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const TMP = new THREE.Color();
+const TMP2 = new THREE.Color();
 const mixIn = (c: THREE.Color, hex: number, t: number) => (t > 0 ? c.lerp(TMP.setHex(hex), Math.min(1, t)) : c);
 const mixHex = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 const lum = (hex: number) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l;
@@ -283,6 +284,7 @@ function merge(parts: THREE.BufferGeometry[]) {
 /** Duvet des poussins selon la race (le Marans naît sombre, l'Araucana rayé comme un tamia). */
 const DOWN: Record<BreedId, { top: number; belly: number; stripe?: number }> = {
   rousse: { top: 0xefc04f, belly: 0xf9e3a0 },
+  counu: { top: 0xf1cb62, belly: 0xfbe8ac },
   leghorn: { top: 0xf7e070, belly: 0xfbf0b8 },
   sussex: { top: 0xf6e49a, belly: 0xfbf3d0 },
   soie: { top: 0xfaf0c8, belly: 0xfdf8e6 },
@@ -292,7 +294,7 @@ const DOWN: Record<BreedId, { top: number; belly: number; stripe?: number }> = {
 };
 
 /** Iris : orangé chez la plupart, rouge-brun chez la Marans, noir chez la soie. */
-const IRIS: Record<BreedId, number> = { rousse: 0xe2902a, leghorn: 0xe39a33, sussex: 0xd98a2b, soie: 0x1d1a1c, araucana: 0xd4932f, marans: 0xb4502a, oie: 0x2c2420 };
+const IRIS: Record<BreedId, number> = { rousse: 0xe2902a, counu: 0xd9862a, leghorn: 0xe39a33, sussex: 0xd98a2b, soie: 0x1d1a1c, araucana: 0xd4932f, marans: 0xb4502a, oie: 0x2c2420 };
 
 const CLAW = 0x5e4d3a;
 
@@ -649,6 +651,8 @@ function singleComb(color: number, spikes = 5) {
 }
 
 const EYE_AT: [number, number] = [0.162, 0.089];
+/** Le cou nu tient la tête un peu plus haut (mètres). */
+const BARE_NECK = 0.022;
 
 function headGeo(L: HenLook, breed: BreedId, rooster: boolean, J: Juv, stage: number, combCol: number): { head: THREE.BufferGeometry; eyes: THREE.BufferGeometry } {
   const parts: THREE.BufferGeometry[] = [];
@@ -658,11 +662,22 @@ function headGeo(L: HenLook, breed: BreedId, rooster: boolean, J: Juv, stage: nu
   const headFeather = breed === 'sussex' ? L.body : silkie ? L.body : L.hackle;
   const face = L.face ?? (silkie ? mixHex(L.comb, 0x2a1830, 0.2) : mixHex(L.comb, 0xf08a78, 0.22));
   const hackleLen = rooster ? 0.4 + 0.6 * J.sickle : 0.6;
+  // cou nu : la peau, rouge et un peu grenue, de la face jusqu'à la collerette
+  const bare = !!L.nakedNeck;
+  const skin = L.face ?? mixHex(combCol, 0xf0907a, 0.24);
+  const skinCol: Paint = (p, n, c) => {
+    c.setHex(skin);
+    // plus pâle vers le bas, où les plumes la protègent du soleil
+    if (!L.face) mixIn(c, 0xf0a890, ss(0.085, 0.035, p.y) * 0.4);
+    mottle(c, p, 0.16, 190);
+    occlude(c, n, 0.28);
+  };
 
   // ---- cou : tube incurvé, plumes du camail rayées ----
-  const neck = sculpt(new THREE.CylinderGeometry(1, 1, 1, 14, 6, true), (v) => {
+  const neck = sculpt(new THREE.CylinderGeometry(1, 1, 1, bare ? 16 : 14, bare ? 14 : 6, true), (v) => {
     const t = v.y + 0.5;
-    const r = 0.058 - t * 0.02 + Math.max(0, 0.3 - t) * 0.05;
+    // (la peau nue plisse un peu ; sans plumes, le cou est bien plus fin)
+    const r = bare ? 0.0375 - t * 0.004 + Math.max(0, 0.3 - t) * 0.03 + Math.sin(t * 46 + Math.atan2(v.x, v.z)) * 0.0009 : 0.058 - t * 0.02 + Math.max(0, 0.3 - t) * 0.05;
     const cz = 0.005 + t * 0.045 - Math.sin(t * Math.PI) * 0.012;
     v.set(v.x * r * 0.92, t * 0.15 - 0.005, cz + v.z * r);
   });
@@ -680,10 +695,38 @@ function headGeo(L: HenLook, breed: BreedId, rooster: boolean, J: Juv, stage: nu
     mottle(c, p, 0.08, 80);
     occlude(c, n, 0.22);
   };
-  parts.push(paint(neck, hackleCol));
+  parts.push(paint(neck, bare ? skinCol : hackleCol));
 
   // ---- camail : collerette dont le bord tombe en pointes sur les épaules ----
-  if (!silkie) {
+  if (bare) {
+    // collerette : les plumes du corps s'arrêtent net au bas du cou, en couronne couchée sur les épaules
+    const M = new THREE.Matrix4().compose(new THREE.Vector3(0, 0.034, 0.002), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.52, 0, 0)), new THREE.Vector3(1, 1, 1));
+    const ruff = sculpt(new THREE.SphereGeometry(1, 22, 9), (v) => {
+      v.set(v.x * 0.061, v.y * 0.022, v.z * 0.061);
+    });
+    parts.push(paint(ruff.applyMatrix4(M), hackleCol));
+    const long = rooster ? 0.4 + 0.6 * J.sickle : 0;
+    const q = new THREE.Vector3();
+    const at = (x: number, y: number, z: number): V3 => {
+      q.set(x, y, z).applyMatrix4(M);
+      return [q.x, q.y, q.z];
+    };
+    for (const [n, r0, y0, len, w] of [
+      [13, 0.045, 0.012, 0.042, 0.02],
+      [11, 0.038, 0.018, 0.032, 0.018],
+    ] as const)
+      for (let k = 0; k < n; k++) {
+        const a = ((k + (n === 11 ? 0.5 : 0) + (hash(k, n, 1) - 0.5) * 0.35) / n) * Math.PI * 2;
+        const sx = Math.sin(a);
+        const sz = Math.cos(a);
+        // celles du coq descendent en lancettes sur le dos et les épaules, pas sur la poitrine
+        const l = len * (0.85 + hash(k, n, 2) * 0.3) * (1 + long * 1.1 * ss(0.5, -0.4, sz));
+        const side = new THREE.Vector3(sx, 1, sz).transformDirection(M);
+        parts.push(
+          ribbon([at(sx * r0, y0, sz * r0), at(sx * (r0 + l * 0.55), y0 - 0.002, sz * (r0 + l * 0.55)), at(sx * (r0 + l), y0 - 0.014 - l * 0.35, sz * (r0 + l))], (t) => w * (long > 0.3 ? lancetW(t) : featherW(t)), [side.x, side.y, side.z], grad(mixHex(L.hackle, L.cape, 0.4), L.scales ? mixHex(L.hackle, L.scales, 0.55) : long > 0.3 ? lancetTip(L, L.cape) : mixHex(L.hackle, L.body, 0.25)), 5, 0.14),
+        );
+      }
+  } else if (!silkie) {
     const collar = sculpt(new THREE.SphereGeometry(1, 22, 9), (v) => {
       const a = Math.atan2(v.x, v.z);
       const down = Math.max(0, -v.y);
@@ -728,6 +771,16 @@ function headGeo(L: HenLook, breed: BreedId, rooster: boolean, J: Juv, stage: nu
       c.setHex(headFeather);
       mottle(c, p, 0.08, 90);
       // peau nue de la face, autour de l'œil et sous le bec
+      if (bare) {
+        // tout est nu, sauf une calotte de plumes derrière la crête
+        skinCol(p, n, c);
+        const cap = ss(0.016, 0.027, dy - dz * 0.32);
+        TMP2.setHex(headFeather);
+        mottle(TMP2, p, 0.08, 90);
+        occlude(TMP2, n, 0.2);
+        c.lerp(TMP2, cap);
+        return;
+      }
       const cheek = ss(-0.004, 0.026, dz) * ss(0.016, 0.038, dx) * ss(0.032, 0.006, dy);
       const throat = ss(-0.012, -0.04, dy) * ss(0.008, 0.04, dz);
       mixIn(c, face, Math.max(cheek, throat) * (silkie ? 0.7 : 0.95));
@@ -819,7 +872,17 @@ function headGeo(L: HenLook, breed: BreedId, rooster: boolean, J: Juv, stage: nu
     parts.push(fluff([0.062, 0.07, 0.06], [0, 0.07, 0.01], soft, 0.16, 13));
   }
   void stage;
-  return { head: merge(parts), eyes: merge(eyeParts) };
+  const head3 = merge(parts);
+  const eyes3 = merge(eyeParts);
+  if (bare) {
+    // sans plumes, le cou paraît plus long : il s'étire entre la collerette et la gorge
+    const pos = head3.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + BARE_NECK * ss(0.045, 0.1, pos.getY(i)));
+    head3.computeBoundingSphere();
+    head3.computeBoundingBox();
+    eyes3.translate(0, BARE_NECK, 0);
+  }
+  return { head: head3, eyes: eyes3 };
 }
 
 // =============================================================== PATTE ====
@@ -977,9 +1040,24 @@ function chickGeometry(breed: BreedId, stage: number, skin = 0): HenGeo {
   body.translate(0, -HEN_PIVOT.body, 0);
 
   const hr = 0.108 - st * 0.01;
-  const hy = 0.062 + st * 0.008;
+  // le poussin cou nu naît déjà sans duvet au cou : la tête est un peu dégagée, la peau rose se voit
+  const bare = !!L.nakedNeck;
+  const hy = 0.062 + st * 0.008 + (bare ? 0.034 : 0);
   const hz = 0.03 + st * 0.006;
   const headParts = [fluff([hr, hr * 0.98, hr * 1.02], [0, hy, hz], downPaint(L.hackle, feathered * 0.6), 0.06, 4, 18)];
+  if (bare) {
+    const pink = L.face ?? mixHex(L.comb, 0xf8c6b2, 0.7);
+    headParts.push(
+      paint(
+        sculpt(new THREE.CylinderGeometry(0.052, 0.072, 0.13, 16, 5, true), (v) => v.set(v.x, v.y + 0.012, v.z + 0.018 + v.y * 0.1)),
+        (p, n, c) => {
+          c.setHex(pink);
+          mottle(c, p, 0.12, 150);
+          occlude(c, n, 0.25);
+        },
+      ),
+    );
+  }
   // gros yeux noirs brillants, posés sur la tête (à part pour cligner)
   const eyeParts: THREE.BufferGeometry[] = [];
   const eyeY = hy + 0.018;
@@ -1116,7 +1194,7 @@ export function henGeometry(breed: BreedId, kind: HenKind = 'hen', stage = ADULT
     body: bodyGeo,
     ...(() => {
       const hg = headGeo(L, breed, rooster, J, stage, combCol);
-      return { head: legend && stage >= 5 ? merge([hg.head, ...legendCrest()]) : hg.head, eyes: hg.eyes, eyeAt: EYE_AT };
+      return { head: legend && stage >= 5 ? merge([hg.head, ...legendCrest()]) : hg.head, eyes: hg.eyes, eyeAt: L.nakedNeck ? [EYE_AT[0] + BARE_NECK, EYE_AT[1]] : EYE_AT };
     })(),
     wingL: wingGeo(L, 1, !!L.fluffy),
     wingR: wingGeo(L, -1, !!L.fluffy),

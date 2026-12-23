@@ -4,7 +4,7 @@ import { GATE_EDGE, TRUCK_GATE_EDGES, farmEnclosed, hCode, perimeter, truckHatch
 import { GATE_IN, RAMP_FOOT, TRUCK_LANE, TRUCK_REAR, alongPath, arriveAt, boardPath, boardRoute, deliverySkin, foldAt, landing, leaveAt, parkX, pipeOut, pipeSpot, turretX, unloadEnd } from '../src/sim/deliveries';
 import { autoEnclose } from '../src/sim/fences';
 import { waterCapacity } from '../src/sim/stocks';
-import { BREEDS, BREED_ORDER, GOOSE_NAMES, isGoose } from '../src/config/breeds';
+import { BLACK_SKIN, BREEDS, BREED_ORDER, GOLD_SKIN, GOOSE_NAMES, LEGEND_SKIN, ROOSTER_TITLES, isGoose, skinLook } from '../src/config/breeds';
 import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
@@ -174,6 +174,31 @@ describe('Test 1 — première partie', () => {
     expect(s.hens[0].coopId).toBe(coop.id);
     expect(s.stats.hensBought).toBe(1);
     expect(s.finance.days.at(-1)!.expense.poules).toBe(BREEDS.rousse.price);
+  });
+
+  it('la Cou nu s’achète dès le début, a plusieurs plumages, et se retrouve au rechargement', () => {
+    const s = createNewGame(1);
+    s.money = 1e7;
+    const before = s.money;
+    expect(A.buyHen(s, 'counu').ok).toBe(true);
+    expect(A.buyRooster(s, 'counu').ok).toBe(true);
+    expect(s.money).toBe(before - BREEDS.counu.price - A.roosterPrice('counu'));
+    expect(ROOSTER_TITLES.counu).toBe('Coq cou nu');
+    const coop = buildingsOf(s, 'coop')[0];
+    const skins = new Set<number>();
+    for (let i = 0; i < 40; i++) skins.add(createHen(s, 'counu', coop).skin ?? 0);
+    expect(skins.size).toBe(3);
+    const back = deserialize(serialize(s))!;
+    expect(back.hens.filter((h) => h.breed === 'counu').map((h) => h.skin ?? 0)).toEqual(s.hens.map((h) => h.skin ?? 0));
+    // la plus rustique des poules : la moins fragile et parmi les plus sobres
+    for (const b of BREED_ORDER) if (b !== 'counu') expect(BREEDS.counu.sensitivity).toBeLessThan(BREEDS[b].sensitivity);
+    expect(BREEDS.counu.appetite).toBeLessThan(BREEDS.rousse.appetite);
+  });
+
+  it('elle garde son cou nu dans les plumages noir et or, mais pas la légendaire', () => {
+    for (const k of [0, 1, 2, BLACK_SKIN, GOLD_SKIN]) expect(skinLook('counu', k).nakedNeck).toBe(true);
+    expect(skinLook('counu', LEGEND_SKIN).nakedNeck).toBe(false);
+    for (const b of BREED_ORDER) if (b !== 'counu') expect(skinLook(b).nakedNeck).toBeFalsy();
   });
 
   it('refuse une race non débloquée', () => {

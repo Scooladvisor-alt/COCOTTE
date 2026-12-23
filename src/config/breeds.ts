@@ -17,6 +17,8 @@ export interface HenLook {
   rumpless?: boolean;
   tufts?: boolean;
   fluffy?: boolean;
+  /** Cou et gorge sans plumes : peau rouge à nu, une calotte de plumes sur la tête, une collerette au ras du corps. */
+  nakedNeck?: boolean;
   /** 0 : pattes nues, 1 : légèrement emplumées, 2 : très emplumées. */
   featheredLegs?: 0 | 1 | 2;
   /** Haut de la poitrine (plus sombre que le plastron, dans le prolongement du cou). */
@@ -119,6 +121,55 @@ const GOOSE_EMDEN: HenLook = {
   iris: 0x3a5f8a,
 };
 
+/** Cou nu fauve : roux chaud, queue sombre, pattes jaunes. */
+const NAKED_FAWN: HenLook = {
+  body: 0xb0622c,
+  breast: 0xc27a40,
+  hackle: 0xc47a38,
+  cape: 0xb86a30,
+  tail: 0x2c1b14,
+  tail2: 0x5e3822,
+  wing: 0xa05626,
+  primaries: 0x40281a,
+  comb: 0xd8392a,
+  lobes: 0xc8392a,
+  legs: 0xe9c46a,
+  beak: 0xdcb765,
+  combType: 'single',
+  nakedNeck: true,
+};
+/** Cou nu coucou : gris ardoise aux plumes bordées de clair. */
+const NAKED_CUCKOO: HenLook = {
+  ...NAKED_FAWN,
+  body: 0x6f737b,
+  breast: 0x7e828a,
+  hackle: 0x858991,
+  cape: 0x787c84,
+  tail: 0x4b4e55,
+  tail2: 0x8f939b,
+  wing: 0x666a72,
+  primaries: 0x4b4e55,
+  legs: 0xecca7c,
+  beak: 0xd9c391,
+  scales: 0xc3c7cd,
+  down: 0x57534f,
+  downBelly: 0xe6dfcd,
+};
+/** Cou nu blanche. */
+const NAKED_WHITE: HenLook = {
+  ...NAKED_FAWN,
+  body: 0xf4f1ea,
+  breast: 0xf8f6f0,
+  hackle: 0xf7f4ed,
+  cape: 0xf1ede5,
+  tail: 0xece7dd,
+  tail2: 0xe2dcd0,
+  wing: 0xefebe2,
+  primaries: 0xdfd9cc,
+  legs: 0xeec860,
+  beak: 0xeccb74,
+};
+
 export const BREEDS: Record<BreedId, BreedDef> = {
   rousse: {
     id: 'rousse',
@@ -169,6 +220,31 @@ export const BREEDS: Record<BreedId, BreedDef> = {
     scale: 1,
     trait: 'Polyvalente',
     genes: { p: [2, 3], r: [2, 3], b: [1, 2] },
+  },
+  counu: {
+    id: 'counu',
+    name: 'Cou nu',
+    description: 'Son cou et sa gorge sont naturellement sans plumes. Très rustique : elle mange moins que les autres, tombe rarement malade et s’accommode d’une installation simple. Fauve, coucou ou blanche, au hasard.',
+    price: 1800,
+    eggsPerDay: 3.2,
+    egg: 'roux',
+    appetite: 0.85,
+    forage: 1.25,
+    sensitivity: 0.55,
+    qualityBonus: 0.01,
+    reqLevel: 1,
+    reqCoop: 1,
+    speed: 0.85,
+    colors: { body: 0xb0622c, wing: 0xa05626, tail: 0x2c1b14, comb: 0xd8392a, legs: 0xe9c46a, neck: 0xd8604c },
+    look: NAKED_FAWN,
+    skins: [
+      { name: 'Fauve', weight: 0.5, look: NAKED_FAWN },
+      { name: 'Coucou', weight: 0.28, look: NAKED_CUCKOO },
+      { name: 'Blanche', weight: 0.22, look: NAKED_WHITE },
+    ],
+    scale: 1,
+    trait: 'Rarement malade',
+    genes: { p: [2, 3], r: [3, 3], b: [1, 2] },
   },
   leghorn: {
     id: 'leghorn',
@@ -301,11 +377,12 @@ export const BREEDS: Record<BreedId, BreedDef> = {
 /** Les oies : une autre espèce (elles ne se croisent pas avec les poules). */
 export const isGoose = (b: BreedId) => b === 'oie';
 
-export const BREED_ORDER: BreedId[] = ['rousse', 'leghorn', 'sussex', 'soie', 'araucana', 'marans', 'oie'];
+export const BREED_ORDER: BreedId[] = ['rousse', 'counu', 'leghorn', 'sussex', 'soie', 'araucana', 'marans', 'oie'];
 
 /** Nom du coq de chaque race (accordé au masculin). */
 export const ROOSTER_TITLES: Record<BreedId, string> = {
   rousse: 'Coq roux des prés',
+  counu: 'Coq cou nu',
   leghorn: 'Coq Leghorn blanc',
   sussex: 'Coq Sussex herminé',
   soie: 'Coq soie',
@@ -402,6 +479,7 @@ const LEGEND_COLORS = {
   rumpless: false,
   fluffy: false,
   tufts: false,
+  nakedNeck: false,
   featheredLegs: 0 as const,
 };
 

@@ -940,13 +940,13 @@ export const NATURE = {
  * revend une fortune.
  */
 export const RARE = {
-  /** Chance qu'un coq acheté soit entièrement noir. */
-  blackRoosterBuy: 0.025,
-  /** Chance qu'un coquelet né à la ferme soit entièrement noir. */
-  blackRoosterHatch: 0.04,
+  /** Chance qu'une volaille achetée (coq ou poule) soit entièrement noire : une sur 1 000. */
+  blackRoosterBuy: 0.001,
+  /** Chance qu'un poussin né à la ferme soit entièrement noir : un sur 400. */
+  blackRoosterHatch: 0.0025,
   /** Valeur de revente d'un coq noir adulte en bonne santé (centimes, selon l'oiseau). */
   blackValue: [60000, 70000] as [number, number],
-  /** Chance qu'une poussine née à la ferme ait des plumes d'or : environ une sur 830, plus de trente fois plus rare que le coq noir. */
+  /** Chance qu'une poussine née à la ferme ait des plumes d'or : environ une sur 830, deux fois plus rare que la volaille noire. */
   goldenHenHatch: 0.0012,
   /** La poule aux œufs d'or pond un œuf d'or tous les deux jours (en bonne forme). */
   goldEggsPerDay: 0.5,

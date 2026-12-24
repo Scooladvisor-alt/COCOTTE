@@ -1,25 +1,81 @@
-import { FarmLogo } from './FarmLogo';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BOOST, GRAIN_SACKS, TIME, UNLOCKS, sackPrice, waterPrice } from '../config/balance';
-import { grainCapacity, grainDays, grainPerDay, waterCapacity, waterDays, waterPerDay } from '../sim/stocks';
+import { BREEDS } from '../config/breeds';
 import { ROLES } from '../config/staff';
-import { startLabel } from '../sim/workers';
-import { workerStatus } from './Team';
 import { sound } from '../audio/sound';
 import { music } from '../audio/music';
+import { eggThumb, henThumb, sackThumb, waterThumb } from '../render/thumbs';
 import * as A from '../sim/actions';
-import { canSkipNight } from '../sim/simulation';
 import { boostHeld, chosenSpeed } from '../sim/boost';
-import { dailyDue, totalDebt } from '../sim/bank';
-import { season, seasonDay } from '../sim/seasons';
-import { ShowLine } from './Show';
-import { dadCount, fertileStock, fertility, incubatingCount, roosterCount, youngCount } from '../sim/breeding';
 import { currentDay, currentHour, fmtClock, isNightHour } from '../sim/core';
 import { farmLevel, fmtMoney, fmtSigned, levelDef, levelReached, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
-import { farmGrass } from '../sim/grass';
-import { adultCount, avgOf, buildingsOf, coopCapacity, flockCapacity, landCapacity, lvl, storageCapacity, storedCount } from '../sim/queries';
-import { WorkerFace, Bar, Icon, useGame } from './common';
+import { adultCount, avgOf, coopCapacity, flockCapacity, landCapacity, lvl, storageCapacity, storedCount } from '../sim/queries';
+import { season, seasonDay } from '../sim/seasons';
+import { showCountdown } from '../sim/show';
+import { canSkipNight } from '../sim/simulation';
+import { grainCapacity, grainDays, waterCapacity, waterDays } from '../sim/stocks';
+import { startLabel } from '../sim/workers';
+import { Bar, Icon, WorkerFace, useGame } from './common';
+import { FarmLogo, crestOf } from './FarmLogo';
+import { ShowLine } from './Show';
+import { workerStatus } from './Team';
 
+/** Un nombre qui défile jusqu'à sa nouvelle valeur (l'argent qui rentre se voit rentrer). */
+function useRoll(value: number) {
+  const [shown, setShown] = useState(value);
+  const at = useRef(value);
+  useEffect(() => {
+    const from = at.current;
+    const set = (v: number) => {
+      at.current = v;
+      setShown(v);
+    };
+    if (from === value) return;
+    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return set(value);
+    const t0 = performance.now();
+    let raf = requestAnimationFrame(function step(t) {
+      const u = Math.min(1, Math.max(0, (t - t0) / 450));
+      set(u < 1 ? Math.round(from + (value - from) * (1 - (1 - u) ** 3)) : value);
+      if (u < 1) raf = requestAnimationFrame(step);
+    });
+    // (si l'onglet passe derrière pendant le défilement, le bon montant s'affiche quand même)
+    const end = setTimeout(() => set(value), 700);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(end);
+    };
+  }, [value]);
+  return shown;
+}
+
+/** Photo d'un modèle 3D du jeu, prise juste après l'affichage du panneau pour ne pas retarder l'arrivée à la ferme. */
+function Pic({ of, id }: { of: () => string; id: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSrc(of()), 60);
+    return () => clearTimeout(t);
+  }, [id]);
+  return src ? <img src={src} alt="" draggable={false} /> : <span class="fp-nopic" />;
+}
+
+/** Un montant sans centimes inutiles : on les laisse tomber quand ils valent zéro, ou dès que la somme est grosse. */
+const shortMoney = (cents: number, fmt = fmtMoney) => (Math.abs(cents) >= 100000 ? fmt(Math.trunc(cents / 100) * 100) : fmt(cents)).replace(',00', '');
+const int = (v: number) => Math.floor(v).toLocaleString('fr-FR');
+
+/** L'élément le plus fréquent d'une liste (la race du troupeau, la couleur des œufs). */
+function mostCommon<T extends string>(list: T[], fallback: T): T {
+  const n = new Map<T, number>();
+  for (const x of list) n.set(x, (n.get(x) ?? 0) + 1);
+  let best = fallback;
+  for (const [k, v] of n) if (v > (n.get(best) ?? 0)) best = k;
+  return best;
+}
+
+/**
+ * La bannière de la ferme, collée dans le coin gauche : l'auvent de l'étal aux couleurs du blason,
+ * le niveau dans son œuf, l'argent, le troupeau, les deux gestes du quotidien et les réserves.
+ * Le détail (journal, prêts, réputation, herbe, jeunes et coqs) vit dans les panneaux concernés.
+ */
 export function LeftPanel() {
   const game = useGame();
   const s = game.state;
@@ -31,152 +87,174 @@ export function LeftPanel() {
   const stock = storedCount(s);
   const cap = storageCapacity(s);
   const waiting = s.worldEggs.length;
-  const wellbeing = s.hens.length ? avgOf(s.hens, (h) => h.wellbeing) / 100 : 0;
-  const grass = farmGrass(s);
-  const d = today(s);
-  const net = sumIncome(d) - sumExpense(d);
-  const manual = s.buildings.some((b) => (b.type === 'feeder' || b.type === 'drinker') && !lvl(b).auto && b.stock < lvl(b).capacity * 0.6);
-
+  const crest = crestOf(s.logo);
+  const money = useRoll(s.money);
+  const collect = () => game.act(() => A.collectAll(s), 'pop');
+  const [c1, c2, ink] = crest.band;
   return (
-    <aside class={`left-panel card ${open ? '' : 'collapsed'}`}>
-      <header class="farm-head" onClick={() => setOpen(!open)} title={open ? 'Réduire le tableau de bord' : 'Ouvrir le tableau de bord'}>
-        <FarmLogo id={s.logo} />
-        <div class="farm-title">
-          <b>{s.farmName}</b>
-          <span>
-            Niv. {lv.level} · {lv.title}
+    <aside class={`left-panel ${open ? '' : 'collapsed'}`} style={{ '--band1': c1, '--band2': c2, '--band-ink': ink }}>
+      <header class="fp-top" onClick={() => setOpen(!open)} title={open ? 'Réduire le tableau de bord' : 'Ouvrir le tableau de bord'}>
+        <div class="fp-id">
+          <FarmLogo id={s.logo} size={46} />
+          <div class="fp-name">
+            <b>{s.farmName}</b>
+            <span>{lv.title}</span>
+          </div>
+          <button class="fp-toggle" aria-expanded={open} aria-label={open ? 'Réduire le tableau de bord' : 'Ouvrir le tableau de bord'}>
+            <Icon name={open ? 'chevronUp' : 'chevronDown'} size={17} />
+          </button>
+        </div>
+        <div class="fp-xp" title={next ? `Niveau ${lv.level} : encore ${int(next.xp - s.xp)} XP avant le niveau ${next.level}` : `Niveau ${lv.level}, le plus haut`}>
+          <span class="fp-egg" key={lv.level}>
+            {lv.level}
           </span>
+          <div class="fp-xpbar">
+            <i style={{ width: `${Math.round(Math.min(1, xpRatio) * 100)}%` }} />
+            <small>{next ? `${int(s.xp - lv.xp)} / ${int(next.xp - lv.xp)} XP` : 'Niveau maximum'}</small>
+          </div>
         </div>
-        <div class="rep" title="Réputation : attire les clients et augmente leur budget">
-          ★ {Math.round(s.reputation)}
-        </div>
-        <span class={`lp-toggle ${open ? '' : 'closed'}`} aria-label={open ? 'Replier' : 'Déplier'}>
-          <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
-        </span>
       </header>
-      <div class="xp" title={next ? `${s.xp} / ${next.xp} XP` : 'Niveau maximum'}>
-        <Bar value={xpRatio} max={1} tone="blue" thin />
-        <small>{next ? `${s.xp - lv.xp} / ${next.xp - lv.xp} XP vers le niveau ${next.level}` : 'Niveau maximum atteint'}</small>
-      </div>
+      <div class="fp-awning" />
       {!open && (
-        <div class="mini-sum" onClick={() => setOpen(true)}>
-          <b class={s.money < 0 ? 'neg' : ''}>{fmtMoney(s.money)}</b>
-          <span>
-            Poules {adultCount(s)}/{flockCapacity(s)}
+        <div class="fp-mini" onClick={() => setOpen(true)}>
+          <b class={s.money < 0 ? 'neg' : ''}>{shortMoney(money)}</b>
+          <span title="Poules">
+            <Icon name="hen" size={14} />
+            {adultCount(s)}/{flockCapacity(s)}
           </span>
-          <span>Œufs {stock}</span>
-          <span class={s.hens.length ? dayTone(grainDays(s)) : ''}>Grain {Math.floor(s.grain)}</span>
-          <span class={s.hens.length ? dayTone(waterDays(s)) : ''}>Eau {Math.floor(s.water)} L</span>
+          <span title="Œufs stockés">
+            <Icon name="egg" size={13} />
+            {int(stock)}
+          </span>
+          {s.hens.length > 0 && dayTone(grainDays(s)) !== 'good' && <span class={dayTone(grainDays(s))}>Grain {daysLabel(grainDays(s))}</span>}
+          {s.hens.length > 0 && dayTone(waterDays(s)) !== 'good' && <span class={dayTone(waterDays(s))}>Eau {daysLabel(waterDays(s))}</span>}
           {waiting > 0 && (
-            <button class="mini-collect" onClick={(e) => (e.stopPropagation(), game.act(() => A.collectAll(s), 'pop'))}>
-              Ramasser {waiting}
+            <button class="fp-btn egg" onClick={(e) => (e.stopPropagation(), collect())}>
+              Ramasser <i>{waiting}</i>
             </button>
           )}
         </div>
       )}
       {open && (
-        <>
-          <section class="lp-cash" title="Ouvrir la banque : comptes et prêts" onClick={() => game.openPanel('finance')}>
-            <div>
-              <span>Trésorerie</span>
-              <b class={s.money < 0 ? 'neg' : ''}>{fmtMoney(s.money)}</b>
-            </div>
-            <small class={net >= 0 ? 'pos' : 'neg'}>
-              {fmtSigned(net)}
-              <br />
-              aujourd’hui
-            </small>
-            {s.loans.length > 0 && (
-              <div class="lp-debt">
-                <span>Prêts : reste {fmtMoney(totalDebt(s))}</span>
-                <span>{fmtMoney(dailyDue(s))} / nuit</span>
-              </div>
-            )}
-          </section>
-          <section class="lp-sec">
-            <div class="row-head">
-              <span>Élevage</span>
-              <span>Capacité</span>
-            </div>
-            <Row
-              label="Poules"
-              value={`${adultCount(s)} / ${flockCapacity(s)}`}
-              ratio={adultCount(s) / Math.max(1, flockCapacity(s))}
-              tone="blue"
-              title={`Poulaillers : ${coopCapacity(s)} places · Terrain : ${landCapacity(s)} poules (les poussins ne prennent pas de place)`}
-            />
-            <BreedingLine />
-            <Row label="Œufs stockés" value={`${stock} / ${cap}`} ratio={stock / Math.max(1, cap)} tone={stock >= cap ? 'bad' : 'blue'} />
-            <div class="lp-duo">
-              <MiniGauge label="Bien-être" value={wellbeing} />
-              <MiniGauge label="Herbe" value={grass} />
-            </div>
-            <div class="lp-actions">
-              <button class={`lp-act ${waiting ? 'hot' : ''}`} data-tut="collect" disabled={!waiting} onClick={() => game.act(() => A.collectAll(s), 'pop')} title="Ramasser tous les œufs (R)">
-                <Icon name="basket" size={16} />
-                <span>Ramasser</span>
-                <b>{waiting}</b>
-              </button>
-              <button class={`lp-act ${manual ? 'hot' : ''}`} onClick={() => game.act(() => A.refillAll(s), 'water')} title="Remplir mangeoires et abreuvoirs">
-                <Icon name="drop" size={16} />
-                <span>Tout remplir</span>
-              </button>
-            </div>
-          </section>
-          <ShowLine />
-          {s.workers.length > 0 && <StaffStrip />}
-          <section class="lp-sec journal">
-            <div class="row-head">
-              <span>Journal</span>
-              <button class="link" onClick={() => game.openPanel('finance')}>
-                Banque
-              </button>
-            </div>
-            {s.finance.log.slice(0, 2).map((l, i) => (
-              <div class="jl" key={i}>
-                <span class="jd">J{l.day}</span>
-                <span class="jt">{l.label}</span>
-                <span class={l.amount >= 0 ? 'pos' : 'neg'}>{fmtSigned(l.amount)}</span>
-              </div>
-            ))}
-            {s.finance.log.length === 0 && <div class="jl muted">Aucune opération pour l’instant</div>}
-          </section>
-          <section class="lp-sec">
-            <div class="row-head">
-              <span>Réserves</span>
-              <span>Autonomie</span>
-            </div>
-            <div class="lp-stocks">
-              <StockCard kind="grain" />
-              <StockCard kind="water" />
-            </div>
-          </section>
-        </>
+        <div class="fp-body">
+          <Cash money={money} />
+          <Flock stock={stock} cap={cap} />
+          <div class="fp-acts">
+            <button class="fp-btn egg" data-tut="collect" disabled={!waiting} onClick={collect} title="Ramasser tous les œufs (R)">
+              <Icon name="basket" size={19} />
+              <span>Ramasser</span>
+              {waiting > 0 && <i>{waiting}</i>}
+            </button>
+            <FeedButton />
+          </div>
+          <div class="fp-stocks">
+            <StockRow kind="grain" />
+            <StockRow kind="water" />
+          </div>
+          {showCountdown(s).hoursLeft < 48 && <ShowLine />}
+          {s.workers.length > 0 && <Staff />}
+        </div>
       )}
     </aside>
   );
 }
 
+/** L'argent de la ferme ; un clic ouvre la banque. */
+function Cash({ money }: { money: number }) {
+  const game = useGame();
+  const d = today(game.state);
+  const net = sumIncome(d) - sumExpense(d);
+  return (
+    <button class="fp-cash" title="Ouvrir la banque : comptes, journal et prêts" onClick={() => game.openPanel('finance')}>
+      <span class="fp-coin">€</span>
+      <b class={`fp-money ${money < 0 ? 'neg' : ''}`}>{shortMoney(money)}</b>
+      {net !== 0 && (
+        <span class={`fp-net ${net > 0 ? 'up' : 'down'}`}>
+          {shortMoney(net, fmtSigned)}
+          <small>aujourd’hui</small>
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Le troupeau en trois images, chacune posée sur sa jauge comme sur un perchoir. */
+function Flock({ stock, cap }: { stock: number; cap: number }) {
+  const game = useGame();
+  const s = game.state;
+  const hens = adultCount(s);
+  const places = flockCapacity(s);
+  const wellbeing = s.hens.length ? avgOf(s.hens, (h) => h.wellbeing) / 100 : 0;
+  const breed = mostCommon(s.hens.filter((h) => !h.young && !h.rooster).map((h) => h.breed), 'rousse');
+  const egg = BREEDS[breed].egg;
+  return (
+    <div class="fp-flock">
+      <button
+        onClick={() => game.openPanel('hens')}
+        title={`Vos poules. Poulaillers : ${coopCapacity(s)} places, terrain : ${landCapacity(s)} poules (les poussins ne prennent pas de place)`}
+      >
+        <Pic id={breed} of={() => henThumb(breed)} />
+        <Bar value={hens} max={Math.max(1, places)} tone="blue" />
+        <b>
+          {int(hens)}
+          <small>/{int(places)}</small>
+        </b>
+        <span>Poules</span>
+      </button>
+      <button class="eggs" onClick={() => game.openPanel('market')} title={stock >= cap ? 'Le stockage est plein : vendez des œufs ou agrandissez-le' : 'Les œufs rangés au stockage, prêts à être vendus'}>
+        <Pic id={egg} of={() => eggThumb(egg)} />
+        <Bar value={stock} max={Math.max(1, cap)} tone={stock >= cap ? 'bad' : 'warn'} />
+        <b class={stock >= cap ? 'neg' : ''}>
+          {int(stock)}
+          <small>/{int(cap)}</small>
+        </b>
+        <span>Œufs</span>
+      </button>
+      <button class="love" onClick={() => game.openPanel('hens')} title="Le bien-être du troupeau : des poules heureuses pondent mieux">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 20.6C5.4 16 2.6 12.6 2.6 8.9A4.9 4.9 0 0 1 12 6.8a4.9 4.9 0 0 1 9.4 2.1c0 3.7-2.8 7.1-9.4 11.7Z" fill="#ff5d73" stroke="#d93a55" stroke-width="1.2" stroke-linejoin="round" />
+          <path d="M6 8.6A2.6 2.6 0 0 1 8.4 6.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".85" />
+        </svg>
+        <Bar value={wellbeing} max={1} tone="auto" />
+        <b>
+          {Math.round(wellbeing * 100)}
+          <small> %</small>
+        </b>
+        <span>Bien-être</span>
+      </button>
+    </div>
+  );
+}
+
+/** Remplir mangeoires et abreuvoirs d'un geste (inutile quand tout est automatique : le bouton disparaît). */
+function FeedButton() {
+  const game = useGame();
+  const s = game.state;
+  const manual = s.buildings.filter((b) => (b.type === 'feeder' || b.type === 'drinker') && !lvl(b).auto);
+  if (!manual.length) return null;
+  const low = manual.some((b) => b.stock < lvl(b).capacity * 0.6);
+  return (
+    <button class={`fp-btn feed ${low ? '' : 'calm'}`} onClick={() => game.act(() => A.refillAll(s), 'water')} title="Remplir toutes les mangeoires et tous les abreuvoirs">
+      <Icon name="wheat" size={18} />
+      <span>Nourrir</span>
+    </button>
+  );
+}
+
 const dayTone = (d: number) => (d < 1 ? 'bad' : d < 2.5 ? 'warn' : 'good');
 
-/**
- * Réserve et distribution regroupées : la réserve de grain alimente les mangeoires,
- * la cuve alimente les abreuvoirs. Autonomie, consommation et achat rapide au même endroit.
- */
-function StockCard({ kind }: { kind: 'grain' | 'water' }) {
+/** Une réserve (grain ou eau) : combien il en reste, pour combien de temps, et de quoi en racheter. */
+function StockRow({ kind }: { kind: 'grain' | 'water' }) {
   const game = useGame();
   const s = game.state;
   const grain = kind === 'grain';
   const cap = grain ? grainCapacity(s) : waterCapacity(s);
   const have = grain ? s.grain : s.water;
   const days = grain ? grainDays(s) : waterDays(s);
-  const perDay = grain ? grainPerDay(s) : waterPerDay(s);
-  const dist = buildingsOf(s, grain ? 'feeder' : 'drinker');
-  const fill = dist.length ? avgOf(dist, (b) => b.stock / lvl(b).capacity) : 0;
   const auto = grain ? s.settings.autoGrain : s.settings.autoWater;
-  let label = '';
+  let label = 'Plein';
   let price = '';
-  let title = '';
+  let title = grain ? 'La réserve de grain est pleine' : 'La cuve est pleine';
   let buy: (() => void) | null = null;
   if (grain) {
     // plus gros sac débloqué qui rentre dans la réserve et que l'on peut payer
@@ -184,124 +262,83 @@ function StockCard({ kind }: { kind: 'grain' | 'water' }) {
     const fitting = GRAIN_SACKS.filter((g) => levelReached(s, g.reqLevel) && g.rations <= room);
     const sack = [...fitting].reverse().find((g) => sackPrice(g, s.market.grainIndex) <= s.money) ?? fitting[0];
     if (sack) {
-      label = `+${sack.rations}`;
-      price = fmtMoney(sackPrice(sack, s.market.grainIndex));
+      label = `+${int(sack.rations)}`;
+      price = shortMoney(sackPrice(sack, s.market.grainIndex));
       title = `Acheter un ${sack.name.toLowerCase()} (${sack.rations} rations)`;
       buy = () => game.act(() => A.buyGrain(s, sack.id), 'grain');
-    } else label = 'Plein';
+    }
   } else {
     const missing = Math.floor(cap - s.water);
     if (missing >= 1) {
       label = 'Remplir';
-      price = fmtMoney(waterPrice(missing));
+      price = shortMoney(waterPrice(missing));
       title = `Remplir la cuve (${missing} L)`;
       buy = () => game.act(() => A.fillTank(s), 'water');
-    } else label = 'Pleine';
+    }
   }
   return (
-    <div class={`stock ${kind} ${s.hens.length ? dayTone(days) : ''}`} onClick={() => game.openPanel('shop', 'grain')} title={grain ? 'Réserve de grain — cliquer pour gérer' : 'Cuve d’eau — cliquer pour gérer'}>
-      <div class="st-top">
-        <div class={`vessel ${grain ? 'silo' : 'tank'}`}>
-          <i style={{ height: `${Math.min(100, (have / cap) * 100)}%` }} />
+    <div
+      class={`fp-stock ${kind} ${s.hens.length ? dayTone(days) : 'good'}`}
+      onClick={() => game.openPanel('shop', 'grain')}
+      title={`${grain ? 'Réserve de grain' : 'Cuve d’eau'} : ${int(have)} / ${int(cap)}${grain ? ' rations' : ' L'}${auto ? ', achat automatique' : ''}. Cliquer pour gérer`}
+    >
+      <Pic id={kind} of={() => (grain ? sackThumb('medium') : waterThumb('fill'))} />
+      <div class="fp-st">
+        <div>
+          <b>{grain ? 'Grain' : 'Eau'}</b>
+          <span>{daysLabel(days)}</span>
         </div>
-        <b>{grain ? 'Grain' : 'Eau'}</b>
-        {auto && <i class="auto">AUTO</i>}
-        <span class="st-days">≈ {daysLabel(days)}</span>
-      </div>
-      <div class="st-line">
-        <strong>{Math.floor(have)}</strong>
-        <small>
-          / {cap} {grain ? '' : 'L'} · −{rate(perDay)}/j
-        </small>
-      </div>
-      <div class="st-dist" title={grain ? `Mangeoires remplies à ${Math.round(fill * 100)} %` : `Abreuvoirs remplis à ${Math.round(fill * 100)} %`}>
-        <span>{grain ? 'Mangeoires' : 'Abreuvoirs'}</span>
-        <Bar value={fill} max={1} tone="auto" thin />
+        <div class="bar">
+          <i style={{ width: `${Math.min(100, (have / Math.max(1, cap)) * 100).toFixed(1)}%` }} />
+        </div>
       </div>
       <button
-        class="st-buy"
+        class="fp-btn buy"
         disabled={!buy}
-        title={title || (grain ? 'Réserve pleine' : 'Cuve pleine')}
+        title={title}
         onClick={(e) => {
           e.stopPropagation();
           buy?.();
         }}
       >
-        <b>{label}</b>
+        <span>{label}</span>
         {price && <small>{price}</small>}
       </button>
     </div>
   );
 }
 
-function MiniGauge({ label, value }: { label: string; value: number }) {
-  return (
-    <div class="mg">
-      <div class="mg-top">
-        <span>{label}</span>
-        <b>{Math.round(Math.max(0, Math.min(1, value)) * 100)} %</b>
-      </div>
-      <Bar value={value} max={1} tone="auto" thin />
-    </div>
-  );
-}
-
-/** Portraits de l'équipe : chacun reste visible, même à la maison ou caché par un bâtiment. */
-function StaffStrip() {
+/** Les visages de l'équipe : un clic suit l'employé (même caché par un bâtiment). */
+function Staff() {
   const game = useGame();
   const s = game.state;
-  const onSite = s.workers.filter((w) => w.onSite).length;
   return (
-    <section class="staff-strip">
-      <div class="row-head">
-        <span>Équipe</span>
-        <span>
-          {onSite}/{s.workers.length} sur place
-        </span>
-      </div>
-      <div class="avatars">
-        {s.workers.map((w) => {
-          const def = ROLES[w.role];
-          const st = workerStatus(w);
-          const commuting = w.job?.kind === 'commuteIn' || w.job?.kind === 'commuteOut';
-          const state = !w.onSite ? 'home' : commuting ? 'road' : w.job?.kind === 'waitCoop' || w.job?.kind === 'closeCoop' ? 'night' : 'work';
-          const selected = game.selection?.kind === 'worker' && game.selection.id === w.id;
-          return (
-            <button
-              key={w.id}
-              class={`ava ${state} ${selected ? 'sel' : ''}`}
-              title={`${w.name} — ${def.title} : ${st.label}`}
-              onClick={() => {
-                if (!w.onSite) return game.toast(`${w.name} est à la maison : retour à ${startLabel(w.role)}.`, 'info');
-                game.select({ kind: 'worker', id: w.id });
-                game.follow = true;
-                game.renderer.setZoom(Math.max(game.renderer.zoom, 2.2));
-              }}
-            >
-              <span class="ava-ic" style={{ background: '#' + def.outfit.shirt.toString(16).padStart(6, '0') }}>
-                <WorkerFace role={w.role} look={w.look} name={w.name} size={16} />
-                <i class="dot" />
-              </span>
-              <small>{w.name}</small>
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function Row(props: { label: string; value: string; ratio: number; tone: 'blue' | 'auto' | 'bad'; sub?: string; title?: string }) {
-  return (
-    <div class="srow" title={props.title}>
-      <div class="srow-top">
-        <span>{props.label}</span>
-        <b>
-          {props.value}
-          {props.sub && <small> {props.sub}</small>}
-        </b>
-      </div>
-      <Bar value={props.ratio} max={1} tone={props.tone} thin />
+    <div class="fp-staff">
+      {s.workers.map((w) => {
+        const def = ROLES[w.role];
+        const st = workerStatus(w);
+        const commuting = w.job?.kind === 'commuteIn' || w.job?.kind === 'commuteOut';
+        const state = !w.onSite ? 'home' : commuting ? 'road' : w.job?.kind === 'waitCoop' || w.job?.kind === 'closeCoop' ? 'night' : 'work';
+        const selected = game.selection?.kind === 'worker' && game.selection.id === w.id;
+        return (
+          <button
+            key={w.id}
+            class={`ava ${state} ${selected ? 'sel' : ''}`}
+            title={`${w.name}, ${def.title} : ${st.label}`}
+            onClick={() => {
+              if (!w.onSite) return game.toast(`${w.name} est à la maison : retour à ${startLabel(w.role)}.`, 'info');
+              game.select({ kind: 'worker', id: w.id });
+              game.follow = true;
+              game.renderer.setZoom(Math.max(game.renderer.zoom, 2.2));
+            }}
+          >
+            <span class="ava-ic" style={{ background: '#' + def.outfit.shirt.toString(16).padStart(6, '0') }}>
+              <WorkerFace role={w.role} look={w.look} name={w.name} size={16} />
+              <i class="dot" />
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -459,35 +496,8 @@ export function Dock() {
 }
 
 function daysLabel(d: number) {
-  if (!Number.isFinite(d)) return '—';
-  if (d >= 30) return '30 j +';
+  if (!Number.isFinite(d)) return '';
+  if (d >= 30) return 'plus de 30 j';
+  if (d < 1) return `${Math.max(1, Math.round(d * 24))} h`;
   return `${d.toLocaleString('fr-FR', { maximumFractionDigits: d < 10 ? 1 : 0 })} j`;
 }
-
-const rate = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 ? 1 : 0 });
-
-/** Coqs, jeunes et œufs en couvaison (affiché seulement quand la ferme fait naître des poussins). */
-function BreedingLine() {
-  const game = useGame();
-  const s = game.state;
-  const roosters = roosterCount(s);
-  const young = youngCount(s);
-  const hatching = incubatingCount(s);
-  const fertile = fertileStock(s);
-  if (!roosters && !young && !hatching && !fertile) return null;
-  const parts: string[] = [];
-  // un jars n'est pas un coq : chacun son compte
-  const jars = dadCount(s, true);
-  const coqs = dadCount(s, false);
-  if (coqs) parts.push(`${coqs} coq${coqs > 1 ? 's' : ''}`);
-  if (jars) parts.push(`${jars} jars`);
-  if (young) parts.push(`${young} jeune${young > 1 ? 's' : ''}`);
-  if (fertile) parts.push(`${fertile} œuf${fertile > 1 ? 's' : ''} fécondé${fertile > 1 ? 's' : ''} au stockage`);
-  if (hatching) parts.push(`${hatching} en couveuse`);
-  return (
-    <div class="lp-note" title={`${Math.round(fertility(s) * 100)} % des œufs pondus sont fécondés`}>
-      {parts.join(' · ')}
-    </div>
-  );
-}
-

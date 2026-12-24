@@ -93,19 +93,6 @@ export function Ring({ value, size = 54, stroke = 6, label }: { value: number; s
   );
 }
 
-export function Meter({ value, label }: { value: number; label: string }) {
-  const v = Math.max(0, Math.min(1, value));
-  return (
-    <div class="meter">
-      <div class="meter-val">{Math.round(v * 100)} %</div>
-      <div class="meter-tube">
-        <i style={{ height: `${v * 100}%` }} class={v < 0.3 ? 'bad' : v < 0.55 ? 'warn' : 'good'} />
-      </div>
-      <div class="meter-label">{label}</div>
-    </div>
-  );
-}
-
 export function Stat({ label, value, sub }: { label: string; value: ComponentChildren; sub?: ComponentChildren }) {
   return (
     <div class="stat">

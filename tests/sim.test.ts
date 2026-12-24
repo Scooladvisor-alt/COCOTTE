@@ -412,15 +412,22 @@ describe('Coq noir et chien de garde', () => {
   it('coqs et poules entièrement noirs sont rares et se revendent entre 600 et 700 €', () => {
     const s = createNewGame(51);
     const coop = buildingsOf(s, 'coop')[0];
-    let black = 0;
-    for (let i = 0; i < 2000; i++) if (createHen(s, 'rousse', coop, false, { rooster: true }).black) black++;
-    expect(black / 2000).toBeGreaterThan(RARE.blackRoosterBuy * 0.5);
-    expect(black / 2000).toBeLessThan(RARE.blackRoosterBuy * 1.6);
-    // les poules aussi, aussi rarement ; jamais une oie, une poule d'or ou légendaire
-    let hens = 0;
-    for (let i = 0; i < 2000; i++) if (createHen(s, 'rousse', coop).black) hens++;
-    expect(hens / 2000).toBeGreaterThan(RARE.blackRoosterBuy * 0.5);
-    expect(hens / 2000).toBeLessThan(RARE.blackRoosterBuy * 1.6);
+    // coqs, poules et poussins : la chance annoncée, jamais une oie, une poule d'or ou légendaire
+    const share = (n: number, make: () => { black?: boolean }) => {
+      let black = 0;
+      for (let i = 0; i < n; i++) if (make().black) black++;
+      return black / n;
+    };
+    const near = (got: number, want: number) => {
+      expect(got).toBeGreaterThan(want * 0.5);
+      expect(got).toBeLessThan(want * 1.6);
+    };
+    near(share(20000, () => createHen(s, 'rousse', coop, false, { rooster: true })), RARE.blackRoosterBuy);
+    near(share(20000, () => createHen(s, 'rousse', coop)), RARE.blackRoosterBuy);
+    near(share(12000, () => createHen(s, 'rousse', coop, false, { young: BREEDING.growthDays })), RARE.blackRoosterHatch);
+    // vraiment rares : même une ferme qui achète cent poules et en fait naître cent n'en voit presque jamais plus d'une
+    expect(RARE.blackRoosterBuy * 100 + RARE.blackRoosterHatch * 100).toBeLessThan(0.5);
+    drainEvents(s);
     for (let i = 0; i < 300; i++) expect(createHen(s, 'oie', coop).black).toBeFalsy();
     expect(createHen(s, 'rousse', coop, false, { golden: true }).black).toBeFalsy();
     const hen = createHen(s, 'leghorn', coop, false, { black: true });
@@ -3217,8 +3224,9 @@ describe('Grands poulaillers, oies, coqs en trop et poule aux œufs d’or', () 
     for (let i = 0; i < 400 && (s.goldEggs ?? 0) > 0; i++) serveCustomerForTest(s);
     expect(s.goldEggs).toBe(0);
     expect(s.money - before).toBeGreaterThanOrEqual(price);
-    // les poussines dorées restent très rares : plus de trente fois moins que le coq noir
-    expect(RARE.goldenHenHatch).toBeLessThanOrEqual(RARE.blackRoosterHatch / 30);
+    // du rare au rarissime : la volaille noire, puis la poule d'or, puis la légendaire
+    expect(RARE.goldenHenHatch).toBeLessThan(RARE.blackRoosterHatch / 2);
+    expect(RARE.legendaryHenHatch).toBeLessThan(RARE.goldenHenHatch / 10);
   });
 });
 

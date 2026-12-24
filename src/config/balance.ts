@@ -975,8 +975,6 @@ export const PARCELS = {
   notaryRate: 0.08,
   /** Nombre de poules que peut accueillir une parcelle confortablement (limite dure). */
   hensPerParcel: 100,
-  /** Poulaillers par parcelle : on agrandit les siens plutôt que d'en aligner partout. */
-  coopsPerParcel: 2,
 };
 export function parcelPrice(owned: number): number {
   return Math.round(PARCELS.basePrice * Math.pow(PARCELS.growth, Math.max(0, owned - 1)) / 100) * 100;

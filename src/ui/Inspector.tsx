@@ -12,7 +12,7 @@ import { DOG } from '../config/balance';
 import { BREEDS, isGoose, skinName } from '../config/breeds';
 import { BUILDINGS, type BuildingLevel } from '../config/buildings';
 import * as A from '../sim/actions';
-import { cleaningCost, coopInExcess } from '../sim/buildings';
+import { cleaningCost } from '../sim/buildings';
 import { farmLevel, fmtMoney, maxParcelsOf } from '../sim/economy';
 import { parcelGrass } from '../sim/grass';
 import { actLabel, eggsPerDayOf, henStatus, henValue, productivity } from '../sim/hens';
@@ -864,11 +864,6 @@ function BuildingCard({ b }: { b: Building }) {
             <span>Confort</span>
             <b>{Math.round((L.comfort ?? 0) * 100)} %</b>
           </div>
-          {coopInExcess(s, b) && (
-            <p class="hint warn">
-              Trop de poulaillers sur cette parcelle ({PARCELS.coopsPerParcel} au maximum désormais). Vous pouvez le garder ; si vous le démontez, tout ce qu’il a coûté vous est rendu.
-            </p>
-          )}
           <Need label="Propreté" value={b.cleanliness} />
           <div class="kv">
             <span>Trappe{b.autoDoor ? ' automatique' : ''}</span>

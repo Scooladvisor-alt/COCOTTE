@@ -121,16 +121,16 @@ const GOOSE_EMDEN: HenLook = {
   iris: 0x3a5f8a,
 };
 
-/** Cou nu fauve : roux chaud, queue sombre, pattes jaunes. */
+/** Cou nu fauve : un vrai fauve, blond doré (bien plus clair que la Rousse), queue noire, pattes jaunes. */
 const NAKED_FAWN: HenLook = {
-  body: 0xb0622c,
-  breast: 0xc27a40,
-  hackle: 0xc47a38,
-  cape: 0xb86a30,
-  tail: 0x2c1b14,
-  tail2: 0x5e3822,
-  wing: 0xa05626,
-  primaries: 0x40281a,
+  body: 0xd9a860,
+  breast: 0xe6bd7c,
+  hackle: 0xe4b872,
+  cape: 0xddae66,
+  tail: 0x2b2320,
+  tail2: 0x8a6438,
+  wing: 0xcf9a52,
+  primaries: 0x4a372a,
   comb: 0xd8392a,
   lobes: 0xc8392a,
   legs: 0xe9c46a,
@@ -224,7 +224,7 @@ export const BREEDS: Record<BreedId, BreedDef> = {
   counu: {
     id: 'counu',
     name: 'Cou nu',
-    description: 'Son cou et sa gorge sont naturellement sans plumes. Très rustique : elle mange moins que les autres, tombe rarement malade et s’accommode d’une installation simple. Fauve, coucou ou blanche, au hasard.',
+    description: 'Un long cou rouge, naturellement sans une seule plume. Très rustique : elle mange moins que les autres, tombe rarement malade et s’accommode d’une installation simple. Fauve, coucou ou blanche, au hasard.',
     price: 1800,
     eggsPerDay: 3.2,
     egg: 'roux',
@@ -235,7 +235,7 @@ export const BREEDS: Record<BreedId, BreedDef> = {
     reqLevel: 1,
     reqCoop: 1,
     speed: 0.85,
-    colors: { body: 0xb0622c, wing: 0xa05626, tail: 0x2c1b14, comb: 0xd8392a, legs: 0xe9c46a, neck: 0xd8604c },
+    colors: { body: 0xd9a860, wing: 0xcf9a52, tail: 0x2b2320, comb: 0xd8392a, legs: 0xe9c46a, neck: 0xd84a3e },
     look: NAKED_FAWN,
     skins: [
       { name: 'Fauve', weight: 0.5, look: NAKED_FAWN },

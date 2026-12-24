@@ -48,7 +48,7 @@ import {
 // ================================================================ POULES ====
 // Le modèle des volailles (poules, coqs, jeunes, poussins) est dans henModel.ts.
 export { bushGeometry, pineGeometry, treeGeometry } from './nature';
-export { ADULT_STAGE, GOLD_HEN_MAT, LEGEND_HEN_MAT, LEGEND_TIME, HEN_MAT, HEN_PIVOT, HEN_RIM, henGeometry, henGeometryFar, henGeometryMid, type HenGeo, type HenKind } from './henModel';
+export { ADULT_STAGE, BARE_NECK, GOLD_HEN_MAT, LEGEND_HEN_MAT, LEGEND_TIME, HEN_MAT, HEN_PIVOT, HEN_RIM, henGeometry, henGeometryFar, henGeometryMid, type HenGeo, type HenKind } from './henModel';
 
 /**
  * Squelette d'animation d'une poule (sans maillage) : ses matrices sont recopiées

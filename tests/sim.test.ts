@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, notaryFee, parcelCost, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
+import { AUTO_DOOR, BIRD_ORDERS, PETSHOP, TRUCK_BAY, TRUCK_COURT, TRUCK_HATCH_CELLS, inTruckBay, BREEDING, COSTS, DELIVERY, EGG_ORDER, EGG_TYPES, GRID_W, GRID_Z0, GRID_Z1, HOUR, LEVELS, levelAt, MARKET, PARCELS, START, TIME, WORLD, notaryFee, parcelCost, parcelPrice, tradeAt, waterPrice } from '../src/config/balance';
 import { GATE_EDGE, TRUCK_GATE_EDGES, farmEnclosed, hCode, perimeter, truckHatchEdges } from '../src/sim/fences';
 import { GATE_IN, RAMP_FOOT, TRUCK_LANE, TRUCK_REAR, alongPath, arriveAt, boardPath, boardRoute, deliverySkin, foldAt, landing, leaveAt, parkX, pipeOut, pipeSpot, turretX, unloadEnd } from '../src/sim/deliveries';
 import { autoEnclose } from '../src/sim/fences';
@@ -8,7 +8,7 @@ import { BLACK_SKIN, BREEDS, BREED_ORDER, GOLD_SKIN, GOOSE_NAMES, LEGEND_SKIN, R
 import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
-import { canPlace, coopInExcess } from '../src/sim/buildings';
+import { canPlace } from '../src/sim/buildings';
 import { boostOn, boostReady, boostTime, chosenSpeed, gameSpeed } from '../src/sim/boost';
 import { makeBuilding } from '../src/sim/state';
 import { wildPlants } from '../src/sim/wild';
@@ -1420,52 +1420,39 @@ describe('Capacité d’élevage (rééquilibrage)', () => {
     const avgWant = MARKET.wantChoices.reduce((a, b) => a + b, 0) / MARKET.wantChoices.length;
     BUILDINGS.stand.levels.forEach((stand, i) => {
       const demand = stand.flow! * MARKET.repFlow(50) * (TIME.SHOP_CLOSE - TIME.SHOP_OPEN) * avgWant * (stand.qtyMult ?? 1);
-      const production = PARCELS.coopsPerParcel * BUILDINGS.coop.levels[i].capacity * BREEDS.rousse.eggsPerDay * 0.8;
+      const production = 2 * BUILDINGS.coop.levels[i].capacity * BREEDS.rousse.eggsPerDay * 0.8;
       if (i < 3) expect(demand, `étape ${i + 1}`).toBeGreaterThanOrEqual(production);
       else expect(production, `étape ${i + 1}`).toBeGreaterThanOrEqual(demand);
     });
   });
 
-  it('deux poulaillers au plus par parcelle : on agrandit, ou on achète un terrain', () => {
+  it('autant de poulaillers qu’on veut sur une parcelle, posés et déplacés où l’on veut', () => {
     const s = newFarm(61);
     s.money = 1e8;
-    const free = () => {
-      for (let z = 0; z < 28; z++) for (let x = 0; x < 30; x++) if (canPlace(s, 'coop', x, z).ok) return [x, z] as const;
+    const home = (b: { type: 'coop'; x: number; z: number; level: number }) => `${Math.floor((b.x + 3) / WORLD.PARCEL)},${Math.floor((b.z + 2 - GRID_Z0) / WORLD.PARCEL)}`;
+    const parcel = home(buildingsOf(s, 'coop')[0] as never);
+    const free = (key?: string) => {
+      for (let z = GRID_Z0; z < GRID_Z1; z++) for (let x = 0; x < GRID_W; x++) if ((!key || home({ type: 'coop', x, z, level: 1 }) === key) && canPlace(s, 'coop', x, z).ok) return [x, z] as const;
       return null;
     };
-    const first = buildingsOf(s, 'coop')[0];
-    const spot = free()!;
-    expect(A.build(s, 'coop', ...spot).ok).toBe(true);
-    expect(buildingsOf(s, 'coop')).toHaveLength(PARCELS.coopsPerParcel);
-    // plus aucune place sur ce terrain, et la boutique dit pourquoi
-    expect(free()).toBeNull();
-    expect(A.checkBuild(s, 'coop').reason).toMatch(/2 poulaillers au maximum par parcelle/);
-    // mais on les agrandit et on les déplace toujours
-    expect(A.upgrade(s, first.id).ok).toBe(true);
-    // une nouvelle parcelle en accueille deux de plus
-    const key = ['1,1', '0,2', '2,2', '1,2', '0,1', '2,1'].find((k) => A.buyParcel(s, k).ok);
-    expect(key).toBeDefined();
-    expect(A.checkBuild(s, 'coop').ok).toBe(true);
-    expect(free()).not.toBeNull();
-  });
-
-  it('ancienne ferme aux poulaillers trop nombreux : rien n’est démoli, et un poulailler en trop se rembourse en entier', () => {
-    const s = newFarm(62);
-    s.money = 1e8;
-    let spot: readonly [number, number] | null = null;
-    for (let z = 0; z < 28 && !spot; z++) for (let x = 0; x < 30 && !spot; x++) if (canPlace(s, 'coop', x, z).ok) spot = [x, z];
-    expect(A.build(s, 'coop', ...spot!).ok).toBe(true);
-    const [a, b] = buildingsOf(s, 'coop');
-    expect(coopInExcess(s, b)).toBe(false);
-    const normal = A.demolishRefund(s, b.id);
-    // un troisième, hérité d'une partie d'avant la limite
-    const extra = { ...b, id: s.nextId++, x: b.x, z: b.z };
-    s.buildings.push(extra);
-    const back = deserialize(serialize(s))!;
-    expect(buildingsOf(back, 'coop')).toHaveLength(3);
-    expect(coopInExcess(s, a)).toBe(true);
-    expect(A.demolishRefund(s, extra.id)).toBe(BUILDINGS.coop.levels[0].cost);
-    expect(A.demolishRefund(s, extra.id)).toBeGreaterThan(normal);
+    // plus de limite : sur le seul terrain du départ, on en pose tant qu'il y a la place
+    let n = 1;
+    for (let spot = free(); spot && n < 5; spot = free()) {
+      expect(A.checkBuild(s, 'coop').ok).toBe(true);
+      expect(A.build(s, 'coop', ...spot).ok).toBe(true);
+      n++;
+    }
+    expect(n).toBeGreaterThanOrEqual(4);
+    expect(buildingsOf(s, 'coop').every((b) => home(b as never) === parcel)).toBe(true);
+    // un poulailler d'un autre terrain peut rejoindre les autres
+    const key = ['1,1', '0,2', '2,2', '1,2', '0,1', '2,1'].find((k) => A.buyParcel(s, k).ok)!;
+    expect(A.build(s, 'coop', ...free(key)!).ok).toBe(true);
+    const far = buildingsOf(s, 'coop').at(-1)!;
+    A.demolish(s, buildingsOf(s, 'coop')[1].id);
+    expect(A.move(s, far.id, ...free(parcel)!).ok).toBe(true);
+    expect(home(far as never)).toBe(parcel);
+    // démonté, il rend la même part que les autres bâtiments
+    expect(A.demolishRefund(s, far.id)).toBe(Math.round(far.invested * COSTS.demolishRefund));
   });
 });
 

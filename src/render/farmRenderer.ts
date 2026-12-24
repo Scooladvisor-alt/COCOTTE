@@ -60,6 +60,7 @@ import {
   LEGEND_TIME,
   HEN_RIM,
   HEN_PIVOT,
+  BARE_NECK,
   ADULT_STAGE,
   henGeometry,
   type HenKind,
@@ -1709,6 +1710,9 @@ export class FarmRenderer {
       headX = isGoose(h.breed) ? 1.3 : 0.2;
       headY = headZ = bodyX = 0;
     }
+    // le long cou de la Cou nu rentre dans les épaules quand elle se penche : son bec se pose au même endroit que
+    // celui des autres (dans l'auge, dans l'eau, au sol), jamais plus loin
+    if (BREEDS[h.breed].look.nakedNeck && !h.legendary) headFwd -= BARE_NECK * Math.max(0, Math.sin(headX));
     const k = v.tube ? 1 : Math.min(1, dt * 16);
     const kh = v.tube ? 1 : Math.min(1, dt * 22);
     const bp = v.bodyPivot;

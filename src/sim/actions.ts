@@ -7,7 +7,7 @@ import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
 import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
 import { arriveAt, birdSeed, deliverySkin, landing, parkWave, pipeSpot, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
-import { COOP_LIMIT, canPlace, cleaningCost, coopInExcess, coopSiteFree, countOfType } from './buildings';
+import { canPlace, cleaningCost, countOfType } from './buildings';
 import { collectEggs, collectNest, isTreasure } from './eggs';
 import { reseedParcel } from './grass';
 import { adoptChicks, createHen, henValue, recallHen, releaseChicks, resetHenAfterLayout } from './hens';
@@ -463,7 +463,6 @@ export function checkBuild(s: GameState, type: BuildingType): ActionResult {
   if (def.strictLevel ? farmLevel(s) < L.reqLevel : !levelReached(s, L.reqLevel)) return fail(`Débloqué au niveau ${L.reqLevel}`);
   if (type === 'petshop' && !s.parcels.includes(BIRD_ORDERS.parcel)) return fail(`Achetez d’abord la parcelle ${BIRD_ORDERS.parcelName}, en bas à droite : c’est là qu’arrive le chemin de terre`);
   if (countOfType(s, type) >= maxCount(s, type)) return fail(`Maximum atteint (${maxCount(s, type)})`);
-  if (type === 'coop' && !coopSiteFree(s)) return fail(COOP_LIMIT);
   // une couveuse s'installe uniquement sur un emplacement libre d'une poussinière
   if (type === 'incubator' && !nurseryWithSeat(s)) return fail(buildingsOf(s, 'nursery').length ? 'Plus d’emplacement libre : améliorez ou construisez une poussinière' : 'Il faut d’abord une poussinière');
   if (s.money < L.cost) return fail('Fonds insuffisants');
@@ -789,8 +788,7 @@ export function rotate(s: GameState, id: number): ActionResult {
 
 export function demolishRefund(s: GameState, id: number) {
   const b = getBuilding(s, id);
-  // un poulailler en trop sur sa parcelle (partie d'avant la limite) est repris au prix payé
-  return b && !clearingCost(b) ? Math.round(b.invested * (coopInExcess(s, b) ? 1 : COSTS.demolishRefund)) : 0;
+  return b && !clearingCost(b) ? Math.round(b.invested * COSTS.demolishRefund) : 0;
 }
 
 /** Ce que coûte le retrait d'une plante (0 pour un bâtiment). */

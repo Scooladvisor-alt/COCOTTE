@@ -8,10 +8,12 @@ import { actLabel, eggsPerDayOf, henStatus, henValue, isLayer, productivity } fr
 import { birdRole } from './Inspector';
 import { GeneStars } from './Show';
 import { geneTotal, genesOf } from '../sim/genetics';
-import type { BreedId, Hen } from '../sim/types';
+import type { BreedId, GameState, Hen } from '../sim/types';
 import { Btn, EggDot, n1, useGame } from './common';
 import { HistoryChart } from './Charts';
-import { birdThumb, henThumb } from '../render/thumbs';
+import { birdPortrait, eggPairThumb, flockScene, skinOf, type Sitter } from '../render/pageThumbs';
+import { henThumb } from '../render/thumbs';
+import { BirdPic, Fig, Figs, Page, int, mainBreed } from './Page';
 
 type SortKey = 'name' | 'breed' | 'age' | 'health' | 'satiety' | 'hydration' | 'wellbeing' | 'prod' | 'eggs' | 'value' | 'genes';
 type Filter = 'all' | 'watch' | 'sick' | 'old' | 'roosters' | 'young' | BreedId;
@@ -110,34 +112,17 @@ export function HenListPanel() {
   const old = s.hens.filter(isOld);
   const byBreed = BREED_ORDER.map((b) => [b, s.hens.filter((h) => h.breed === b).length] as const).filter(([, n]) => n > 0);
 
+  const jeunes = young > 0 || roosters > 0;
+  const flock = flockPortrait(s);
   return (
-    <div class="panel-body">
-      <div class="strip">
-        <div>
-          <small>Pondeuses</small>
-          <b>{layers.length}</b>
-        </div>
-        {(roosters > 0 || young > 0) && (
-          <div>
-            <small>{hasJars ? 'Coqs et jars · Jeunes' : 'Coqs · Jeunes'}</small>
-            <b>
-              {roosters} · {young}
-            </b>
-          </div>
-        )}
-        <div>
-          <small>Ponte estimée</small>
-          <b>{n1(perDay)} œufs / jour</b>
-        </div>
-        <div>
-          <small>Productivité moyenne</small>
-          <b>{Math.round(avgProd * 100)} %</b>
-        </div>
-        <div class={toWatch ? 'alert' : ''}>
-          <small>À surveiller</small>
-          <b>{toWatch}</b>
-        </div>
-      </div>
+    <Page id="hens" title="Mes poules" sub={total ? `${int(total)} volaille${total > 1 ? 's' : ''}, ${toWatch ? `${int(toWatch)} à surveiller` : 'toutes en forme'}` : 'La ferme attend sa première poule'} art={{ id: `flock:${flock.map((b) => `${b.breed}${b.skin}${b.rooster}`).join()}`, of: () => flockScene(flock) }}>
+      <Figs>
+        <Fig pic={{ id: `bird:${mainBreed(s)}`, of: () => birdPortrait({ breed: mainBreed(s) }) }} label="Pondeuses" value={int(layers.length)} />
+        {jeunes && <Fig pic={{ id: 'bird:coq', of: () => birdPortrait({ breed: 'rousse', rooster: true }) }} label={hasJars ? 'Coqs et jars · Jeunes' : 'Coqs · Jeunes'} value={`${int(roosters)} · ${int(young)}`} />}
+        <Fig pic={{ id: 'eggs', of: eggPairThumb }} label="Ponte estimée" value={n1(perDay)} sub={`œuf${perDay >= 2 ? 's' : ''} par jour`} />
+        <Fig icon="chart" label="Productivité moyenne" value={`${Math.round(avgProd * 100)} %`} />
+        <Fig icon="heart" label="À surveiller" value={int(toWatch)} tone={toWatch ? 'warn' : ''} />
+      </Figs>
       <LayingChart current={avgProd} />
       <div class="list-bar">
         <div class="seg">
@@ -205,13 +190,13 @@ export function HenListPanel() {
         <div class="bulk">
           {sick.length > 0 && (
             <Btn small kind="soft" onClick={() => game.act(() => healAll(game.state), 'buy')}>
-              Soigner les {sick.length} fragiles · {fmtMoney(sick.length * HEALTH.vetCost)}
+              {sick.length > 1 ? `Soigner les ${sick.length} fragiles` : `Soigner ${sick[0].name}, fragile`} · {fmtMoney(sick.length * HEALTH.vetCost)}
             </Btn>
           )}
           {old.length > 0 &&
             (!confirmOld ? (
               <Btn small kind="ghost" onClick={() => setConfirmOld(true)} title="Les vieilles poules (600 jours et plus) pondent moins : confiez-les à une association ou à des particuliers">
-                Réformer les {old.length} vieilles poules
+                {old.length > 1 ? `Réformer les ${old.length} vieilles poules` : `Réformer ${old[0].name}, vieille poule`}
               </Btn>
             ) : (
               <Btn
@@ -256,7 +241,9 @@ export function HenListPanel() {
                   game.openPanel(null);
                 }}
               >
-                <img src={birdThumb(h)} alt="" />
+                <span class={`hc-photo ${h.young ? 'young' : ''}`}>
+                  <BirdPic h={h} />
+                </span>
                 <div class="hc-main">
                   <div class="hc-top">
                     <b>{h.name}</b>
@@ -318,8 +305,26 @@ export function HenListPanel() {
           {list.length === 0 && <p class="empty">Aucune poule ne correspond.</p>}
         </div>
       )}
-    </div>
+    </Page>
   );
+}
+
+/** Quatre volailles de la ferme pour l'en-tête : les plumages les plus nombreux, un coq s'il y en a un. */
+function flockPortrait(s: GameState): Sitter[] {
+  const seen = new Map<string, Sitter & { n: number }>();
+  for (const h of s.hens) {
+    if (h.young) continue;
+    const skin = skinOf(h);
+    const key = `${h.breed}:${skin}:${h.rooster ? 1 : 0}`;
+    const got = seen.get(key);
+    if (got) got.n++;
+    else seen.set(key, { breed: h.breed, skin, rooster: !!h.rooster, n: 1 });
+  }
+  const all = [...seen.values()].sort((a, b) => b.n - a.n);
+  const cock = all.find((x) => x.rooster);
+  const hens = all.filter((x) => !x.rooster).slice(0, cock ? 3 : 4);
+  const out = cock ? [...hens.slice(0, 2), cock, ...hens.slice(2)] : hens;
+  return out.length ? out : [{ breed: 'rousse', skin: 0, rooster: false }];
 }
 
 /** Taux de ponte moyen des pondeuses jour après jour, et œufs pondus chaque jour (barres). */
@@ -342,16 +347,15 @@ function LayingChart({ current }: { current: number }) {
         series={[{ label: 'Taux de ponte', color: '#2f6bff', values: rate }]}
         bars={{ label: 'Œufs pondus', color: '#e2b752', values: eggs }}
         format={(v) => `${Math.round(v)} %`}
-        barFormat={(v) => `${Math.round(v)} œufs`}
+        barFormat={(v) => `${Math.round(v)} œuf${Math.round(v) > 1 ? 's' : ''}`}
         floor={0}
         ceil={100}
-        height={140}
       />
     </section>
   );
 }
 
-function healAll(s: import('../sim/types').GameState) {
+function healAll(s: GameState) {
   const sick = s.hens.filter((h) => h.sick || h.health < HEALTH.warnAt);
   let n = 0;
   for (const h of sick) if (A.healHen(s, h.id).ok) n++;
@@ -359,7 +363,7 @@ function healAll(s: import('../sim/types').GameState) {
 }
 
 /** Réforme : les vieilles poules partent à la retraite chez des particuliers ou dans une association. */
-function rehomeOld(s: import('../sim/types').GameState) {
+function rehomeOld(s: GameState) {
   const old = s.hens.filter((h) => isLayer(h) && h.age >= LAYING.declineStart).map((h) => h.id);
   for (const id of old) A.rehomeHen(s, id);
   return old.length ? { ok: true } : { ok: false, reason: 'Aucune vieille poule' };

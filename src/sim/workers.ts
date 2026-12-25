@@ -3,7 +3,7 @@
 import { BIRD_ORDERS, PETSHOP, WORKER_SKILLS, FRESHNESS, TIME, GRAIN_SACKS, GRID_H, GRID_W, PREDATORS, WORLD, clamp, gradeOf, sackPrice } from '../config/balance';
 import { sizeOf, standLayout, HALL_ALLEY, HALL_DOOR } from '../config/buildings';
 import { ROLES, STAFF, WORKER_NAMES } from '../config/staff';
-import { buildingCenter, canStand, cellIndex, coopDoor, cellX, cellZ, crossesFence, currentDay, facadeHeading, frontOf, nestFronts, currentHour, emit, inGrid, isWalkable, nearestWalkable, newId, notify, pick, planPath, rand, randRange, rt, isShelter } from './core';
+import { buildingCenter, canStand, cellIndex, coopDoor, cellX, cellZ, crossesFence, currentDay, facadeHeading, frontOf, nestFronts, currentHour, emit, inGrid, isWalkable, nearestWalkable, newId, notify, pick, planPath, rand, randRange, rt, isShelter, birdOf, crewOf, houseOf } from './core';
 import { PREDATOR_INFO, damagePredator, distanceToFarm, predatorAimY } from './predators';
 import { RAMP_FOOT, TRUCK_Z } from './deliveries';
 import { henMovable, henValue } from './hens';
@@ -184,9 +184,9 @@ export function hire(s: GameState, role: WorkerRole): ActionResult {
       w.heading = Math.PI;
     }
     emit(s, { kind: 'workerArrived', workerId: w.id, x: w.x, z: w.z });
-    notify(s, `${w.name} (${ROLES[role].title.toLowerCase()}) arrive et se met au travail !`, 'good', ROLES[role].icon);
+    notify(s, `${w.name} (${ROLES[role].title.toLowerCase()}) arrive et se met au travail !`, 'good', crewOf(w));
   } else {
-    notify(s, `${w.name} est embauché·e : début du service demain à ${startLabel(role)}.`, 'info', ROLES[role].icon);
+    notify(s, `${w.name} est embauché·e : début du service demain à ${startLabel(role)}.`, 'info', crewOf(w));
   }
   return { ok: true };
 }
@@ -200,7 +200,7 @@ export function fire(s: GameState, id: number): ActionResult {
     w.basket = [];
   }
   s.workers.splice(s.workers.indexOf(w), 1);
-  notify(s, `${w.name} a quitté la ferme.`, 'info', '👋');
+  notify(s, `${w.name} a quitté la ferme.`, 'info', crewOf(w));
   // plus personne pour ouvrir les trappes : on les laisse ouvertes
   if (!hasRole(s, 'farmhand')) for (const b of s.buildings) if (isShelter(b)) b.closed = false;
   return { ok: true };
@@ -428,8 +428,8 @@ function restock(s: GameState, w: Worker) {
     const money = s.money;
     if (fillTank(s).ok) {
       last.water = s.clock.t;
-      notify(s, `${w.name} a commandé ${Math.round(s.water - before)} L d’eau (${fmtMoney(money - s.money)}).`, 'info', '💧');
-    } else warnLowFunds(s, w, 'd’eau');
+      notify(s, `${w.name} a commandé ${Math.round(s.water - before)} L d’eau (${fmtMoney(money - s.money)}).`, 'info', 'water');
+    } else warnLowFunds(s, w, 'd’eau', 'water');
   }
   const rate = Math.max(grainPerDay(s), s.hens.length ? 1 : 0);
   const cap = grainCapacity(s);
@@ -450,15 +450,15 @@ function restock(s: GameState, w: Worker) {
   if (bought.size) {
     last.grain = s.clock.t;
     const what = [...bought].map(([name, n]) => (n > 1 ? `${n} × ${name.toLowerCase()}` : `un ${name.toLowerCase()}`)).join(' et ');
-    notify(s, `${w.name} a commandé ${what} de grain (${fmtMoney(spent)}).`, 'info', '🌾');
-  } else if (s.grain < rate * 0.5) warnLowFunds(s, w, 'de grain');
+    notify(s, `${w.name} a commandé ${what} de grain (${fmtMoney(spent)}).`, 'info', 'grain');
+  } else if (s.grain < rate * 0.5) warnLowFunds(s, w, 'de grain', 'grain');
 }
 const lowFundsWarned = new WeakMap<GameState, number>();
-function warnLowFunds(s: GameState, w: Worker, what: string) {
+function warnLowFunds(s: GameState, w: Worker, what: string, about: 'water' | 'grain') {
   const last = lowFundsWarned.get(s) ?? -Infinity;
   if (s.clock.t - last < TIME.DAY) return;
   lowFundsWarned.set(s, s.clock.t);
-  notify(s, `${w.name} n’a pas pu commander ${what} : fonds insuffisants ou réserve trop petite.`, 'warn', '⚠️');
+  notify(s, `${w.name} n’a pas pu commander ${what} : fonds insuffisants ou réserve trop petite.`, 'warn', about);
 }
 
 /** Ramassage « au passage » : en passant devant un pondoir garni ou un œuf au sol. */
@@ -549,7 +549,7 @@ export function workerSkillsHourly(s: GameState) {
         total += henValue(h);
         sellHen(s, h.id);
       }
-      notify(s, `${r.name} a vendu ${maleWords(extra)} en trop : +${fmtMoney(total)}.`, 'good', '🐓');
+      notify(s, `${r.name} a vendu ${maleWords(extra)} en trop : +${fmtMoney(total)}.`, 'good', birdOf(extra[0]));
     }
   }
   const c = on('sick');
@@ -564,7 +564,7 @@ export function workerSkillsHourly(s: GameState) {
       sold++;
       if (checkBuyHen(s, h.breed).ok && buyHen(s, h.breed).ok) bought++;
     }
-    if (sold) notify(s, `${c.name} a vendu ${sold} volaille${sold > 1 ? 's' : ''} malade${sold > 1 ? 's' : ''} (+${fmtMoney(total)})${bought ? ` et en a racheté ${bought}` : ' mais n’a pas pu en racheter'}.`, bought ? 'good' : 'info', '🩺');
+    if (sold) notify(s, `${c.name} a vendu ${sold} volaille${sold > 1 ? 's' : ''} malade${sold > 1 ? 's' : ''} (+${fmtMoney(total)})${bought ? ` et en a racheté ${bought}` : ' mais n’a pas pu en racheter'}.`, bought ? 'good' : 'info', birdOf(sick[0]));
   }
 }
 
@@ -809,7 +809,7 @@ function complete(s: GameState, w: Worker, j: WorkerJob) {
     }
     case 'deposit': {
       const left = depositBasket(s, w);
-      if (left > 0 && storageFree(s) <= 0) notify(s, `${w.name} ne peut plus ranger d’œufs : stockage plein !`, 'warn', '📦');
+      if (left > 0 && storageFree(s) <= 0) notify(s, `${w.name} ne peut plus ranger d’œufs : stockage plein !`, 'warn', { building: 'storage', level: storage(s)?.level ?? 1 });
       return;
     }
     case 'refillFeeder': {
@@ -850,7 +850,7 @@ function complete(s: GameState, w: Worker, j: WorkerJob) {
       const h = s.hens.find((x) => x.id === j.targetId);
       if (!h || Math.hypot(h.x - w.x, h.z - w.z) > 1.3) return;
       h.health = Math.min(100, h.health + STAFF.healAmount);
-      if (h.sick) notify(s, `${w.name} a soigné ${h.name}.`, 'good', '💊');
+      if (h.sick) notify(s, `${w.name} a soigné ${h.name}.`, 'good', birdOf(h));
       h.sick = false;
       w.today.heals++;
       w.total.heals++;
@@ -879,8 +879,8 @@ function complete(s: GameState, w: Worker, j: WorkerJob) {
       b.closed = true;
       const outside = s.hens.filter((h) => h.coopId === b.id && h.act !== 'sleep' && h.act !== 'enter');
       if (outside.length)
-        notify(s, `${outside.length} poule${outside.length > 1 ? 's sont restées' : ' est restée'} dehors cette nuit (${outside.map((h) => h.name).slice(0, 3).join(', ')}).`, 'warn', '🌙');
-      if (openCoops(s).length === 0) notify(s, `${w.name} a fermé tous les poulaillers et rentre à la maison. Bonne nuit !`, 'info', '🌙');
+        notify(s, `${outside.length} poule${outside.length > 1 ? 's sont restées' : ' est restée'} dehors cette nuit (${outside.map((h) => h.name).slice(0, 3).join(', ')}).`, 'warn', birdOf(outside[0]));
+      if (openCoops(s).length === 0) notify(s, `${w.name} a fermé tous les poulaillers et rentre à la maison. Bonne nuit !`, 'info', crewOf(w));
       return;
     }
     case 'openCoop': {
@@ -949,7 +949,7 @@ function pickPrey(s: GameState, w: Worker): Predator | null {
 function startHunt(s: GameState, w: Worker, p: Predator) {
   if (!p.spotted) {
     p.spotted = true;
-    notify(s, `${w.name} a repéré ${PREDATOR_INFO[p.species].a} et sort son fusil !`, 'warn', '🎯');
+    notify(s, `${w.name} a repéré ${PREDATOR_INFO[p.species].a} et sort son fusil !`, 'warn', crewOf(w));
   }
   w.job = { kind: 'hunt', targetId: p.id, tx: p.x, tz: p.z, phase: 'walk', t: 0 };
   w.path = [];
@@ -1052,7 +1052,7 @@ export function updateWorkers(s: GameState, dt: number) {
     const closed = s.buildings.filter((b) => isShelter(b) && b.closed && !b.autoDoor);
     if (closed.length) {
       for (const b of closed) b.closed = false;
-      notify(s, 'Les trappes des poulaillers ont été rouvertes (aucun commis sur place).', 'info', '🔓');
+      notify(s, 'Les trappes des poulaillers ont été rouvertes (aucun commis sur place).', 'info', houseOf(closed[0]));
     }
   }
   for (const w of s.workers) {

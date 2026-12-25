@@ -1,0 +1,1328 @@
+/* ======================================================================
+   Les annonces du jeu : messages, attaque en cours et découvert (une colonne, à une place fixe),
+   bonjour d'un voisin et grandes nouvelles. Elles prolongent le tableau de bord et les pages : même
+   carte blanche, même ciel, mêmes boutons, et la photo 3D de ce dont elles parlent.
+   ====================================================================== */
+.notices,
+.greet,
+.announce {
+  --tile: #f1f5fb;
+  --text2: #6d7280;
+  --ok: #23813f;
+  --ko: #cc3338;
+  --care: #a85d00;
+  --figure: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --raise: 0 0 0 1px rgba(70, 55, 30, 0.07), 0 8px 26px rgba(70, 55, 30, 0.22);
+}
+/* les grandes nouvelles passent devant tout */
+.modal-wrap {
+  z-index: 45;
+}
+
+/* ------------------------------------------------------------ La colonne ----
+   En haut de la ferme, entre le tableau de bord et l'horloge, alignée sur elle. Le message garde
+   toujours sa place et sa taille ; l'attaque et le découvert ont la leur juste dessous. */
+.notices {
+  --nh: 82px;
+  --pic: 88px;
+  position: absolute;
+  top: 16px;
+  left: calc(var(--lp-w) + 16px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  /* (la place qui reste quand l'horloge est au plus large, le soir) */
+  width: min(436px, calc(100% - 1004px));
+  pointer-events: none !important;
+}
+.nt-slot {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: var(--nh);
+}
+
+/* -------------------------------------------------------------- La carte ---- */
+.nt-card {
+  --tone: var(--blue);
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--nh);
+  padding-right: 27px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--raise);
+  color: var(--ink);
+  pointer-events: auto;
+  animation: nt-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes nt-in {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+.nt-card:has(> .btn, > .nt-gain) {
+  padding-right: 15px;
+}
+.nt-card.good {
+  --tone: #2f9a50;
+}
+.nt-card.warn {
+  --tone: #dd7f0c;
+}
+.nt-card.bad {
+  --tone: #e0474c;
+}
+.nt-slot > .nt-card {
+  height: 100%;
+  cursor: pointer;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.nt-slot > .nt-card.out {
+  opacity: 0;
+  transform: translateX(-14px);
+}
+/* un autre message attend derrière : sa carte dépasse un peu */
+.nt-under {
+  position: absolute;
+  inset: 20px 12px -7px;
+  border-radius: 16px;
+  background: #e9edf4;
+  box-shadow: var(--raise);
+}
+
+/* la vignette : le sujet se dresse sur la colline */
+.nt-scene {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--pic);
+  border-radius: 18px 0 0 18px;
+}
+.nt-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.nt-view .fp-land {
+  height: 42%;
+}
+.nt-view > img {
+  position: absolute;
+  /* (un peu à gauche : la pastille mord sur le bord droit) */
+  left: 47%;
+  bottom: 9px;
+  max-width: 84%;
+  max-height: 76%;
+  transform: translateX(-50%);
+  animation: nt-up 0.5s 0.05s cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+}
+@keyframes nt-up {
+  from {
+    transform: translate(-50%, 115%);
+  }
+}
+.bust > .nt-view > img {
+  bottom: 0;
+  max-height: 90%;
+}
+.up > .nt-view > img {
+  bottom: 32%;
+  max-width: 78%;
+  max-height: 56%;
+}
+/* la pastille du ton, à cheval sur le bord de la vignette */
+.nt-tone {
+  position: absolute;
+  top: 50%;
+  right: -11px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 3px #fff;
+  color: #fff;
+}
+.nt-times {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--figure);
+  font-size: 13.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* le texte : le titre en gros, le détail dessous, quatre lignes au plus en tout */
+.nt-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 19px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--ink2);
+}
+p.nt-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+/* (un texte trop long, déplié pour être lu en entier) */
+.nt-slot:has(> .whole),
+.nt-slot > .nt-card.whole {
+  height: auto;
+}
+.whole > p.nt-text {
+  display: block;
+  padding: 10px 0;
+}
+.nt-text b {
+  font-family: var(--figure);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+.nt-card.bad .nt-text b,
+.nt-card.attack .nt-text b,
+.nt-card.debt .nt-text b {
+  color: var(--ko);
+}
+/* la somme gagnée */
+.nt-gain {
+  flex: none;
+  margin-left: 12px;
+  text-align: right;
+}
+.nt-gain b {
+  display: block;
+  font-family: var(--figure);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ok);
+}
+.nt-gain small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text2);
+}
+.nt-card > .btn {
+  flex: none;
+  margin-left: 12px;
+}
+.nt-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: #8d93a0;
+  cursor: pointer;
+}
+.nt-card:hover > .nt-close {
+  background: #eef2f8;
+  color: var(--ink);
+}
+/* combien attendent derrière */
+.nt-more {
+  position: absolute;
+  right: 18px;
+  bottom: -11px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(70, 55, 30, 0.12), 0 2px 6px rgba(70, 55, 30, 0.18);
+  font-family: var(--figure);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+  color: var(--ink2);
+}
+.nt-close:focus-visible {
+  outline: 3px solid var(--blue);
+}
+
+/* ------------------------------------------------------- L'attaque en cours ---- */
+.nt-card.attack {
+  --nh: 90px;
+  --pic: 100px;
+  box-shadow: 0 0 0 3px #e0474c, 0 10px 30px rgba(140, 30, 34, 0.34);
+}
+.nt-card.attack .nt-text {
+  margin-left: 14px;
+  padding: 10px 0;
+}
+.nt-card.attack .nt-text > * {
+  display: block;
+}
+.nt-card.attack .nt-text b {
+  margin-bottom: 2px;
+  font-size: 16.5px;
+  line-height: 19px;
+}
+.nt-card.attack .nt-text small {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #1b47b9;
+}
+.nt-card.attack .btn {
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 16px 4px;
+  border-radius: 15px;
+  box-shadow: inset 0 -4px 0 var(--slice);
+  font-family: var(--figure);
+  font-size: 18px;
+  font-weight: 600;
+}
+/* une bête est prise : le cadre bat */
+.nt-card.attack.urgent::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 21px;
+  box-shadow: 0 0 0 7px rgba(224, 71, 76, 0.45);
+  pointer-events: none;
+  animation: nt-beat 0.8s ease-in-out infinite alternate;
+}
+@keyframes nt-beat {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------- Le découvert ---- */
+.nt-card.debt {
+  --nh: 58px;
+  --pic: 66px;
+  width: auto;
+  max-width: 100%;
+  padding-right: 20px;
+  pointer-events: none;
+}
+.nt-card.debt .nt-text {
+  margin-left: 13px;
+}
+.nt-card.debt .nt-view > img {
+  bottom: 6px;
+}
+
+/* ------------------------------------------- Où se range la colonne ailleurs ----
+   (portable de 14 pouces : la place entre le tableau de bord et l'horloge est un peu plus juste) */
+@media (min-width: 1360px) and (max-width: 1439px) {
+  .notices {
+    --pic: 76px;
+  }
+  .nt-card.attack {
+    --pic: 84px;
+  }
+  p.nt-text {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+    margin-left: 18px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  p.nt-text b {
+    font-size: 15px;
+    line-height: 17px;
+  }
+}
+/* (plus étroit : le soir, l'horloge ne lui laisserait pas la place, elle se met dessous) */
+@media (max-width: 1359px) {
+  .notices {
+    top: 78px;
+    width: min(436px, calc(100% - var(--lp-w) - 124px));
+  }
+}
+/* (tablette à l'horizontale, une fiche ouverte : la colonne tient entre le tableau de bord et elle) */
+@media (min-width: 821px) and (max-width: 1199px) and (min-height: 541px) {
+  .hud:has(> .inspector) > .notices {
+    width: clamp(250px, calc(100% - var(--lp-w) - 452px), 436px);
+  }
+}
+@media (min-width: 821px) and (max-width: 1139px) and (min-height: 541px) {
+  .hud:has(> .inspector) > .notices,
+  .hud:has(> .inspector) > .notices > .attack {
+    --pic: 62px;
+  }
+  .hud:has(> .inspector) > .notices p.nt-text {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+    margin-left: 17px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .hud:has(> .inspector) > .notices .nt-text b {
+    font-size: 14px;
+    line-height: 16px;
+  }
+  .hud:has(> .inspector) > .notices .nt-gain b {
+    font-size: 16px;
+  }
+  .hud:has(> .inspector) > .notices > .attack .nt-text {
+    margin-left: 11px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  /* (« Viser » garde sa cible, sans le mot) */
+  .hud:has(> .inspector) > .notices > .attack .btn {
+    gap: 0;
+    margin-left: 8px;
+    padding: 0 14px 4px;
+    font-size: 0;
+  }
+}
+/* (grande tablette tenue droite : en bas, et la fiche s'arrête au-dessus) */
+@media (min-width: 821px) and (max-width: 1023px) and (orientation: portrait) {
+  .hud:has(> .inspector) > .notices {
+    top: auto;
+    bottom: 20px;
+    flex-direction: column-reverse;
+    width: min(436px, calc(100% - var(--lp-w) - 40px));
+  }
+  .hud > .inspector {
+    max-height: calc(100% - 380px);
+  }
+}
+/* en visite chez un voisin : sous le bandeau de la visite, à droite de ses chiffres */
+.hud:has(> .visit-bar) > .notices {
+  top: 84px;
+  left: 300px;
+}
+/* une page est ouverte : en bas, pour laisser lire son titre et ses onglets */
+.hud:has(> .page-wrap) > .notices {
+  top: auto;
+  bottom: 20px;
+  left: calc(var(--lp-w) + 20px);
+  flex-direction: column-reverse;
+  width: min(436px, calc(100% - var(--lp-w) - 140px));
+}
+/* (en visite, la page part du bord : pas de tableau de bord à côté) */
+@media (min-width: 821px) {
+  .hud:has(> .visit-bar):has(> .page-wrap) > .notices {
+    left: 20px;
+  }
+}
+/* (la page et la Boutique affichent déjà l'argent, en rouge s'il manque) */
+.hud:has(> .page-wrap, > .panel-wrap) > .notices > .debt {
+  display: none;
+}
+.hud:has(> .page-wrap):has(> .coach) > .notices {
+  left: calc(var(--lp-w) + 392px);
+  width: min(436px, calc(100% - var(--lp-w) - 508px));
+}
+
+/* ------------------------------------------------- Le bonjour d'un voisin ---- */
+.greet {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(430px, calc(100% - 24px));
+  max-height: calc(100% - 32px);
+  overflow: hidden;
+  transform: translateX(-50%);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: var(--raise);
+  color: var(--ink);
+  animation: greet-in 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+/* (il attend qu'on ait fini de lire une page ou de poser un bâtiment) */
+.hud:has(> .page-wrap, > .panel-wrap, > .placement) > .greet {
+  display: none;
+}
+/* sur ordinateur : au milieu de la place qui reste entre le tableau de bord et le menu ; à droite de la
+   bulle du tutoriel, à gauche d'une fiche */
+@media (min-width: 821px) and (min-height: 541px) {
+  .greet {
+    left: calc(50% + 106px);
+    width: min(430px, calc(100% - var(--lp-w) - 108px));
+  }
+  .hud:has(> .inspector) > .greet {
+    left: calc(50% - 58px);
+  }
+  .hud:has(> .coach) > .greet {
+    left: calc(var(--lp-w) + 607px);
+  }
+  .hud:has(> .coach):has(> .inspector) > .greet {
+    display: none;
+  }
+}
+@media (min-width: 821px) and (max-width: 1239px) and (min-height: 541px) {
+  .hud:has(> .coach) > .greet {
+    bottom: 212px;
+    left: calc(50% + 106px);
+  }
+  .hud:has(> .inspector) > .greet,
+  .hud:has(> .coach):has(> .notices > .attack, > .notices > .debt) > .greet {
+    display: none;
+  }
+}
+@keyframes greet-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 18px);
+  }
+}
+.greet > header {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 112px;
+  padding: 14px 14px 0 20px;
+}
+.greet h2,
+.announce h2 {
+  position: relative;
+  margin: 0;
+  font-family: var(--figure);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.greet h2 {
+  max-width: 210px;
+  font-size: 25px;
+  line-height: 1.08;
+}
+.greet-art {
+  position: absolute;
+  right: 74px;
+  bottom: 10px;
+  height: 94px;
+}
+.greet-art img {
+  display: block;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: nt-hello 0.5s 0.35s ease-in-out 4 alternate;
+}
+@keyframes nt-hello {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+.greet ul {
+  margin: 0;
+  padding: 6px 20px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.greet li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink2);
+}
+.greet li:last-child {
+  border-bottom: none;
+}
+.greet li > span {
+  min-width: 0;
+}
+.greet li b {
+  font-weight: 900;
+  color: var(--ink);
+}
+.greet .greet-more {
+  color: var(--text2);
+}
+.greet li .btn {
+  flex: none;
+}
+.greet > .btn {
+  flex: none;
+  width: auto;
+  min-height: 46px;
+  margin: 8px 20px 18px;
+  font-size: 16px;
+}
+
+/* ---------------------------------------------------- Les grandes nouvelles ---- */
+.announce {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(70, 55, 30, 0.07), 0 24px 70px rgba(50, 38, 15, 0.38);
+  color: var(--ink);
+  text-align: center;
+  animation: pop 0.25s ease;
+}
+.announce > header {
+  position: relative;
+  flex: none;
+  height: 176px;
+  overflow: hidden;
+}
+.an-art {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  height: 142px;
+  transform: translateX(-50%);
+}
+.an-art img {
+  display: block;
+  max-width: 220px;
+  max-height: 100%;
+  animation: an-up 0.6s 0.1s cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+}
+@keyframes an-up {
+  from {
+    transform: translateY(125%);
+  }
+}
+/* les rayons derrière une réussite */
+.an-rays {
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  width: 720px;
+  height: 720px;
+  margin: -360px 0 0 -360px;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.6) 0 10deg, transparent 10deg 24deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 15%, transparent 80%);
+  mask-image: radial-gradient(closest-side, #000 15%, transparent 80%);
+  animation: an-turn 48s linear infinite;
+}
+.night > .an-rays {
+  opacity: 0.35;
+}
+@keyframes an-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.an-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 26px 4px;
+}
+.announce h2 {
+  font-size: 31px;
+  line-height: 1.08;
+}
+.an-sub {
+  margin: 5px 0 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text2);
+}
+.announce > .btn {
+  flex: none;
+  width: auto;
+  min-height: 52px;
+  margin: 14px 26px 24px;
+  border-radius: 16px;
+  box-shadow: inset 0 -4px 0 var(--slice);
+  font-family: var(--figure);
+  font-size: 19px;
+  font-weight: 600;
+}
+/* nouveau niveau : le chiffre dans l'étoile */
+.an-level .an-art img {
+  height: 142px;
+}
+.an-level .an-art b {
+  position: absolute;
+  inset: 12px 0 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--figure);
+  font-size: 44px;
+  font-weight: 600;
+  color: #6f4300;
+  animation: an-up 0.6s 0.1s cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+}
+.an-list {
+  display: grid;
+  gap: 9px;
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--tile);
+  list-style: none;
+  text-align: left;
+}
+.an-list li {
+  display: flex;
+  gap: 10px;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink2);
+}
+.an-list li > svg {
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #2f9a50;
+  color: #fff;
+}
+/* retour après une absence */
+.an-back .pg-figs {
+  /* (selon la longueur des sommes) */
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: 16px 14px;
+  margin-top: 18px;
+  padding: 0;
+  border: none;
+  text-align: left;
+}
+.an-back .pg-fig b {
+  font-size: 21px;
+}
+/* concours : la lauréate et sa coupe, puis le classement */
+.an-prize {
+  margin: 10px 0 0;
+  font-family: var(--figure);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ok);
+}
+.an-rank {
+  display: grid;
+  gap: 2px;
+  margin: 14px -10px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.an-rank li {
+  display: grid;
+  grid-template-columns: 28px 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 14px;
+}
+.an-rank li.mine {
+  background: #fff4d8;
+}
+.an-rank li > img {
+  max-width: 40px;
+  max-height: 38px;
+  justify-self: center;
+}
+.an-rank li > span:not(.medal) {
+  min-width: 0;
+}
+.an-rank li b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.an-rank li small {
+  display: block;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text2);
+}
+.an-rank li em {
+  font-family: var(--figure);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+}
+.an-next {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+
+/* ======================================================================
+   Tablette et téléphone tenus droits
+   ====================================================================== */
+@media (max-width: 820px) and (orientation: portrait), (max-width: 820px) and (min-height: 541px) {
+  /* (sous l'horloge, à droite du tableau de bord) */
+  .notices {
+    top: 72px;
+    right: 12px;
+    left: auto;
+    width: min(420px, calc(100% - 24px));
+  }
+  /* (une page, la Boutique, la bulle du tutoriel ou une visite occupe le haut : au-dessus du menu) */
+  .hud:has(> .page-wrap, > .panel-wrap, > .coach, > .visit-bar) > .notices,
+  .hud:has(> .page-wrap):has(> .coach) > .notices {
+    top: auto;
+    right: 12px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 84px);
+    left: auto;
+    flex-direction: column-reverse;
+    width: min(420px, calc(100% - 24px));
+  }
+  .greet {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 84px);
+  }
+  .hud:has(> .coach) > .greet {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 184px);
+  }
+  .hud:has(> .inspector) > .greet,
+  .hud:has(> .left-panel:not(.collapsed)) > .greet,
+  .hud:has(> .coach):has(> .notices > .attack, > .notices > .debt) > .greet {
+    display: none;
+  }
+}
+/* un téléphone : plus petit, et toujours au-dessus du menu, pour laisser voir l'horloge et les chiffres */
+@media (orientation: portrait) and (max-width: 600px) {
+  .notices,
+  .hud:has(> .page-wrap, > .panel-wrap, > .coach, > .visit-bar) > .notices,
+  .hud:has(> .page-wrap):has(> .coach) > .notices {
+    --nh: 70px;
+    --pic: 74px;
+    top: auto;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px);
+    flex-direction: column-reverse;
+    gap: 11px;
+  }
+  .nt-text {
+    margin-left: 17px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .nt-text b {
+    font-size: 14.5px;
+    line-height: 17px;
+  }
+  .nt-card.attack {
+    --nh: 74px;
+    --pic: 82px;
+  }
+  .nt-card.attack .nt-text {
+    margin-left: 12px;
+    padding: 8px 0;
+  }
+  .nt-card.attack .nt-text b {
+    font-size: 15px;
+  }
+  .nt-card.debt {
+    --nh: 46px;
+    --pic: 52px;
+  }
+  /* (une fiche ou la barre de construction occupe le bas : sous le tableau de bord replié) */
+  .hud:has(> .inspector, > .placement) > .notices {
+    top: calc(max(8px, env(safe-area-inset-top)) + 197px);
+    bottom: auto;
+    flex-direction: column;
+  }
+  .hud:has(> .inspector, > .placement) > .notices > .debt {
+    display: none;
+  }
+  .greet,
+  .hud:has(> .coach) > .greet {
+    top: calc(max(8px, env(safe-area-inset-top)) + 197px);
+    bottom: auto;
+    max-height: calc(100% - 460px);
+  }
+  .hud:has(> .notices > .attack) > .greet {
+    display: none;
+  }
+  .an-body {
+    padding: 16px 20px 2px;
+  }
+  .announce h2 {
+    font-size: 27px;
+  }
+  .announce > .btn {
+    margin: 14px 20px 20px;
+  }
+  /* (le bilan de l'absence : une ligne par chiffre) */
+  .an-back .pg-figs {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 8px;
+  }
+  .an-back .pg-fig > div {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .an-back .pg-fig > div > span {
+    font-size: 14px;
+  }
+}
+
+/* (petit écran, une fiche ouverte pendant une attaque : il n'y a de place que pour l'attaque) */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 740px) {
+  .hud:has(> .inspector) > .notices:has(> .attack) > .nt-slot {
+    display: none;
+  }
+}
+
+/* ======================================================================
+   Téléphone à l'horizontale : le message devient une petite pastille d'une ligne, en bas ; l'attaque
+   se met en une ligne ou deux sous l'horloge, et la ferme reste visible
+   ====================================================================== */
+@media (orientation: landscape) and (max-height: 540px) {
+  .notices {
+    --side: max(8px, env(safe-area-inset-left));
+    /* (à droite du tableau de bord) */
+    --after: calc(246px + max(0px, env(safe-area-inset-left) - 38px));
+    --menu: calc(max(4px, env(safe-area-inset-right)) + 62px);
+    display: contents;
+  }
+  .hud:has(> .nightfall.on) > .notices > * {
+    opacity: 0;
+  }
+  .nt-slot {
+    --nh: 36px;
+    --pic: 44px;
+    --from: var(--side);
+    position: absolute;
+    right: var(--menu);
+    bottom: max(6px, calc(env(safe-area-inset-bottom) - 10px));
+    left: var(--from);
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    width: auto;
+    pointer-events: none;
+  }
+  .hud:has(> .left-panel:not(.collapsed)) .nt-slot {
+    --from: var(--after);
+  }
+  .hud:has(> .visit-stats:not(.closed)) .nt-slot {
+    --from: calc(var(--side) + 224px);
+  }
+  /* (à droite de la bulle du tutoriel, au-dessus de la barre de construction) */
+  .hud:has(> .coach) .nt-slot {
+    --from: calc(var(--side) + min(340px, 46vw) + 10px);
+  }
+  /* (le tableau de bord et la bulle occupent tout le bas : sous l'horloge) */
+  .hud:has(> .coach):has(> .left-panel:not(.collapsed)) .nt-slot {
+    --from: var(--after);
+    top: 54px;
+    bottom: auto;
+  }
+  .hud:has(> .coach):has(> .left-panel:not(.collapsed)):has(> .notices > .attack) .nt-slot {
+    top: 114px;
+  }
+  .hud:has(> .placement) .nt-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px);
+    justify-content: flex-end;
+  }
+  .nt-slot > .nt-card {
+    width: min(390px, 100%);
+    padding-right: 25px;
+    border-radius: 12px;
+  }
+  .nt-slot > .nt-card:has(> .btn, > .nt-gain) {
+    padding-right: 24px;
+  }
+  .nt-slot .nt-scene {
+    border-radius: 12px 0 0 12px;
+  }
+  .nt-slot .nt-view > img {
+    bottom: 4px;
+    max-height: 82%;
+  }
+  .nt-slot .bust > .nt-view > img {
+    bottom: 0;
+  }
+  .nt-slot .nt-text {
+    display: block;
+    margin-left: 13px;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .nt-slot .nt-text b {
+    margin-right: 5px;
+    font-size: 13.5px;
+    line-height: inherit;
+  }
+  .nt-card:not(.whole) .nt-text br {
+    display: none;
+  }
+  .nt-slot > .whole > .nt-text {
+    padding: 8px 0;
+    line-height: 16px;
+    white-space: normal;
+  }
+  .nt-slot .nt-tone {
+    right: -8px;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .nt-slot .nt-tone svg {
+    width: 10px;
+    height: 10px;
+  }
+  .nt-slot .nt-times {
+    top: 3px;
+    left: 3px;
+    padding: 0 5px;
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+  .nt-slot .nt-gain {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    margin-left: 8px;
+  }
+  .nt-slot .nt-gain b {
+    font-size: 15.5px;
+  }
+  .nt-slot .nt-gain small {
+    order: -1;
+    font-size: 11.5px;
+  }
+  .nt-slot > .nt-card > .btn {
+    min-height: 28px;
+    margin-left: 8px;
+    padding: 0 11px 2px;
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+  .nt-close {
+    top: 7px;
+    right: 2px;
+  }
+  .nt-under,
+  .nt-more {
+    display: none;
+  }
+
+  .nt-card.attack {
+    --nh: 52px;
+    --pic: 60px;
+    position: absolute;
+    top: 54px;
+    right: var(--menu);
+    left: var(--after);
+    z-index: 40;
+    width: auto;
+    max-width: 474px;
+    margin: 0 auto;
+    padding-right: 9px;
+    border-radius: 14px;
+    box-shadow: 0 0 0 2.5px #e0474c, 0 6px 18px rgba(140, 30, 34, 0.3);
+  }
+  .nt-card.attack .nt-scene {
+    border-radius: 14px 0 0 14px;
+  }
+  .nt-card.attack .nt-view > img {
+    bottom: 6px;
+  }
+  .nt-card.attack .nt-text {
+    margin-left: 11px;
+    padding: 5px 0;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .nt-card.attack .nt-text b {
+    margin-bottom: 0;
+    font-size: 14.5px;
+    line-height: 17px;
+  }
+  .nt-card.attack .nt-text small {
+    font-size: 12px;
+  }
+  .nt-card.attack .btn {
+    min-height: 38px;
+    padding: 0 12px 3px;
+    border-radius: 12px;
+    font-size: 15.5px;
+  }
+  .nt-card.attack .btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .nt-card.attack.urgent::after {
+    border-radius: 16px;
+  }
+  /* le découvert : entre le tableau de bord et l'horloge */
+  .nt-card.debt {
+    --nh: 34px;
+    --pic: 38px;
+    position: absolute;
+    top: 8px;
+    left: calc(var(--after) - 2px);
+    z-index: 29;
+    padding-right: 11px;
+    border-radius: 12px;
+  }
+  .nt-card.debt .nt-scene {
+    border-radius: 12px 0 0 12px;
+  }
+  /* (une fiche est ouverte à droite, l'horloge est passée à gauche) */
+  .hud:has(> .inspector) .nt-slot,
+  .hud:has(> .inspector) .nt-card.attack {
+    right: calc(var(--menu) + 266px);
+  }
+  .hud:has(> .inspector) .nt-card.attack {
+    left: var(--side);
+  }
+  .hud:has(> .inspector) .nt-card.debt {
+    top: 54px;
+    left: var(--side);
+  }
+  .hud:has(> .inspector) .nt-card.attack ~ .nt-card.debt {
+    display: none;
+  }
+  /* (une page ou la Boutique est ouverte : tout en bas, pour laisser lire son titre et ses onglets) */
+  .hud:has(> .page-wrap, > .panel-wrap) .nt-card.attack {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: var(--side);
+  }
+  .hud:has(> .page-wrap, > .panel-wrap):has(> .notices > .attack) .nt-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+  }
+  .nt-card.debt .nt-view > img {
+    bottom: 4px;
+  }
+  .nt-card.debt .nt-text {
+    margin-left: 8px;
+  }
+  .nt-card.debt .nt-text b {
+    font-size: 13px;
+  }
+  .nt-card.debt .nt-text span {
+    display: none;
+  }
+
+  /* le bonjour d'un voisin : sous l'horloge, et après l'attaque s'il y en a une */
+  .greet {
+    top: 54px;
+    right: calc(max(4px, env(safe-area-inset-right)) + 62px);
+    bottom: auto;
+    left: calc(222px + max(0px, env(safe-area-inset-left) - 38px));
+    width: auto;
+    max-width: 440px;
+    max-height: calc(100% - 104px);
+    margin: 0 auto;
+    transform: none;
+    border-radius: 18px;
+    animation-name: pop;
+  }
+  .hud:has(> .left-panel:not(.collapsed)) > .greet {
+    left: calc(246px + max(0px, env(safe-area-inset-left) - 38px));
+  }
+  /* (la bulle du tutoriel occupe le bas, à gauche) */
+  .hud:has(> .coach) > .greet {
+    left: calc(max(8px, env(safe-area-inset-left)) + min(340px, 44vw) + 16px);
+  }
+  .hud:has(> .notices > .attack, > .inspector) > .greet,
+  .hud:has(> .coach):has(> .left-panel:not(.collapsed)) > .greet {
+    display: none;
+  }
+  .greet > header {
+    height: 58px;
+    padding: 10px 10px 0 16px;
+  }
+  .greet h2 {
+    max-width: none;
+    font-size: 19px;
+  }
+  .greet-art {
+    right: 64px;
+    bottom: 5px;
+    height: 50px;
+  }
+  .greet ul {
+    padding: 2px 16px 0;
+  }
+  .greet li {
+    padding: 6px 0;
+    font-size: 13px;
+  }
+  .greet > .btn {
+    min-height: 38px;
+    margin: 6px 16px 12px;
+    font-size: 15px;
+  }
+
+  /* les grandes nouvelles : le ciel à gauche, le contenu à droite */
+  .modal-wrap {
+    padding: 8px calc(max(8px, env(safe-area-inset-right))) 8px calc(max(8px, env(safe-area-inset-left)));
+  }
+  .announce {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / 208px minmax(0, 1fr);
+    width: min(600px, 100%);
+    min-height: 220px;
+    border-radius: 20px;
+    text-align: left;
+  }
+  .announce > header {
+    grid-row: 1 / -1;
+    height: auto;
+  }
+  .an-art {
+    bottom: 30px;
+    gap: 8px;
+    height: 116px;
+  }
+  .an-level .an-art img {
+    height: 116px;
+  }
+  .an-level .an-art b {
+    inset: 10px 0 0;
+    font-size: 37px;
+  }
+  .an-show .an-art {
+    height: 104px;
+  }
+  .an-show .an-art img {
+    max-width: 92px;
+  }
+  .an-back .an-art img {
+    max-width: 180px;
+  }
+  .an-rays {
+    top: calc(100% - 92px);
+  }
+  .an-body {
+    align-self: center;
+    max-height: 100%;
+    box-sizing: border-box;
+    padding: 16px 20px 0;
+  }
+  .announce h2 {
+    font-size: 25px;
+  }
+  .an-sub {
+    margin-top: 3px;
+    font-size: 13.5px;
+  }
+  .announce > .btn {
+    min-height: 44px;
+    margin: 12px 20px 16px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+  .an-list {
+    margin-top: 10px;
+    padding: 10px 12px;
+  }
+  .an-back .pg-figs {
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .an-back .pg-fig b {
+    font-size: 18px;
+  }
+  .an-prize {
+    margin-top: 6px;
+    font-size: 19px;
+  }
+  .an-rank {
+    margin-top: 8px;
+  }
+  .an-rank li {
+    padding: 2px 12px 2px 10px;
+  }
+  .an-next {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+}
+
+/* (petit téléphone : plus de place entre le tableau de bord et l'horloge, le découvert passe dessous,
+   et l'attaque prend deux lignes de plus) */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 760px) {
+  .nt-card.debt {
+    top: 54px;
+  }
+  .nt-card.attack ~ .nt-card.debt,
+  .hud:has(> .greet) .nt-card.debt {
+    display: none;
+  }
+  .hud:has(> .placement) .nt-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 70px);
+  }
+  .hud:has(> .coach):has(> .left-panel:not(.collapsed)) .nt-slot {
+    top: 96px;
+  }
+  /* (il n'y a plus de place que pour l'attaque) */
+  .hud:has(> .coach):has(> .left-panel:not(.collapsed)):has(> .notices > .attack) .nt-slot {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-card,
+  .nt-view > img,
+  .greet,
+  .greet-art img,
+  .announce,
+  .an-art img,
+  .an-level .an-art b,
+  .an-rays,
+  .nt-card.attack.urgent::after {
+    animation: none;
+  }
+}

@@ -42,7 +42,7 @@ function leg(len: number, w: number, color: number, hoof: number) {
   return g;
 }
 
-function boarModel(piglet: boolean) {
+export function boarModel(piglet: boolean) {
   const root = new THREE.Group();
   const body = piglet ? 0x9a7350 : 0x4a3b30;
   const dark = piglet ? 0x7a5a3c : 0x3a2e26;
@@ -90,7 +90,7 @@ function boarModel(piglet: boolean) {
   return { root, head, legs };
 }
 
-function deerModel(fawn: boolean) {
+export function deerModel(fawn: boolean) {
   const root = new THREE.Group();
   const coat = 0xb07a4a;
   const belly = 0xe6cfa8;
@@ -195,7 +195,7 @@ export interface Wildlife {
   spawnNow(s: GameState, boars?: boolean): void;
 }
 
-export function buildWildlife(scene: THREE.Scene, announce: (text: string) => void): Wildlife {
+export function buildWildlife(scene: THREE.Scene, announce: (text: string, who: 'boar' | 'deer') => void): Wildlife {
   const group = new THREE.Group();
   scene.add(group);
   let herd: Herd | null = null;
@@ -227,6 +227,7 @@ export function buildWildlife(scene: THREE.Scene, announce: (text: string) => vo
           : adults > 1
             ? 'Deux biches broutent au bord de la ferme.'
             : 'Une biche passe au bord de la ferme.',
+      boars ? 'boar' : 'deer',
     );
   }
 

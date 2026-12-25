@@ -3,7 +3,6 @@ import type { WorkerRole } from '../sim/types';
 export interface RoleDef {
   role: WorkerRole;
   title: string;
-  icon: string;
   description: string;
   boosts: string[];
   /** Salaire journalier (centimes). */
@@ -19,7 +18,6 @@ export const ROLES: Record<WorkerRole, RoleDef> = {
   farmhand: {
     role: 'farmhand',
     title: 'Commis de ferme',
-    icon: '🧑‍🌾',
     description: 'Fait tourner la ferme au quotidien.',
     boosts: ['Eau et grain toujours remplis', 'Nettoie les poulaillers', 'Ferme les trappes le soir', 'Ramasse les œufs', 'Armé contre les renards'],
     wage: 600,
@@ -30,7 +28,6 @@ export const ROLES: Record<WorkerRole, RoleDef> = {
   seller: {
     role: 'seller',
     title: 'Vendeur·se',
-    icon: '🧑‍💼',
     description: 'Tient l’étal aux heures d’ouverture.',
     boosts: ['+60 % de clients', 'Un guichet de plus', '+10 % de panier moyen'],
     wage: 900,
@@ -41,7 +38,6 @@ export const ROLES: Record<WorkerRole, RoleDef> = {
   caretaker: {
     role: 'caretaker',
     title: 'Soigneur·se',
-    icon: '🧑‍⚕️',
     description: 'Garde le troupeau en bonne santé.',
     boosts: ['Soins gratuits (+30 santé)', 'Maladies divisées par 2,5', '+4 santé et +6 bien-être par jour'],
     wage: 1000,
@@ -52,7 +48,6 @@ export const ROLES: Record<WorkerRole, RoleDef> = {
   gardener: {
     role: 'gardener',
     title: 'Jardinier·ère',
-    icon: '🧑‍🌾',
     description: 'Entretient les prairies.',
     boosts: ['Reverdit d’abord les zones pelées', 'Herbe 30 % plus rapide', 'Armé contre les renards'],
     wage: 700,

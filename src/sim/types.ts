@@ -460,6 +460,38 @@ export interface Delivery {
 }
 
 /** Bouton proposé dans une notification (ex. : livrer une commande dont le stock est prêt). */
+/** Ce qui fait l'allure d'une volaille : sa race, son sexe, son âge, son plumage. */
+export type BirdLook = Pick<Hen, 'breed'> & Partial<Pick<Hen, 'rooster' | 'young' | 'skin' | 'black' | 'golden' | 'legendary'>>;
+/** Ce dont parle un message : la notification en montre la photo (la vraie poule, le vrai salarié, le bon œuf…). */
+export type Subject =
+  | { bird: BirdLook }
+  | { worker: Pick<Worker, 'role' | 'look' | 'name'> }
+  | { egg: EggType }
+  | { building: BuildingType; level: number }
+  | { predator: PredatorSpecies }
+  | { season: SeasonId }
+  | 'order'
+  | 'eggs'
+  | 'truck'
+  | 'parcel'
+  | 'contract'
+  | 'grain'
+  | 'water'
+  | 'money'
+  | 'loan'
+  | 'bank'
+  | 'ledger'
+  | 'robot'
+  | 'dog'
+  | 'cup'
+  | 'mission'
+  | 'level'
+  | 'boost'
+  | 'boar'
+  | 'deer'
+  | 'greet';
+export type SeasonId = 'printemps' | 'ete' | 'automne' | 'hiver';
+
 export interface NotifyAction {
   kind: 'deliverOrder' | 'startBoost';
   id: number;
@@ -833,8 +865,8 @@ export type GameEvent =
   | { kind: 'fence'; placed: number }
   | { kind: 'customerMood'; customerId: number; mood: CustomerMood }
   | { kind: 'levelUp'; level: number }
-  | { kind: 'mission'; id: string; title: string }
-  | { kind: 'notify'; text: string; tone: 'info' | 'good' | 'warn' | 'bad'; icon?: string; action?: NotifyAction }
+  | { kind: 'mission'; id: string; title: string; money: number }
+  | { kind: 'notify'; text: string; tone: 'info' | 'good' | 'warn' | 'bad'; about?: Subject; action?: NotifyAction }
   | { kind: 'newDay'; day: number }
   | { kind: 'cluck'; henId: number }
   | { kind: 'predatorSpawn'; id: number; species: PredatorSpecies; x: number; z: number }

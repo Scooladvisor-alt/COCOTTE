@@ -1,5 +1,24 @@
 // Petits graphiques d'historique (cours de l'œuf, taux de ponte) : courbes jour par jour, barres
 // en option sur une échelle secondaire, infobulle par jour et légende avec la dernière valeur.
+import type { RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+/** La largeur réelle d'un dessin : il se trace à cette taille, ni les barres ni les lettres ne sont étirées. */
+export function useWidth(start: number): [RefObject<SVGSVGElement>, number] {
+  const box = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(start);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const read = () => setW(Math.max(240, Math.round(el.clientWidth || el.getBoundingClientRect().width)));
+    read();
+    const seen = new ResizeObserver(read);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return [box, W];
+}
+
 export interface ChartSeries {
   label: string;
   color: string;
@@ -16,10 +35,8 @@ interface Props {
   /** Bornes minimales de l'axe (l'axe s'élargit si les valeurs dépassent). */
   floor?: number;
   ceil?: number;
-  height?: number;
 }
 
-const W = 600;
 const PAD = { l: 52, r: 14, t: 12, b: 24 };
 
 function niceStep(range: number) {
@@ -29,26 +46,35 @@ function niceStep(range: number) {
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p;
 }
 
-export function HistoryChart({ days, series, bars, format, barFormat, floor, ceil, height = 160 }: Props) {
-  const H = height;
+export function HistoryChart(p: Props) {
+  if (p.days.length === 0 || p.series.every((s) => s.values.every((v) => v === null))) return <p class="hc-empty">Pas encore de données : la courbe se dessine jour après jour.</p>;
+  return <Curves {...p} />;
+}
+
+function Curves({ days, series, bars, format, barFormat, floor, ceil }: Props) {
+  const [box, W] = useWidth(700);
+  // (sur un téléphone à l'horizontale, elle laisse voir ce qui l'entoure)
+  const H = Math.round(Math.max(150, Math.min(216, W * 0.27, window.innerHeight * 0.42)));
   const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
-  if (days.length === 0 || all.length === 0) return <p class="hc-empty">Pas encore de données : la courbe se dessine jour après jour.</p>;
   let lo = Math.min(...all, floor ?? Infinity);
   let hi = Math.max(...all, ceil ?? -Infinity);
   if (hi - lo < 1e-6) {
     lo -= 1;
     hi += 1;
   }
-  const step = niceStep(hi - lo);
+  // (jamais plus fin que le centime ou le point : deux graduations porteraient le même nom)
+  const step = Math.max(1, niceStep(hi - lo));
   lo = Math.floor(lo / step) * step;
   hi = Math.ceil(hi / step) * step;
   const n = days.length;
-  const x = (i: number) => PAD.l + (n === 1 ? (W - PAD.l - PAD.r) / 2 : (i / (n - 1)) * (W - PAD.l - PAD.r));
+  const bw = Math.min(44, Math.max(3, ((W - PAD.l - PAD.r) / Math.max(1, n)) * 0.55));
+  // (la première et la dernière barre tiennent entières dans le graphique, sans mordre sur l'axe)
+  const inset = bars ? bw / 2 + 2 : 0;
+  const x = (i: number) => PAD.l + inset + (n === 1 ? (W - PAD.l - PAD.r) / 2 - inset : (i / (n - 1)) * (W - PAD.l - PAD.r - inset * 2));
   const y = (v: number) => PAD.t + (1 - (v - lo) / (hi - lo)) * (H - PAD.t - PAD.b);
   const ticks: number[] = [];
   for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
   const barMax = bars ? Math.max(1, ...bars.values.map((v) => v ?? 0)) : 1;
-  const bw = Math.max(3, ((W - PAD.l - PAD.r) / Math.max(1, n)) * 0.55);
   const labelEvery = Math.max(1, Math.ceil(n / 7));
   const path = (vals: Array<number | null>) => {
     let d = '';
@@ -65,7 +91,7 @@ export function HistoryChart({ days, series, bars, format, barFormat, floor, cei
   };
   return (
     <div class="hc">
-      <svg class="hc-svg" viewBox={`0 0 ${W} ${H}`} role="img">
+      <svg class="hc-svg" ref={box} viewBox={`0 0 ${W} ${H}`} style={{ height: `${H}px` }} role="img">
         {ticks.map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} class="hc-grid" />

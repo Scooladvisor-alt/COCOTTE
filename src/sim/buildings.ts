@@ -2,7 +2,7 @@
 import { AUTO_DOOR, COOP_HYGIENE, GRID_H, GRID_W, GRID_Z0, NATURE, TIME, WORLD, inTruckBay } from '../config/balance';
 import { seasonIndex } from './seasons';
 import { BUILDINGS, sizeOf, solidCell } from '../config/buildings';
-import { GATE, accessCells, accessFaces, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType } from './core';
+import { GATE, accessCells, accessFaces, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType, birdOf } from './core';
 import { coopOccupancy, lvl } from './queries';
 import { takeGrain, takeWater } from './stocks';
 import type { Building, BuildingType, GameState } from './types';
@@ -218,7 +218,7 @@ export function autoDoors(s: GameState) {
     b.closed = true;
     if (outside.length) {
       const who = outside.some((h) => h.breed === 'oie') ? 'oie' : 'poule';
-      notify(s, `Trappe automatique fermée : ${outside.length} ${who}${outside.length > 1 ? 's sont restées' : ' est restée'} dehors cette nuit.`, 'warn', '🌙');
+      notify(s, `Trappe automatique fermée : ${outside.length} ${who}${outside.length > 1 ? 's sont restées' : ' est restée'} dehors cette nuit.`, 'warn', birdOf(outside[0]));
     }
   }
 }

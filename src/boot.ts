@@ -1,6 +1,8 @@
 // Le jeu lui-même. main.ts ne fait que l'appeler, au clic sur « Jouer » : l'accueil (index.html) reste
 // ainsi lisible tout de suite, sans attendre ce code. Les polices sont déclarées dans landing.css.
 import './ui/styles.css';
+import './ui/pages.css';
+import './ui/notices.css';
 import { h, render } from 'preact';
 import { Game } from './game';
 import { deserialize, keepPrevious, loadGame, saveGame } from './save/save';
@@ -78,7 +80,7 @@ export async function boot(intent: BootIntent) {
   booted = true;
   game.persist = !noSave;
   game.intent = intent;
-  if (loaded?.source === 'backup') game.toast('Sauvegarde principale illisible : la copie de secours a été restaurée.', 'warn', '💾');
+  if (loaded?.source === 'backup') game.toast('Sauvegarde principale illisible : la copie de secours a été restaurée.', 'warn', 'ledger');
 
   render(h(App, { game }), document.getElementById('ui')!);
   setupPage(game, state, noSave);

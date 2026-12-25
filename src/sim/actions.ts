@@ -4,7 +4,7 @@ import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY,
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
-import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand } from './core';
+import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand, birdOf, houseOf } from './core';
 import { arriveAt, birdSeed, deliverySkin, landing, parkWave, pipeSpot, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
 import { canPlace, cleaningCost, countOfType } from './buildings';
@@ -110,7 +110,7 @@ export function buyHenPack(s: GameState, breed: BreedId, count: number, trucks =
       ? `Commande passée : ${trucks} camions du couvoir déposent vos ${count * trucks} ${def.name} dans le pré d’ici peu.`
       : `Commande passée : le camion du couvoir dépose vos ${count} ${def.name} dans le pré d’ici peu.`,
     'good',
-    '🚚',
+    'truck',
   );
   return OK;
 }
@@ -160,7 +160,7 @@ export function updateDeliveries(s: GameState, dt: number) {
     d.out = out;
     if (out >= d.count) {
       s.deliveries.splice(s.deliveries.indexOf(d), 1);
-      notify(s, `Livraison : vos ${d.count} ${BREEDS[d.breed].name} sont dans le pré.`, 'good', '🚚');
+      notify(s, `Livraison : vos ${d.count} ${BREEDS[d.breed].name} sont dans le pré.`, 'good', { bird: { breed: d.breed } });
     }
   }
 }
@@ -237,7 +237,7 @@ export function sellExtraRoosters(s: GameState): ActionResult {
     total += henValue(h);
     sellHen(s, h.id);
   }
-  notify(s, `${maleWords(extra)} vendu${extra.length > 1 ? 's' : ''} pour ${fmtMoney(total)} : vous gardez votre meilleur reproducteur.`, 'good', '🐓');
+  notify(s, `${maleWords(extra)} vendu${extra.length > 1 ? 's' : ''} pour ${fmtMoney(total)} : vous gardez votre meilleur reproducteur.`, 'good', birdOf(extra[0]));
   return OK;
 }
 
@@ -269,7 +269,7 @@ export function rehomeHen(s: GameState, henId: number): ActionResult {
   s.stats.hensRehomed++;
   s.reputation = Math.min(100, s.reputation + REPUTATION.rehomed);
   emit(s, { kind: 'henGone', henId, reason: 'sold' });
-  notify(s, `${h.name} part couler une retraite paisible ${pick(s, ADOPTERS)}.`, 'good', '🏡');
+  notify(s, `${h.name} part couler une retraite paisible ${pick(s, ADOPTERS)}.`, 'good', birdOf(h));
   return OK;
 }
 const ADOPTERS = ['chez une famille du village', 'dans un refuge de l’association « Poules heureuses »', 'chez une institutrice qui a un grand jardin', 'chez des particuliers qui voulaient des poules', 'dans la ferme pédagogique voisine'];
@@ -400,7 +400,7 @@ export function toggleCoopDoor(s: GameState, id: number): ActionResult {
   b.closed = !b.closed;
   if (b.closed) {
     const outside = s.hens.filter((h) => h.coopId === b.id && h.act !== 'sleep' && h.act !== 'enter').length;
-    if (outside > 0) notify(s, `${outside} poule${outside > 1 ? 's sont' : ' est'} encore dehors : elle${outside > 1 ? 's' : ''} ne pourr${outside > 1 ? 'ont' : 'a'} plus rentrer.`, 'warn', '🔒');
+    if (outside > 0) notify(s, `${outside} poule${outside > 1 ? 's sont' : ' est'} encore dehors : elle${outside > 1 ? 's' : ''} ne pourr${outside > 1 ? 'ont' : 'a'} plus rentrer.`, 'warn', houseOf(b));
   }
   return OK;
 }
@@ -414,7 +414,7 @@ export function buyAutoDoor(s: GameState, id: number): ActionResult {
   b.autoDoor = true;
   b.invested += AUTO_DOOR.cost;
   emit(s, { kind: 'upgrade', buildingId: b.id });
-  notify(s, `Trappe automatique posée : elle s’ouvrira au lever du jour et se fermera la nuit, ${b.type === 'goosehouse' ? 'oies' : 'poules'} rentrées.`, 'good', '🔒');
+  notify(s, `Trappe automatique posée : elle s’ouvrira au lever du jour et se fermera la nuit, ${b.type === 'goosehouse' ? 'oies' : 'poules'} rentrées.`, 'good', houseOf(b));
   return OK;
 }
 
@@ -422,7 +422,7 @@ export function buyAutoDoor(s: GameState, id: number): ActionResult {
 export function recallStray(s: GameState, henId: number): ActionResult {
   const h = getHen(s, henId);
   if (!h || !recallHen(s, h)) return fail('Elle n’est pas en train de s’enfuir');
-  notify(s, `${h.name} est rattrapée ! Posez du grillage pour qu’elle ne reparte pas.`, 'good', '🐔');
+  notify(s, `${h.name} est rattrapée ! Posez du grillage pour qu’elle ne reparte pas.`, 'good', birdOf(h));
   return OK;
 }
 
@@ -537,8 +537,8 @@ export function settleIncubators(s: GameState) {
       if (b.invested > 0) earn(s, b.invested, 'reventes', `Couveuse remboursée : ${lvl(b).name}`);
       refunded++;
     }
-    if (installed) notify(s, `Les couveuses s’installent maintenant dans la poussinière : ${installed > 1 ? `${installed} ont trouvé leur place` : 'la vôtre a trouvé sa place'}, les poussins y naissent directement.`, 'good', '🐣');
-    if (refunded) notify(s, `${refunded} couveuse${refunded > 1 ? 's' : ''} sans emplacement : remboursée${refunded > 1 ? 's' : ''}, œufs conservés. Une poussinière de plus ou agrandie offrira d’autres places.`, 'info', '🐣');
+    if (installed) notify(s, `Les couveuses s’installent maintenant dans la poussinière : ${installed > 1 ? `${installed} ont trouvé leur place` : 'la vôtre a trouvé sa place'}, les poussins y naissent directement.`, 'good', { building: 'incubator', level: 1 });
+    if (refunded) notify(s, `${refunded} couveuse${refunded > 1 ? 's' : ''} sans emplacement : remboursée${refunded > 1 ? 's' : ''}, œufs conservés. Une poussinière de plus ou agrandie offrira d’autres places.`, 'info', { building: 'incubator', level: 1 });
   }
   seatIncubators(s);
 }
@@ -683,8 +683,8 @@ export function refitNests(s: GameState) {
   }
   relocateGroundEggs(s);
   resetHenAfterLayout(s);
-  notify(s, 'Vos pondoirs à rouleau deviennent de grands pondoirs : 3 × 2 cases, des nids des deux côtés, 10 poules à la fois.', 'good', '🪺');
-  if (refunded) notify(s, `${refunded} pondoir${refunded > 1 ? 's' : ''} sans la place de s’agrandir : l’amélioration est remboursée, vous pourrez la refaire quand vous voudrez.`, 'info', '🪺');
+  notify(s, 'Vos pondoirs à rouleau deviennent de grands pondoirs : 3 × 2 cases, des nids des deux côtés, 10 poules à la fois.', 'good', { building: 'nest', level: Math.max(...wanted) });
+  if (refunded) notify(s, `${refunded} pondoir${refunded > 1 ? 's' : ''} sans la place de s’agrandir : l’amélioration est remboursée, vous pourrez la refaire quand vous voudrez.`, 'info', { building: 'nest', level: 2 });
 }
 
 export function upgrade(s: GameState, id: number): ActionResult {
@@ -923,8 +923,8 @@ export function buyParcel(s: GameState, key: string): ActionResult {
   autoEnclose(s); // la clôture s'agrandit d'elle-même autour de la nouvelle parcelle
   emit(s, { kind: 'parcel', key });
   addXp(s, 15);
-  notify(s, `Nouvelle parcelle ! Capacité du terrain : ${landCapacity(s)} poules.`, 'good', '🌱');
-  if (key === BIRD_ORDERS.parcel) notify(s, 'Le chemin de terre arrive sur votre terrain : le grand portail est à vous, vous pouvez vendre vos poules au niveau 15.', 'good', '🚚');
+  notify(s, `Nouvelle parcelle ! Capacité du terrain : ${landCapacity(s)} poules.`, 'good', 'parcel');
+  if (key === BIRD_ORDERS.parcel) notify(s, 'Le chemin de terre arrive sur votre terrain : le grand portail est à vous, vous pouvez vendre vos poules au niveau 15.', 'good', 'truck');
   return OK;
 }
 

@@ -1,12 +1,13 @@
 // Concours agricole et qualités héréditaires : étoiles des volailles, page du concours (catégorie,
 // prochaine date, candidates, palmarès) et fenêtre du podium après chaque concours.
 import { BREEDS } from '../config/breeds';
-import { fmtMoney } from '../sim/economy';
 import { GENE_INFO, GENE_KEYS, genesOf } from '../sim/genetics';
 import { SHOW_HOUR, SHOW_TIERS, enterShow, showCandidates, showCountdown, trophyCount } from '../sim/show';
-import { birdThumb } from '../render/thumbs';
+import { cupThumb } from '../render/pageThumbs';
 import type { BreedId, Hen } from '../sim/types';
 import { Btn, Icon, useGame } from './common';
+import { Announce } from './Notices';
+import { BirdPic, Pic, euros } from './Page';
 
 /** Les trois qualités d'une volaille, en étoiles. */
 export function GeneStars({ h, compact = false }: { h: Pick<Hen, 'genes'>; compact?: boolean }) {
@@ -53,7 +54,7 @@ export function GeneRange({ breed }: { breed: BreedId }) {
 
 const placeLabel = (p: number) => (p === 1 ? '1re' : `${p}e`);
 /** Médaille dessinée (or, argent, bronze) ; au-delà du podium, un simple rang. */
-const medal = (p: number) => <span class={`medal m${Math.min(p, 4)}`}>{p}</span>;
+export const medal = (p: number) => <span class={`medal m${Math.min(p, 4)}`}>{p}</span>;
 
 /** Ligne du panneau de gauche : prochain concours (un clic ouvre la page du concours). */
 export function ShowLine() {
@@ -92,16 +93,21 @@ export function ShowPanel() {
     <div class="show-page">
       <section class="show-hero">
         <div class="sh-cup">
-          <Icon name="trophy" size={36} />
+          <Pic id="cup" of={cupThumb} />
         </div>
         <div class="sh-main">
           <b>{tier.name}</b>
           <span>
             Jour {c.day} à {SHOW_HOUR} h · {c.hoursLeft < 24 ? `dans ${Math.max(0, Math.ceil(c.hoursLeft))} h` : `dans ${c.daysLeft} jours`}
           </span>
-          <small>
-            Prix : 1er {fmtMoney(tier.prize)} · 2e {fmtMoney(tier.prize * 0.4)} · 3e {fmtMoney(tier.prize * 0.2)} · rivaux autour de {tier.rival} points
-          </small>
+          <ul class="sh-prizes" aria-label="Prix">
+            {[1, 0.4, 0.2].map((k, i) => (
+              <li key={k}>
+                {medal(i + 1)} {euros(tier.prize * k)}
+              </li>
+            ))}
+          </ul>
+          <small>Rivaux autour de {tier.rival} points</small>
         </div>
         <div class="sh-ladder" title="Gagnez pour monter de catégorie">
           {SHOW_TIERS.map((t, i) => (
@@ -129,7 +135,9 @@ export function ShowPanel() {
             const chance = score - tier.rival;
             return (
               <div key={hen.id} class={`cand ${on ? 'on' : ''}`}>
-                <img src={birdThumb(hen)} alt="" />
+                <span class="cand-photo">
+                  <BirdPic h={hen} />
+                </span>
                 <div class="cand-main">
                   <b>
                     {hen.name} <small>· {BREEDS[hen.breed].name}</small>
@@ -141,7 +149,9 @@ export function ShowPanel() {
                   <small>{chance >= 6 ? 'favorite' : chance >= -4 ? 'à sa chance' : 'outsider'}</small>
                 </div>
                 {on ? (
-                  <span class="cand-on">✓ Inscrite</span>
+                  <span class="cand-on">
+                    <Icon name="check" size={16} /> Inscrite
+                  </span>
                 ) : (
                   <Btn small kind={i === 0 && !entry ? 'primary' : 'soft'} onClick={() => game.act(() => enterShow(s, hen.id), 'buy')}>
                     Inscrire
@@ -185,47 +195,48 @@ export function ShowResultModal() {
   const r = game.showResult;
   if (!r) return null;
   const tier = SHOW_TIERS[r.tier];
-  const close = () => {
-    game.showResult = null;
-    game.changed();
-  };
+  const hen = game.state.hens.find((h) => h.id === r.henId) ?? { breed: r.breed };
   return (
-    <div class="modal-wrap">
-      <div class="modal card show-result">
-        <div class="burst">{medal(r.place)}</div>
-        <h2>
-          {r.henName} : {placeLabel(r.place)} place
-        </h2>
-        <p class="sub">
-          {tier.name}
-          {r.auto ? ' · présentée d’office' : ''}
-        </p>
-        <ol class="podium">
-          {r.ranking.map((x, i) => (
-            <li key={i} class={x.mine ? 'mine' : ''}>
-              <span class="pd-rank">{medal(i + 1)}</span>
-              <span class="pd-name">
-                <b>{x.name}</b>
-                <small>
-                  {x.farm} · {BREEDS[x.breed].name}
-                </small>
-              </span>
-              <span class="pd-score">{x.score} pts</span>
-            </li>
-          ))}
-        </ol>
-        {r.prize > 0 && <p class="prize">+{fmtMoney(r.prize)} de prix</p>}
-        {r.promoted ? (
-          <p class="next">Vous montez de catégorie : prochain rendez-vous au {SHOW_TIERS[r.tier + 1].name} !</p>
-        ) : r.place > 1 ? (
-          <p class="next">Astuce : la beauté compte double. Faites naître des poussins de vos plus belles volailles pour gagner des étoiles.</p>
-        ) : (
-          <p class="next">Vous êtes au sommet : défendez votre titre à chaque saison !</p>
-        )}
-        <Btn kind="primary" block onClick={close}>
-          Continuer
-        </Btn>
-      </div>
-    </div>
+    <Announce
+      kind="an-show"
+      rays={r.place <= 3}
+      art={
+        <>
+          <BirdPic h={hen} />
+          {r.place <= 3 && <Pic id="cup" of={cupThumb} />}
+        </>
+      }
+      title={`${r.henName} : ${placeLabel(r.place)} place`}
+      sub={`${tier.name}${r.auto ? ' (présentée d’office)' : ''}`}
+      action="Continuer"
+      onClose={() => {
+        game.showResult = null;
+        game.changed();
+      }}
+    >
+      {r.prize > 0 && <p class="an-prize">+{euros(r.prize)} de prix</p>}
+      <ol class="an-rank">
+        {r.ranking.map((x, i) => (
+          <li key={i} class={x.mine ? 'mine' : ''}>
+            {medal(i + 1)}
+            <BirdPic h={x.mine ? hen : { breed: x.breed }} />
+            <span>
+              <b>{x.name}</b>
+              <small>
+                {x.farm}, {BREEDS[x.breed].name}
+              </small>
+            </span>
+            <em>{x.score} pts</em>
+          </li>
+        ))}
+      </ol>
+      <p class="an-next">
+        {r.promoted
+          ? `Vous montez de catégorie : prochain rendez-vous au ${SHOW_TIERS[r.tier + 1].name} !`
+          : r.place > 1
+            ? 'Astuce : la beauté compte double. Faites naître des poussins de vos plus belles volailles pour gagner des étoiles.'
+            : 'Vous êtes au sommet : défendez votre titre à chaque saison !'}
+      </p>
+    </Announce>
   );
 }

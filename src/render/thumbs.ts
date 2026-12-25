@@ -25,8 +25,31 @@ function getRenderer() {
   return renderer;
 }
 
+interface Shot {
+  pad?: number;
+  yaw?: number;
+  elev?: number;
+  frame?: { y: number; r: number };
+  /** Cadrage au plus juste : le sujet touche les quatre bords de l'image (ses pieds sont donc tout en bas). */
+  tight?: boolean;
+}
+
+/** Les bords exacts d'un objet vu par la caméra (seulement ce qui se voit). */
+function seenBounds(obj: THREE.Object3D, cam: THREE.Camera) {
+  const b = new THREE.Box3();
+  const v = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  obj.traverseVisible((o) => {
+    const pos = (o as THREE.Mesh).geometry?.attributes.position;
+    if (!pos) return;
+    m.multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) b.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+  });
+  return b;
+}
+
 /** Photo d'un objet, cadré sur sa sphère englobante, vu de trois quarts comme dans le jeu. */
-export function snapshot(key: string, build: () => THREE.Object3D, opts: { pad?: number; yaw?: number; elev?: number; frame?: { y: number; r: number } } = {}): string {
+export function snapshot(key: string, build: () => THREE.Object3D, opts: Shot = {}): string {
   const hit = cache.get(key);
   if (hit) return hit;
   if (typeof document === 'undefined') return '';
@@ -48,6 +71,19 @@ export function snapshot(key: string, build: () => THREE.Object3D, opts: { pad?:
     const elev = opts.elev ?? 0.5;
     cam.position.copy(sphere.center).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev)).multiplyScalar(rad * 6));
     cam.lookAt(sphere.center);
+    if (opts.tight) {
+      cam.updateMatrixWorld();
+      const b = seenBounds(obj, cam);
+      const w = b.max.x - b.min.x;
+      const h = b.max.y - b.min.y;
+      const k = (SIZE * 1.5) / Math.max(w, h);
+      r.setSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), false);
+      cam.left = b.min.x;
+      cam.right = b.max.x;
+      cam.top = b.max.y;
+      cam.bottom = b.min.y;
+      cam.updateProjectionMatrix();
+    }
     // vignettes toujours sans neige (elles sont gardées en cache toute la session)
     const snow = SNOW_UNIFORM.value;
     SNOW_UNIFORM.value = 0;
@@ -58,6 +94,7 @@ export function snapshot(key: string, build: () => THREE.Object3D, opts: { pad?:
     GRASS_MAT.color.setHex(grass);
     SNOW_UNIFORM.value = snow;
     url = r.domElement.toDataURL('image/png');
+    if (opts.tight) r.setSize(SIZE, SIZE, false);
   } catch {
     url = '';
   }
@@ -65,7 +102,7 @@ export function snapshot(key: string, build: () => THREE.Object3D, opts: { pad?:
   return url;
 }
 
-function henModel(breed: BreedId, kind: HenKind = 'hen', stage = ADULT_STAGE, skin = 0) {
+export function henModel(breed: BreedId, kind: HenKind = 'hen', stage = ADULT_STAGE, skin = 0) {
   const g = henGeometry(breed, kind, stage, skin);
   const root = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => {
@@ -94,9 +131,10 @@ export const birdThumb = (h: { breed: BreedId; rooster?: boolean; young?: number
   if (stage >= ADULT_STAGE) return kind === 'rooster' ? roosterThumb(h.breed, skin) : henThumb(h.breed, skin);
   return snapshot(`young:${h.breed}:${kind}:${stage}:${skin}`, () => henModel(h.breed, kind, stage, skin), { yaw: 0.75, elev: 0.28, pad: 1.0 });
 };
-export const buildingThumb = (type: BuildingType, level = 1) =>
+/** `tight` : cadrée au plus juste et vue de moins haut, pour se dresser sur une colline. */
+export const buildingThumb = (type: BuildingType, level = 1, tight = false) =>
   snapshot(
-    `b:${type}:${level}`,
+    `b:${type}:${level}${tight ? ':t' : ''}`,
     () => {
       const v = buildingModel(type, level);
       if (v.thumbOnly) v.thumbOnly.visible = true;
@@ -110,7 +148,7 @@ export const buildingThumb = (type: BuildingType, level = 1) =>
       if (type === 'petshop') v.group.position.set(-(0.3 + petLayout(level).bw / 2), 0, -3);
       return v.group;
     },
-    type === 'petshop' ? { elev: 0.55, frame: { y: 1.3, r: petLayout(level).bw * 0.62 + 0.9 } } : { elev: 0.55 },
+    tight ? { elev: 0.36, tight } : type === 'petshop' ? { elev: 0.55, frame: { y: 1.3, r: petLayout(level).bw * 0.62 + 0.9 } } : { elev: 0.55 },
   );
 export const eggThumb = (type: EggType) =>
   snapshot(
@@ -142,21 +180,21 @@ export const workerThumb = (role: WorkerRole, look: number, fem?: boolean) =>
     { elev: 0.14, frame: { y: 0.98, r: 0.2 } },
   );
 
-export const robotThumb = () => snapshot('robot', () => createRobotView().root, { elev: 0.6, pad: 1.05 });
-export const dogThumb = () =>
+export const robotThumb = (tight = false) => snapshot(tight ? 'robot:t' : 'robot', () => createRobotView().root, { elev: tight ? 0.4 : 0.6, pad: 1.05, tight });
+export const dogThumb = (tight = false) =>
   snapshot(
-    'dog',
+    tight ? 'dog:t' : 'dog',
     () => {
       const v = createDogView();
       applyDogPose(v, dogPose('sit', 0, 0), 1);
       return v.root;
     },
-    { yaw: 0.9, elev: 0.3, pad: 1.0 },
+    { yaw: 0.9, elev: tight ? 0.2 : 0.3, pad: 1.0, tight },
   );
 
 /** Sacs de grain (petit, moyen, big bag). */
-export const sackThumb = (size: 'small' | 'medium' | 'bigbag') =>
-  snapshot(`sack:${size}`, () => {
+export const sackThumb = (size: 'small' | 'medium' | 'bigbag', tight = false) =>
+  snapshot(`sack:${size}${tight ? ':t' : ''}`, () => {
     const parts: THREE.BufferGeometry[] = [];
     if (size === 'bigbag') {
       parts.push(box(0.9, 0.85, 0.9, 0xeae3cf, [0, 0.43, 0]));
@@ -180,11 +218,11 @@ export const sackThumb = (size: 'small' | 'medium' | 'bigbag') =>
       }
     }
     return mesh(merge(parts));
-  });
+  }, tight ? { elev: 0.3, yaw: 0.45, tight } : {});
 
 /** Eau : bidons, livraison, camion-citerne (cuve IBC). */
-export const waterThumb = (kind: 'w50' | 'w250' | 'w1000' | 'fill') =>
-  snapshot(`water:${kind}`, () => {
+export const waterThumb = (kind: 'w50' | 'w250' | 'w1000' | 'fill', tight = false) =>
+  snapshot(`water:${kind}${tight ? ':t' : ''}`, () => {
     const parts: THREE.BufferGeometry[] = [];
     const can = (x: number, z: number) => {
       parts.push(box(0.26, 0.36, 0.16, 0x3d8fd6, [x, 0.18, z]));
@@ -207,13 +245,13 @@ export const waterThumb = (kind: 'w50' | 'w250' | 'w1000' | 'fill') =>
       if (kind === 'fill') parts.push(cyl(0.03, 0.03, 0.5, 6, 0x3a3f4a, [0.45, 0.6, 0], [0, 0, 1.2]));
     }
     return mesh(merge(parts));
-  });
+  }, tight ? { elev: 0.34, tight } : {});
 
 /** Parcelle de prairie (onglet Terrain). */
-export const parcelThumb = () =>
-  snapshot('parcel', () => {
+export const parcelThumb = (tight = false) =>
+  snapshot(tight ? 'parcel:t' : 'parcel', () => {
     const parts: THREE.BufferGeometry[] = [box(1.6, 0.12, 1.6, 0x9fcd62, [0, 0.06, 0]), box(1.62, 0.06, 1.62, 0xc8ab7a, [0, 0.0, 0])];
     for (let i = 0; i < 14; i++) parts.push(box(0.04, 0.12, 0.04, 0x84bf6c, [Math.sin(i * 2.1) * 0.6, 0.16, Math.cos(i * 1.7) * 0.6]));
     parts.push(box(0.05, 0.5, 0.05, C.woodDark, [0.5, 0.37, -0.5]), box(0.36, 0.22, 0.03, C.white, [0.5, 0.6, -0.48]), box(0.3, 0.06, 0.035, C.blue, [0.5, 0.64, -0.465]));
     return mesh(merge(parts));
-  });
+  }, tight ? { elev: 0.42, tight } : {});

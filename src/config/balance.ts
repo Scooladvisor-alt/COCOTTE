@@ -207,6 +207,8 @@ export interface EggTypeDef {
   id: EggType;
   name: string;
   short: string;
+  /** Au pluriel, dans une phrase : « 240 œufs roux ». */
+  many: string;
   /** Prix de référence du marché (centimes). */
   ref: number;
   specialty: boolean;
@@ -214,18 +216,18 @@ export interface EggTypeDef {
 }
 
 export const EGG_TYPES: Record<EggType, EggTypeDef> = {
-  roux: { id: 'roux', name: 'Œuf roux', short: 'Roux', ref: 120, specialty: false, color: 0xc98a55 },
-  blanc: { id: 'blanc', name: 'Œuf blanc', short: 'Blanc', ref: 110, specialty: false, color: 0xf6f1e7 },
-  creme: { id: 'creme', name: 'Gros œuf crème', short: 'Crème', ref: 155, specialty: false, color: 0xeedbb4 },
-  mini: { id: 'mini', name: 'Petit œuf de Soie', short: 'Mini', ref: 95, specialty: false, color: 0xf3e6cf },
-  bleu: { id: 'bleu', name: 'Œuf bleu', short: 'Bleu', ref: 280, specialty: true, color: 0x9fcad6 },
-  chocolat: { id: 'chocolat', name: 'Œuf chocolat', short: 'Choco', ref: 330, specialty: true, color: 0x7b4a2d },
+  roux: { id: 'roux', name: 'Œuf roux', short: 'Roux', many: 'œufs roux', ref: 120, specialty: false, color: 0xc98a55 },
+  blanc: { id: 'blanc', name: 'Œuf blanc', short: 'Blanc', many: 'œufs blancs', ref: 110, specialty: false, color: 0xf6f1e7 },
+  creme: { id: 'creme', name: 'Gros œuf crème', short: 'Crème', many: 'gros œufs crème', ref: 155, specialty: false, color: 0xeedbb4 },
+  mini: { id: 'mini', name: 'Petit œuf de Soie', short: 'Mini', many: 'petits œufs de Soie', ref: 95, specialty: false, color: 0xf3e6cf },
+  bleu: { id: 'bleu', name: 'Œuf bleu', short: 'Bleu', many: 'œufs bleus', ref: 280, specialty: true, color: 0x9fcad6 },
+  chocolat: { id: 'chocolat', name: 'Œuf chocolat', short: 'Choco', many: 'œufs chocolat', ref: 330, specialty: true, color: 0x7b4a2d },
   // les oies (niveau 10) : un gros œuf blanc très recherché par les pâtissiers
-  oie: { id: 'oie', name: 'Œuf d’oie', short: 'Oie', ref: 650, specialty: true, color: 0xf3f0e8 },
+  oie: { id: 'oie', name: 'Œuf d’oie', short: 'Oie', many: 'œufs d’oie', ref: 650, specialty: true, color: 0xf3f0e8 },
   // pondu par la poule aux œufs d'or ; il ne passe ni par le stockage ni par le marché (voir sim/eggs.ts)
-  or: { id: 'or', name: 'Œuf d’or', short: 'Or', ref: 15000, specialty: true, color: 0xf2c230 },
+  or: { id: 'or', name: 'Œuf d’or', short: 'Or', many: 'œufs d’or', ref: 15000, specialty: true, color: 0xf2c230 },
   // pondu par la poule légendaire ; le collectionneur l'achète dès qu'il est ramassé (voir sim/eggs.ts)
-  phenix: { id: 'phenix', name: 'Œuf légendaire', short: 'Légendaire', ref: 200000, specialty: true, color: 0xf4569a },
+  phenix: { id: 'phenix', name: 'Œuf légendaire', short: 'Légendaire', many: 'œufs légendaires', ref: 200000, specialty: true, color: 0xf4569a },
 };
 export const EGG_ORDER: EggType[] = ['roux', 'blanc', 'creme', 'mini', 'bleu', 'chocolat', 'oie'];
 

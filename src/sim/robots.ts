@@ -38,7 +38,7 @@ export function upgradeRobot(s: GameState, id: number): ActionResult {
       ? 'Robot au niveau 3 : il fonce à travers les œufs et les avale tous au vol, plusieurs à la fois, sans s’arrêter.'
       : 'Robot amélioré : il file droit vers les œufs, sans manœuvres inutiles, et avale les œufs deux fois plus vite.',
     'good',
-    '🤖',
+    'robot',
   );
   return { ok: true };
 }
@@ -284,7 +284,7 @@ export function buyRobot(s: GameState): ActionResult {
   const [x, z, nx, nz] = dockOf(s, r);
   Object.assign(r, { x, z, tx: x, tz: z, heading: Math.atan2(nx, nz) });
   emit(s, { kind: 'purchase', amount: ROBOT.price, label: ROBOT.name });
-  notify(s, 'Votre robot ramasseur est en service : il ramasse les œufs tout seul.', 'good', '🤖');
+  notify(s, 'Votre robot ramasseur est en service : il ramasse les œufs tout seul.', 'good', 'robot');
   return { ok: true };
 }
 
@@ -297,7 +297,7 @@ export function sellRobot(s: GameState, id: number): ActionResult {
   // sa borne part avec lui ; les autres robots se rapprochent du stockage si une place s'est libérée
   assignDocks(s);
   earn(s, Math.round(ROBOT.price * ROBOT.resale), 'reventes', `Revente ${ROBOT.name}`);
-  notify(s, `Robot revendu ${fmtMoney(Math.round(ROBOT.price * ROBOT.resale))}.`, 'info', '🤖');
+  notify(s, `Robot revendu ${fmtMoney(Math.round(ROBOT.price * ROBOT.resale))}.`, 'info', 'robot');
   return { ok: true };
 }
 

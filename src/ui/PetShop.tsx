@@ -48,8 +48,10 @@ import {
 import { lvl } from '../sim/queries';
 import { hasRole } from '../sim/workers';
 import type { BreedId, BirdOrder } from '../sim/types';
-import { birdThumb, buildingThumb, henThumb, roosterThumb } from '../render/thumbs';
+import { buildingThumb } from '../render/thumbs';
+import { birdPortrait, coinsThumb } from '../render/pageThumbs';
 import { Btn, Icon, useGame } from './common';
+import { BirdPic, Fig, Figs, Slider, euros, int } from './Page';
 
 function speedOf(p: number) {
   if (p >= 0.75) return { t: 'part très vite', c: 'good' };
@@ -111,7 +113,7 @@ function OpenCard() {
             <b>Vous fixez les prix</b> : environ la moitié du prix d’achat par défaut, plus ou moins à votre guise
           </li>
           <li>
-            <b>{L.capacity} volailles</b> pour commencer, dans de vrais parcs en herbe ; jusqu’à {BUILDINGS.petshop.levels[4].capacity} au dernier niveau
+            <b>{L.capacity} volailles</b> pour commencer, dans de vrais parcs en herbe ; jusqu’à {BUILDINGS.petshop.levels[4].capacity} au dernier niveau
           </li>
         </ul>
         <Btn
@@ -281,7 +283,9 @@ function BirdRow({ breed, male = false }: { breed: BreedId; male?: boolean }) {
   ];
   return (
     <div class="pcard2">
-      <img class="pc-egg" src={male ? roosterThumb(breed) : henThumb(breed)} alt="" />
+      <span class="pc-photo bird">
+        <BirdPic h={{ breed, rooster: male }} />
+      </span>
       <div class="pc-main">
         <div class="pc-top">
           <b>{def.name}</b>
@@ -293,7 +297,7 @@ function BirdRow({ breed, male = false }: { breed: BreedId; male?: boolean }) {
           <button class="step" onClick={() => set(price - 50)} title="−0,50 €">
             −
           </button>
-          <input type="range" min={lo} max={hi} step={10} value={price} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} />
+          <Slider label={`Prix : ${def.name}`} min={lo} max={hi} step={10} value={price} onInput={set} mark={suggestedPrice(breed, male)} />
           <button class="step" onClick={() => set(price + 50)} title="+0,50 €">
             +
           </button>
@@ -318,7 +322,7 @@ function BirdRow({ breed, male = false }: { breed: BreedId; male?: boolean }) {
         </div>
       </div>
       <div class="pc-price">
-        <b>{fmtMoney(price)}</b>
+        <b>{euros(price)}</b>
         <small>par {word}</small>
         <span class="mkt">Achat {fmtMoney(buy)}</span>
         <div class="seg">
@@ -345,7 +349,9 @@ function BlackRow() {
   const value = all.reduce((a, h) => a + birdPrice(s, h), 0) / all.length;
   return (
     <div class="pcard2">
-      <img class="pc-egg" src={birdThumb(sample)} alt="" />
+      <span class="pc-photo bird">
+        <BirdPic h={sample} />
+      </span>
       <div class="pc-main">
         <div class="pc-top">
           <b>Volailles noires</b>
@@ -366,7 +372,7 @@ function BlackRow() {
         </div>
       </div>
       <div class="pc-price">
-        <b>≈ {fmtMoney(value)}</b>
+        <b>≈ {euros(value)}</b>
         <small>par volaille noire</small>
       </div>
     </div>
@@ -390,37 +396,48 @@ export function PetShopTab() {
   const cashed = today(s).income.animalerie ?? 0;
   return (
     <>
-      <div class="strip">
-        <div>
-          <small>En vente</small>
-          <b>
-            {s.petShop.birds.length} / {L.capacity}
-          </b>
-        </div>
-        <div>
-          <small>Vendues aujourd’hui</small>
-          <b>{sold}</b>
-        </div>
-        <div>
-          <small>Recettes du jour</small>
-          <b>{fmtMoney(cashed)}</b>
-        </div>
-        <div>
-          <small>Clients par jour</small>
-          <b>≈ {Math.round(petCustomersPerDay(s))}</b>
-        </div>
-      </div>
+      <Figs>
+        <Fig pic={{ id: 'shop', of: () => buildingThumb('petshop', 1) }} label="En vente" value={`${s.petShop.birds.length} / ${L.capacity}`} />
+        <Fig pic={{ id: 'bird:rousse', of: () => birdPortrait({ breed: 'rousse' }) }} label="Vendues aujourd’hui" value={int(sold)} />
+        <Fig pic={{ id: 'coins', of: coinsThumb }} label="Recettes du jour" value={euros(cashed)} />
+        <Fig icon="team" label="Clients par jour" value={`≈ ${int(Math.round(petCustomersPerDay(s)))}`} />
+      </Figs>
       <p class="hint">
-        {s.petShop.seller ? `Ouverte de ${TIME.SHOP_OPEN} h à ${TIME.SHOP_CLOSE} h.` : 'Fermée tant que vous n’avez pas de vendeur.'} Les clients viennent avec leur carton et repartent avec {Math.min(...PETSHOP.wantChoices)} à {Math.max(...PETSHOP.wantChoices)} volailles. Cliquez sur une volaille dans son parc pour la reprendre à la ferme. Les coqs et les jars aussi ont leurs clients ; les jeunes, la poule d’or et la légendaire ne se vendent pas ici.
+        {s.petShop.seller ? `Ouverte de ${TIME.SHOP_OPEN} h à ${TIME.SHOP_CLOSE} h.` : 'Fermée tant que vous n’avez pas de vendeur.'} Les clients viennent avec leur carton et repartent avec {Math.min(...PETSHOP.wantChoices)} à {Math.max(...PETSHOP.wantChoices)} volailles. Cliquez sur une volaille dans son parc pour la reprendre à la ferme. Les coqs et les jars aussi ont leurs clients ; les jeunes, la poule d’or et la légendaire ne se vendent pas ici.
       </p>
       <SellerCard />
-      <div class="row-btns pet-top">
+      <section class="stand-card">
+        <img src={buildingThumb('petshop', shop.level)} alt="" />
+        <div class="sc-main">
+          <div class="sc-head">
+            <b>{L.name}</b>
+            <span class="pill">
+              Niveau {shop.level}/{BUILDINGS.petshop.levels.length}
+            </span>
+          </div>
+          <span>
+            {L.capacity} volailles en vente au plus · entretien {fmtMoney(L.upkeep)} / jour
+          </span>
+          {next ? (
+            next.perk && (
+              <ul>
+                <li>{next.perk}</li>
+              </ul>
+            )
+          ) : (
+            <small class="muted">Votre vente de poules est au plus haut niveau.</small>
+          )}
+        </div>
         {next && (
-          <Btn kind="primary" small disabled={!up.ok} title={up.reason ?? next.perk} onClick={() => game.act(() => A.upgrade(s, shop.id), 'build')}>
-            {next.name} · {fmtMoney(next.cost)}
-          </Btn>
+          <div class="sc-act">
+            <small>{next.name}</small>
+            <Btn kind="primary" disabled={!up.ok} title={up.reason} onClick={() => game.act(() => A.upgrade(s, shop.id), 'build')}>
+              {up.ok || up.reason === 'Fonds insuffisants' ? `Améliorer · ${fmtMoney(next.cost)}` : up.reason}
+            </Btn>
+            {!up.ok && up.reason === 'Fonds insuffisants' && <small class="muted">Il manque {fmtMoney(next.cost - s.money)}</small>}
+          </div>
         )}
-      </div>
+      </section>
       <h5>Poules pondeuses</h5>
       {hens.length === 0 && <p class="empty">Aucune poule adulte à vendre pour le moment.</p>}
       {hens.map((b) => (
@@ -478,10 +495,19 @@ function LoadCard({ o }: { o: BirdOrder }) {
   return (
     <small class="pet-load">
       <i style={{ width: `${Math.round((L.loaded / Math.max(1, o.count)) * 100)}%` }} />
-      <span>🚚 {status}</span>
+      <span>
+        <Icon name="truck" size={15} /> {status}
+      </span>
     </small>
   );
 }
+
+/** La volaille demandée, en photo devant la commande. */
+const OrderPic = ({ o }: { o: BirdOrder }) => (
+  <span class="o-pic">
+    <BirdPic h={{ breed: o.breed ?? (o.goose ? BREED_ORDER.find(isGoose)! : 'rousse'), rooster: o.male, black: o.black }} />
+  </span>
+);
 
 export function DealersTab() {
   const game = useGame();
@@ -512,16 +538,19 @@ export function DealersTab() {
         const have = orderStock(s, o);
         return (
           <div class="order" key={o.id}>
+            <OrderPic o={o} />
             <div class="o-main">
               <b>{o.client}</b>
               <span>
-                {o.goose ? '🪿' : o.male || o.black ? '🐓' : '🐔'} {orderLabel(o)} à {fmtMoney(o.unitPrice)} pièce
+                {orderLabel(o)} à {fmtMoney(o.unitPrice)} pièce
               </span>
               {o.status === 'loading' ? (
                 <LoadCard o={o} />
               ) : o.status === 'queued' ? (
                 <small class="pet-load">
-                  <span>🚚 {s.birdQueue[0] === o.id ? 'Ce camion passe dès que le précédent aura quitté le chemin.' : `Ce camion attend son tour (${s.birdQueue.indexOf(o.id) + 1}ᵉ de la file).`}</span>
+                  <span>
+                    <Icon name="truck" size={15} /> {s.birdQueue[0] === o.id ? 'Ce camion passe dès que le précédent aura quitté le chemin.' : `Ce camion attend son tour (${s.birdQueue.indexOf(o.id) + 1}ᵉ de la file).`}
+                  </span>
                 </small>
               ) : (
                 <small class={o.deadlineDay - day <= 0 ? 'neg' : ''}>
@@ -530,7 +559,7 @@ export function DealersTab() {
               )}
             </div>
             <div class="o-side">
-              <b>{fmtMoney(o.count * o.unitPrice)}</b>
+              <b>{euros(o.count * o.unitPrice)}</b>
               {o.status === 'queued' && (
                 <Btn kind="ghost" small onClick={() => game.act(() => cancelTruckCall(s, o.id))}>
                   Ne plus attendre
@@ -555,17 +584,18 @@ export function DealersTab() {
       {offers.length === 0 && <p class="empty">Pas de nouvelle offre. Il en arrive certains matins.</p>}
       {offers.map((o) => (
         <div class="order offer" key={o.id}>
+          <OrderPic o={o} />
           <div class="o-main">
             <b>{o.client}</b>
             <span>
-              {o.goose ? '🪿' : o.male || o.black ? '🐓' : '🐔'} {orderLabel(o)} à {fmtMoney(o.unitPrice)} pièce
+              {orderLabel(o)} à {fmtMoney(o.unitPrice)} pièce
             </span>
             <small>
               Délai : jour {o.deadlineDay} · offre valable jusqu’au jour {o.offerUntilDay} · {orderStock(s, o)} en vente
             </small>
           </div>
           <div class="o-side">
-            <b>{fmtMoney(o.count * o.unitPrice)}</b>
+            <b>{euros(o.count * o.unitPrice)}</b>
             <div class="row-btns">
               <Btn kind="ghost" small onClick={() => game.act(() => declineBirdOrder(s, o.id))}>
                 Refuser

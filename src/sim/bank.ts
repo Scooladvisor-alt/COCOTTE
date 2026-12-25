@@ -93,7 +93,7 @@ export function takeLoan(s: GameState, amount: number, days: Duration): ActionRe
   s.loans.push(loan);
   earn(s, amount, 'emprunt', `Prêt de ${fmtMoney(amount)} sur ${days} jours`);
   today(s).debtEnd = totalDebt(s);
-  notify(s, `Prêt accordé : ${fmtMoney(amount)} versés. Échéance de ${fmtMoney(q.daily)} chaque nuit pendant ${days} jours.`, 'good', '🏦');
+  notify(s, `Prêt accordé : ${fmtMoney(amount)} versés. Échéance de ${fmtMoney(q.daily)} chaque nuit pendant ${days} jours.`, 'good', 'loan');
   emit(s, { kind: 'money', amount, x: 15, z: 26 });
   return { ok: true };
 }
@@ -106,7 +106,7 @@ export function repayLoan(s: GameState, id: number): ActionResult {
   spend(s, loan.capitalLeft, 'capital', `Remboursement anticipé du prêt de ${fmtMoney(loan.principal)}`);
   s.loans = s.loans.filter((l) => l !== loan);
   today(s).debtEnd = totalDebt(s);
-  notify(s, `Prêt remboursé par anticipation : ${fmtMoney(loan.interestLeft)} d’intérêts économisés.`, 'good', '🏦');
+  notify(s, `Prêt remboursé par anticipation : ${fmtMoney(loan.interestLeft)} d’intérêts économisés.`, 'good', 'bank');
   return { ok: true };
 }
 
@@ -132,7 +132,7 @@ export function pauseLoan(s: GameState, id: number, days: number): ActionResult 
   loan.paused = true;
   const left = Math.max(1, loan.days - loan.paid);
   loan.daily = Math.ceil((loan.capitalLeft + loan.interestLeft) / left);
-  notify(s, `Échéances suspendues ${days} jours (jusqu’au jour ${loan.pausedUntil}). Intérêts en plus : ${fmtMoney(extra)} ; nouvelle échéance ensuite : ${fmtMoney(loan.daily)}.`, 'info');
+  notify(s, `Échéances suspendues ${days} jours (jusqu’au jour ${loan.pausedUntil}). Intérêts en plus : ${fmtMoney(extra)} ; nouvelle échéance ensuite : ${fmtMoney(loan.daily)}.`, 'info', 'bank');
   return { ok: true };
 }
 
@@ -151,7 +151,7 @@ export function payLoans(s: GameState, day: number) {
       loan.paid++;
       if (loan.paid >= loan.days || loan.capitalLeft + loan.interestLeft <= 0) {
         s.loans = s.loans.filter((l) => l !== loan);
-        notify(s, `Prêt de ${fmtMoney(loan.principal)} entièrement remboursé.`, 'good', '🏦');
+        notify(s, `Prêt de ${fmtMoney(loan.principal)} entièrement remboursé.`, 'good', 'bank');
       }
     }
     today(s).debtEnd = totalDebt(s);

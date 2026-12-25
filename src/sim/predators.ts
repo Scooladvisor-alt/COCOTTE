@@ -2,7 +2,7 @@
 // et l'emporte ; la buse (en journée) tournoie au-dessus de la ferme puis pique sur sa proie.
 // Le joueur les abat d'un clic ; le commis et le jardinier sortent le fusil (voir workers.ts).
 import { DOG, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, PREDATORS, WORLD, clamp } from '../config/balance';
-import { blocksMover, cellIndex, cellX, cellZ, coopDoor, crossesFence, currentDay, facadeHeading, frontOf, currentHour, edgeBetween, emit, inGrid, newId, notify, parcelCoords, parcelOrigin, rand, randRange, rt, smoothPath, stepBlocked, type Mover, isShelter } from './core';
+import { blocksMover, cellIndex, cellX, cellZ, coopDoor, crossesFence, currentDay, facadeHeading, frontOf, currentHour, edgeBetween, emit, inGrid, newId, notify, parcelCoords, parcelOrigin, rand, randRange, rt, smoothPath, stepBlocked, type Mover, isShelter, birdOf, crewOf } from './core';
 import { shelteredByTree } from './perks';
 import { addXp, earn, farmLevel, fmtMoney } from './economy';
 import { getBuilding } from './queries';
@@ -302,7 +302,7 @@ export function spawnWolfPack(s: GameState, size?: number): Predator[] {
   }
   s.lastPredatorT = s.clock.t;
   emit(s, { kind: 'predatorSpawn', id: pack[0].id, species: 'wolf', x: x0, z: z0 });
-  notify(s, `Une meute de ${n} loups sort du bois ! Commis, aux fusils : il en faudra plusieurs pour la repousser.`, 'bad', '🐺');
+  notify(s, `Une meute de ${n} loups sort du bois ! Commis, aux fusils : il en faudra plusieurs pour la repousser.`, 'bad', { predator: 'wolf' });
   return pack;
 }
 
@@ -461,7 +461,7 @@ function takeHen(s: GameState, p: Predator, h: Hen) {
   p.pathT = 0;
   emit(s, { kind: 'henTaken', henId: h.id, species: p.species, x: h.x, z: h.z });
   emit(s, { kind: 'henGone', henId: h.id, reason: 'died' });
-  notify(s, `${cap(PREDATOR_INFO[p.species].the)} a emporté ${h.name} !`, 'bad', p.species === 'fox' ? '🦊' : p.species === 'wolf' ? '🐺' : '🦅');
+  notify(s, `${cap(PREDATOR_INFO[p.species].the)} a emporté ${h.name} !`, 'bad', { predator: p.species });
 }
 
 /** Libère une poule saisie (le prédateur a été touché à temps) : elle s'enfuit, blessée. */
@@ -472,7 +472,7 @@ function release(s: GameState, p: Predator) {
   h.act = 'idle';
   h.actT = 0.1;
   emit(s, { kind: 'henRescued', henId: h.id, x: h.x, z: h.z });
-  notify(s, `${h.name} a été arrachée de justesse aux griffes ${p.species === 'fox' ? 'du renard' : p.species === 'wolf' ? 'du loup' : 'de la buse'} !`, 'good', '🐔');
+  notify(s, `${h.name} a été arrachée de justesse aux griffes ${p.species === 'fox' ? 'du renard' : p.species === 'wolf' ? 'du loup' : 'de la buse'} !`, 'good', birdOf(h));
 }
 
 // --------------------------------------------------------------- Renard ----
@@ -597,7 +597,7 @@ function updateFox(s: GameState, p: Predator, dt: number) {
         h.z = dz;
         takeHen(s, p, h);
       } else {
-        notify(s, 'Le renard a trouvé les trappes fermées : il repart bredouille.', 'good', '🔒');
+        notify(s, 'Le renard a trouvé les trappes fermées : il repart bredouille.', 'good', { predator: 'fox' });
         leave(s, p);
       }
       return;
@@ -844,13 +844,13 @@ export function damagePredator(s: GameState, p: Predator, dmg: number, by: Worke
             o.targetHen = -1;
           }
         }
-        notify(s, `La meute bat en retraite : ${pack.length - standing.length} loups abattus !${bounty}`, 'good', '🐺');
-      } else if (by) notify(s, `${by.name} a abattu un loup ! Il en reste ${standing.length}.${bounty}`, 'good', '🎯');
-      else notify(s, `Un loup abattu ! Il en reste ${standing.length}.${bounty}`, 'good', '🎯');
+        notify(s, `La meute bat en retraite : ${pack.length - standing.length} loups abattus !${bounty}`, 'good', { predator: 'wolf' });
+      } else if (by) notify(s, `${by.name} a abattu un loup ! Il en reste ${standing.length}.${bounty}`, 'good', crewOf(by));
+      else notify(s, `Un loup abattu ! Il en reste ${standing.length}.${bounty}`, 'good', { predator: 'wolf' });
       return;
     }
-    if (by) notify(s, `${by.name} a abattu ${info.the} ! Le troupeau est sauf.${bounty}`, 'good', '🎯');
-    else notify(s, `${cap(info.the)} est abattu${info.female ? 'e' : ''} ! Le troupeau est sauf.${bounty}`, 'good', '🎯');
+    if (by) notify(s, `${by.name} a abattu ${info.the} ! Le troupeau est sauf.${bounty}`, 'good', crewOf(by));
+    else notify(s, `${cap(info.the)} est abattu${info.female ? 'e' : ''} ! Le troupeau est sauf.${bounty}`, 'good', { predator: p.species });
     return;
   }
   emit(s, { kind: 'predatorHit', id: p.id, species: p.species, x: p.x, y: predatorAimY(p), z: p.z, killed: false });

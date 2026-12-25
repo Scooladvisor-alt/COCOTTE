@@ -19,7 +19,7 @@ import { buyDog, checkBuyDog } from '../sim/dog';
 import { buildingThumb, dogThumb, henThumb, parcelThumb, robotThumb, roosterThumb, sackThumb, waterThumb } from '../render/thumbs';
 import type { BreedId, BuildingType } from '../sim/types';
 import { Btn, Icon, useGame } from './common';
-import { TeamPanel } from './Team';
+import { ShopStaff } from './Team';
 import { GeneRange } from './Show';
 
 type Cat = 'hens' | 'buildings' | 'deco' | 'gear' | 'grain' | 'land' | 'staff';
@@ -125,7 +125,7 @@ export function ShopPanel() {
         </section>
         <section class="shop-sect" data-cat="staff">
           <Head title="Personnel" sub="Embauchez des salariés : ils s’occupent de la ferme pendant que vous gérez." />
-          <TeamPanel embedded />
+          <ShopStaff />
         </section>
       </div>
     </div>
@@ -562,7 +562,7 @@ function BuildTab({ deco = false }: { deco?: boolean }) {
               locked={locked}
               onBuy={() => {
                 if (type !== 'incubator') return game.startPlacing(type);
-                if (game.act(() => A.installIncubator(s), 'build')) game.toast('Couveuse installée dans la poussinière : les poussins y naîtront directement.', 'good', '🐣');
+                if (game.act(() => A.installIncubator(s), 'build')) game.toast('Couveuse installée dans la poussinière : les poussins y naîtront directement.', 'good', { building: 'incubator', level: 1 });
               }}
             />
           );

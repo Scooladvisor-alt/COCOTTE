@@ -21,7 +21,7 @@ import { gameSpeed } from '../sim/boost';
  * Le camion des revendeurs : une caisse fermée, on ne voit rien de ce qu'elle contient. À l'arrière, un
  * rideau qui se relève sur un intérieur sombre, et un hayon à plancher qui s'abaisse en rampe.
  */
-function bigTruckModel() {
+export function bigTruckModel() {
   const g = new THREE.Group();
   g.name = 'dealerTruck';
   const R = 0.27;

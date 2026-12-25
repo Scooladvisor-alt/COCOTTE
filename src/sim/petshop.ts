@@ -10,7 +10,7 @@ import { BIRD_ORDERS, BREEDING, HOUR, TRUCK_BAY, MARKET, PETSHOP, TIME, WORLD, X
 import { BREEDS, BREED_ORDER, isGoose } from '../config/breeds';
 import { BUILDINGS, penGate, petLayout } from '../config/buildings';
 import { STAFF } from '../config/staff';
-import { currentDay, currentHour, emit, invalidateLayout, isShopOpen, newId, notify, pick, rand, randInt, randNormal, randRange } from './core';
+import { currentDay, currentHour, emit, invalidateLayout, isShopOpen, newId, notify, ofName, pick, rand, randInt, randNormal, randRange, houseOf, toName } from './core';
 import { GATE_IN, RAMP_FOOT, TRUCK_Z, boardRoute, hatchTime, routeTime, truckBlockedBy } from './deliveries';
 import { addXp, earn, farmLevel, fmtMoney, spend } from './economy';
 import { henValue, productivity } from './hens';
@@ -283,7 +283,7 @@ function autoDealer(s: GameState, t: SellTarget) {
     if (o.status !== 'offer' || !matchesTarget(o, t) || busy() >= BIRD_ORDERS.maxActive) continue;
     if (freeStock(s, o) + spareOf(s, t).length < Math.min(o.count, capacity)) continue;
     o.status = 'active';
-    notify(s, `Le vendeur accepte la commande de ${o.client} : ${orderLabel(o)}.`, 'info', '🚚');
+    notify(s, `Le vendeur accepte la commande ${ofName(o.client)} : ${orderLabel(o)}.`, 'info', 'truck');
   }
   // et dès que tout est prêt, le camion
   for (const o of [...s.birdOrders]) {
@@ -603,7 +603,7 @@ export function cancelBirdOrder(s: GameState, id: number): ActionResult {
   if (!o || o.status !== 'active') return fail('Commande introuvable');
   s.birdOrders.splice(s.birdOrders.indexOf(o), 1);
   s.reputation = clamp(s.reputation - 1, 0, 100);
-  notify(s, `Commande de ${o.client} annulée : le client est prévenu.`, 'info', '🚚');
+  notify(s, `Commande ${ofName(o.client)} annulée : le client est prévenu.`, 'info', 'truck');
   return OK;
 }
 
@@ -668,7 +668,7 @@ export function callTruck(s: GameState, id: number): ActionResult {
   if (s.birdLoad || s.birdQueue.length) {
     o.status = 'queued';
     s.birdQueue.push(o.id);
-    notify(s, `Le camion de ${o.client} passera dès que le précédent aura quitté le chemin.`, 'info', '🚚');
+    notify(s, `Le camion ${ofName(o.client)} passera dès que le précédent aura quitté le chemin.`, 'info', 'truck');
     return OK;
   }
   startTruck(s, o);
@@ -680,7 +680,7 @@ function startTruck(s: GameState, o: BirdOrder) {
   o.status = 'loading';
   s.birdLoad = { id: newId(s), orderId: o.id, eta, called: false, henIds: [], loaded: 0, gone: [], nextT: eta };
   const later = eta - s.clock.t > BIRD_ORDERS.delay + 1;
-  notify(s, later ? `Le camion de ${o.client} passera demain matin : les commis ne sont plus là ce soir.` : `Le camion de ${o.client} est en route : il va prendre le chemin de terre jusqu’au grand portail. Les ${orderWord({ ...o, count: 2 })} passeront par la trappe de leur parc.`, 'info', '🚚');
+  notify(s, later ? `Le camion ${ofName(o.client)} passera demain matin : les commis ne sont plus là ce soir.` : `Le camion ${ofName(o.client)} est en route : il arrive par le chemin de terre, devant la trappe des parcs.`, 'info', 'truck');
 }
 
 /** On renonce à un camion qui attendait son tour : la commande reste à livrer. */
@@ -703,7 +703,7 @@ function nextTruck(s: GameState) {
       return;
     }
     o.status = 'active';
-    notify(s, `Le camion de ${o.client} ne vient pas : plus rien à lui charger. La commande reste à livrer.`, 'warn', '🚚');
+    notify(s, `Le camion ${ofName(o.client)} ne vient pas : plus rien à lui charger. La commande reste à livrer.`, 'warn', 'truck');
   }
 }
 
@@ -731,7 +731,7 @@ function finishLoad(s: GameState) {
   if (!o) return;
   const amount = L.loaded * o.unitPrice;
   if (amount > 0) {
-    earn(s, amount, 'animalerie', `Livraison à ${o.client}`);
+    earn(s, amount, 'animalerie', `Livraison ${toName(o.client)}`);
     emit(s, { kind: 'sale', amount, qty: L.loaded, x: RAMP_FOOT, z: TRUCK_Z, channel: 'animalerie' });
     s.stats.hensSold += L.loaded;
     s.stats.birdsSoldDealers = (s.stats.birdsSoldDealers ?? 0) + L.loaded;
@@ -742,12 +742,12 @@ function finishLoad(s: GameState) {
     s.birdOrders.splice(s.birdOrders.indexOf(o), 1);
     s.stats.birdOrdersDone = (s.stats.birdOrdersDone ?? 0) + 1;
     s.reputation = clamp(s.reputation + BIRD_ORDERS.repDone, 0, 100);
-    notify(s, `Le camion repart : ${orderLabel({ ...o, count: L.loaded })} livrées à ${o.client}, +${fmtMoney(amount)}.`, 'good', '🚚');
+    notify(s, `Le camion repart : ${orderLabel({ ...o, count: L.loaded })} livrées ${toName(o.client)}, +${fmtMoney(amount)}.`, 'good', 'truck');
   } else {
     // chargé en partie : on le paie pour ce qui est parti, le reste de la commande attend un autre camion
     o.count = rest;
     o.status = 'active';
-    notify(s, amount > 0 ? `Le camion repart avec ${L.loaded} volailles seulement (+${fmtMoney(amount)}). Il en reste ${rest} à livrer à ${o.client}.` : `Le camion de ${o.client} repart à vide : personne pour le charger.`, 'warn', '🚚');
+    notify(s, amount > 0 ? `Le camion n’a pris que ${L.loaded} volaille${L.loaded > 1 ? 's' : ''} (+${fmtMoney(amount)}). Il en reste ${rest} à livrer ${toName(o.client)}.` : `Le camion ${ofName(o.client)} repart à vide : personne pour le charger.`, 'warn', 'truck');
   }
 }
 
@@ -813,7 +813,7 @@ export function updateBirdLoad(s: GameState) {
     if (t > L.since + BIRD_ORDERS.maxWait) L.leave = t + BIRD_ORDERS.closeUp;
     else if (!L.warned && t > L.since + 6) {
       L.warned = true;
-      if (!hasRole(s, 'farmhand')) notify(s, 'Le camion attend : il faut un commis de ferme pour le charger.', 'warn', '🚚');
+      if (!hasRole(s, 'farmhand')) notify(s, 'Le camion attend : il faut un commis de ferme pour le charger.', 'warn', 'truck');
     }
     return;
   }
@@ -840,18 +840,18 @@ export function updateBirdLoad(s: GameState) {
 /** Chaque matin : offres périmées, commandes en retard, nouvelles offres. */
 export function birdOrdersNewDay(s: GameState) {
   const day = currentDay(s);
-  if (petShopOf(s) && s.petShop.birds.length && !s.petShop.seller) notify(s, 'Vos volailles attendent dans leurs parcs, mais personne ne les vend : embauchez un vendeur.', 'warn', '🐔');
+  if (petShopOf(s) && s.petShop.birds.length && !s.petShop.seller) notify(s, 'Vos volailles attendent dans leurs parcs, mais personne ne les vend : embauchez un vendeur.', 'warn', houseOf(petShopOf(s)!));
   // le jour où le niveau est atteint : on explique comment vendre ses volailles
   if (farmLevel(s) >= BIRD_ORDERS.reqLevel && !s.petShop.announced) {
     s.petShop.announced = true;
-    if (!truckParcelOwned(s)) notify(s, `Niveau ${BIRD_ORDERS.reqLevel} : pour vendre vos poules pondeuses, achetez la parcelle ${BIRD_ORDERS.parcelName}, en bas à droite, où arrive le chemin de terre.`, 'good', '🐔');
-    else if (!petShopOf(s)) notify(s, 'Vous pouvez construire la vente de poules pondeuses sur l’emplacement à droite du parking. Cliquez dessus !', 'good', '🐔');
+    if (!truckParcelOwned(s)) notify(s, `Niveau ${BIRD_ORDERS.reqLevel} : pour vendre vos poules pondeuses, achetez la parcelle ${BIRD_ORDERS.parcelName}, en bas à droite, où arrive le chemin de terre.`, 'good', 'parcel');
+    else if (!petShopOf(s)) notify(s, 'Vente de poules pondeuses : construisez-la sur l’emplacement à droite du parking. Cliquez dessus !', 'good', { building: 'petshop', level: 1 });
   }
   for (const o of [...s.birdOrders]) {
     if (o.status === 'active' && o.deadlineDay < day) {
       s.birdOrders.splice(s.birdOrders.indexOf(o), 1);
       s.reputation = clamp(s.reputation - BIRD_ORDERS.repLate, 0, 100);
-      notify(s, `Commande de ${o.client} non livrée à temps : réputation en baisse.`, 'bad', '🚚');
+      notify(s, `Commande ${ofName(o.client)} non livrée à temps : réputation en baisse.`, 'bad', 'truck');
     } else if (o.status === 'offer' && o.offerUntilDay < day) s.birdOrders.splice(s.birdOrders.indexOf(o), 1);
   }
   generateBirdOrders(s);

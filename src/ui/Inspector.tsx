@@ -299,7 +299,7 @@ function PetPlotCard() {
             if (game.act(() => A.openPetShop(s), 'build')) {
               const b = petShopOf(s);
               if (b) game.select({ kind: 'building', id: b.id });
-              game.toast('La vente de poules pondeuses est construite : embauchez un vendeur pour l’ouvrir, puis mettez-y des volailles.', 'good', '🐔');
+              game.toast('La vente de poules pondeuses est construite : embauchez un vendeur pour l’ouvrir, puis mettez-y des volailles.', 'good', { building: 'petshop', level: 1 });
             }
           }}
         >

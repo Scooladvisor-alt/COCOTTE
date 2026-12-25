@@ -3,12 +3,11 @@
 // réduit la ponte… mais les œufs se vendent plus cher. Il faut anticiper (grain, eau, stock).
 import { TIME } from '../config/balance';
 import { currentDay } from './core';
-import type { GameState } from './types';
+import type { GameState, SeasonId } from './types';
 
 export interface SeasonDef {
-  id: 'printemps' | 'ete' | 'automne' | 'hiver';
+  id: SeasonId;
   name: string;
-  icon: string;
   /** Multiplicateurs appliqués à la ferme. */
   laying: number;
   grass: number;
@@ -27,7 +26,6 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'printemps',
     name: 'Printemps',
-    icon: '🌸',
     laying: 1.15,
     grass: 1.35,
     thirst: 1,
@@ -38,7 +36,6 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'ete',
     name: 'Été',
-    icon: '☀️',
     laying: 1.05,
     grass: 0.7,
     thirst: 1.35,
@@ -49,7 +46,6 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'automne',
     name: 'Automne',
-    icon: '🍂',
     laying: 0.95,
     grass: 0.95,
     thirst: 1,
@@ -60,13 +56,12 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'hiver',
     name: 'Hiver',
-    icon: '❄️',
     laying: 0.8,
     grass: 0.2,
     thirst: 0.9,
     appetite: 1.18,
     price: 1.18,
-    intro: 'L’hiver s’installe : l’herbe ne repousse presque plus, les poules mangent plus de grain et pondent moins. Les œufs se vendent cher !',
+    intro: 'L’hiver s’installe : l’herbe ne repousse presque plus, les poules mangent plus et pondent moins, mais les œufs se vendent cher.',
   },
 ];
 

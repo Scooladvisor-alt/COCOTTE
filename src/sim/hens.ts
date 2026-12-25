@@ -27,7 +27,7 @@ import { nestPlan, sizeOf } from '../config/buildings';
 import { STAFF } from '../config/staff';
 import { recordUse, takeGrain, takeWater } from './stocks';
 import { NURSERY_REACH, NURSERY_RING, nurseryClear, nurseryCrowding, nurseryObstacles, nurseryPlan, readyToLeave, surplusChick } from './nursery';
-import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType, isTwoFaced } from './core';
+import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType, isTwoFaced, birdOf } from './core';
 import { fmtMoney } from './economy';
 import { nearestTree, parcelPerks, perksAt } from './perks';
 import { layEgg } from './eggs';
@@ -99,6 +99,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
   // chaque poule a son plumage : les rousses ne se ressemblent pas toutes
   const skin = opts.skin ?? pickSkin(breed, rand(s));
   if (skin > 0) h.skin = skin;
+  const portrait = () => birdOf({ ...h, young: opts.young });
   // encore plus rare : une poussine aux plumes d'or, future poule aux œufs d'or ;
   // et, une fois sur dix de ces merveilles, la poule légendaire
   if (!opts.rooster && !isGoose(breed)) {
@@ -109,7 +110,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
         s,
         `Légendaire ! ${h.name} est la poule légendaire, la plus rare de toutes ! Immortelle, elle pondra des œufs légendaires (${fmtMoney(phoenixEggValue())} pièce) et son aura apaisera tout le troupeau.`,
         'good',
-        '✨',
+        portrait(),
       );
     } else if (opts.golden ?? hatched < RARE.legendaryHenHatch + RARE.goldenHenHatch) {
       h.golden = true;
@@ -117,7 +118,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
         s,
         `Incroyable : ${h.name} est une poussine aux plumes d’or ! Adulte, elle pondra des œufs d’or (60 g d’or chacun, environ ${fmtMoney(goldEggValue())} au cours du jour). Elle-même vaut environ ${fmtMoney(goldenValue())}.`,
         'good',
-        '✨',
+        portrait(),
       );
     }
   }
@@ -133,6 +134,7 @@ export function createHen(s: GameState, breed: BreedId, coop: Building, quickFir
         ? `Incroyable : ${h.name} est ${who}, plumes, crête et pattes ! Une rareté qui vaudra environ ${v} adulte.`
         : `Incroyable : ${h.name} est ${who}, plumes, crête et pattes ! Une rareté qui se revend environ ${v}.`,
       'good',
+      portrait(),
     );
   }
   if (opts.young) {
@@ -359,7 +361,7 @@ function vitalsTick(s: GameState, dt: number) {
     // bien tenue, une poule malade se remet d'elle-même (deux fois plus vite avec un soigneur)
     if (h.sick && fed && clean > 35 && h.wellbeing > 40 && rand(s) < HEALTH.recoverPerDay * (v.caretaker ? 2 : 1) * dtDay) {
       h.sick = false;
-      notify(s, `${h.name} s’est remise de sa maladie.`, 'good', '💚');
+      notify(s, `${h.name} s’est remise de sa maladie.`, 'good', birdOf(h));
     }
     if (v.caretaker) dh += STAFF.caretakerRegen;
     if (h.satiety < HEALTH.starvingAt) dh -= HEALTH.starvingLoss;
@@ -395,23 +397,23 @@ function vitalsTick(s: GameState, dt: number) {
       h.wellbeing = Math.max(h.wellbeing, 80);
       h.sick = false;
       emit(s, { kind: 'phoenix', x: h.x, z: h.z, big: true });
-      notify(s, `${h.name} s’est effondrée… puis se relève, plus belle que jamais : on ne tue pas une légende !`, 'good', '✨');
+      notify(s, `${h.name} s’est effondrée… puis se relève, plus belle que jamais : on ne tue pas une légende !`, 'good', birdOf(h));
     } else if (h.health <= 0) {
       const cause = h.hydration < HEALTH.starvingAt ? 'de soif' : h.satiety < HEALTH.starvingAt ? 'de faim' : h.sick ? 'de maladie' : packed > 0 ? 'entassé dans une poussinière trop pleine' : 'de mauvaises conditions';
       dead.push([h, cause]);
     }
   }
-  if (leaving.length) notify(s, leaving.length > 1 ? `${leaving.length} jeunes quittent la poussinière et rejoignent le troupeau : ils vont bientôt pondre !` : `${leaving[0].name} quitte la poussinière et rejoint le troupeau : ${leaving[0].rooster ? 'il' : 'elle'} a bien grandi !`, 'good', '🐤');
+  if (leaving.length) notify(s, leaving.length > 1 ? `${leaving.length} jeunes quittent la poussinière et rejoignent le troupeau : ils vont bientôt pondre !` : `${leaving[0].name} quitte la poussinière et rejoint le troupeau : ${leaving[0].rooster ? 'il' : 'elle'} a bien grandi !`, 'good', birdOf(leaving[0]));
   for (const h of grown) {
     emit(s, { kind: 'grownUp', henId: h.id });
     const goose = isGoose(h.breed);
-    notify(s, h.rooster ? `${h.name} est devenu un beau ${goose ? 'jars' : 'coq'}.` : `${h.name} est devenue ${goose ? 'une oie' : 'une poule'} adulte : elle va commencer à pondre !`, 'good', goose ? '🪿' : h.rooster ? '🐓' : '🐔');
+    notify(s, h.rooster ? `${h.name} est devenu un beau ${goose ? 'jars' : 'coq'}.` : `${h.name} est devenue ${goose ? 'une oie' : 'une poule'} adulte : elle va commencer à pondre !`, 'good', birdOf(h));
   }
   for (const [h, cause] of dead) {
     s.hens.splice(s.hens.indexOf(h), 1);
     s.stats.hensDied++;
     emit(s, { kind: 'henGone', henId: h.id, reason: 'died' });
-    notify(s, `${h.name} est morte ${cause}. Surveillez l’eau, le grain et la propreté.`, 'bad', '🪦');
+    notify(s, `${h.name} est morte ${cause}. Surveillez l’eau, le grain et la propreté.`, 'bad', birdOf(h));
   }
 }
 
@@ -473,7 +475,7 @@ function escapeTick(s: GameState, dt: number) {
       h.targetId = -1;
       hr.slot = -1;
       hr.strayOut = false;
-      notify(s, `${h.name} s’éloigne de la ferme ! Cliquez sur elle pour la rattraper… et posez du grillage.`, 'warn', '🐔');
+      notify(s, `${h.name} s’éloigne de la ferme ! Cliquez sur elle pour la rattraper… et posez du grillage.`, 'warn', birdOf(h));
     }
   }
 }
@@ -533,7 +535,7 @@ function escapeHen(s: GameState, h: Hen) {
   s.stats.hensEscaped++;
   emit(s, { kind: 'henGone', henId: h.id, reason: 'escaped' });
   const road = h.z > GRID_Z1 - 0.5;
-  notify(s, `${h.name} s’est échappée ${road ? 'sur la route' : 'dans la campagne'} et ne reviendra pas. Clôturez la ferme avec du grillage !`, 'bad', '🐔');
+  notify(s, `${h.name} s’est échappée ${road ? 'sur la route' : 'dans la campagne'} et ne reviendra pas. Clôturez la ferme avec du grillage !`, 'bad', birdOf(h));
 }
 
 /** Le joueur rattrape une poule en fugue : elle revient et se tient tranquille quelques heures. */
@@ -1669,7 +1671,7 @@ function startFight(s: GameState, a: Hen, b: Hen, first: boolean) {
   }
   emit(s, { kind: 'cluck', henId: a.id });
   emit(s, { kind: 'cluck', henId: b.id });
-  if (first) notify(s, `${a.name} et ${b.name} se disputent la basse-cour : chaque coq doit trouver sa place.`, 'info', '🐓');
+  if (first) notify(s, `${a.name} et ${b.name} se disputent la basse-cour : chaque coq doit trouver sa place.`, 'info', birdOf(a));
 }
 
 /** Face-à-face : chacun se tient à une demi-longueur de l'autre et tourne autour en le toisant. */

@@ -140,6 +140,14 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
           <path d="M3 6l9 6-9 6zM12 6l9 6-9 6z" fill="currentColor" stroke="none" />
         </svg>
       );
+    case 'truck':
+      return (
+        <svg {...p}>
+          <path d="M2.5 6.5h11v10h-11zM13.5 10h4.2l3.8 3.6v2.9h-8z" />
+          <circle cx="7" cy="17.5" r="1.9" fill="#fff" />
+          <circle cx="17" cy="17.5" r="1.9" fill="#fff" />
+        </svg>
+      );
     case 'faster':
       return (
         <svg {...p}>

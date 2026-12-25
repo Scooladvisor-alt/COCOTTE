@@ -71,14 +71,14 @@ export function addToStorage(s: GameState, type: EggType, grade: Grade, freshnes
     s.legendEggs = (s.legendEggs ?? 0) + count;
     s.stats.phoenixEggs = (s.stats.phoenixEggs ?? 0) + count;
     addXp(s, 25 * count);
-    notify(s, `${count > 1 ? `${count} œufs légendaires ramassés` : 'Un œuf légendaire ramassé'} ! Il vous attend dans l’onglet Vente : le collectionneur le paie ${fmtMoney(phoenixEggValue())}.`, 'good', '✨');
+    notify(s, `${count > 1 ? `${count} œufs légendaires ramassés` : 'Un œuf légendaire ramassé'} ! Il vous attend dans l’onglet Vente : le collectionneur le paie ${fmtMoney(phoenixEggValue())}.`, 'good', { egg: 'phenix' });
     return count;
   }
   if (type === 'or') {
     // l'or ne se périme pas et ne prend pas de place : il rejoint le coffre, en attendant le collectionneur
     s.goldEggs = (s.goldEggs ?? 0) + count;
     s.stats.goldEggs = (s.stats.goldEggs ?? 0) + count;
-    notify(s, `${count > 1 ? `${count} œufs d’or ramassés` : 'Un œuf d’or ramassé'} ! Il est exposé à l’étal : fixez son prix dans l’onglet Vente (ou cédez-le au collectionneur, ${fmtMoney(goldCollectorValue())}).`, 'good', '✨');
+    notify(s, `${count > 1 ? `${count} œufs d’or ramassés` : 'Un œuf d’or ramassé'} ! Il est exposé à l’étal : fixez son prix dans l’onglet Vente (ou cédez-le au collectionneur, ${fmtMoney(goldCollectorValue())}).`, 'good', { egg: 'or' });
     return count;
   }
   const n = Math.min(count, storageFree(s));
@@ -185,7 +185,7 @@ export function ageEggs(s: GameState, dtDays: number) {
   if (spoiled > 0) {
     s.lots = s.lots.filter((l) => l.count > 0);
     s.stats.eggsSpoiled += spoiled;
-    notify(s, `${spoiled} œuf${spoiled > 1 ? 's' : ''} périmé${spoiled > 1 ? 's' : ''} jeté${spoiled > 1 ? 's' : ''} du stockage`, 'warn', '🥚');
+    notify(s, `${spoiled} œuf${spoiled > 1 ? 's' : ''} périmé${spoiled > 1 ? 's' : ''} jeté${spoiled > 1 ? 's' : ''} du stockage`, 'warn', 'eggs');
   }
   let lost = 0;
   let rotten = 0;
@@ -205,10 +205,10 @@ export function ageEggs(s: GameState, dtDays: number) {
   if (rotten > 0) {
     s.stats.eggsLost += rotten;
     s.stats.eggsRotten += rotten;
-    notify(s, `${rotten} œuf${rotten > 1 ? 's' : ''} pondu${rotten > 1 ? 's' : ''} au sol ${rotten > 1 ? 'ont' : 'a'} pourri : perte sèche. Ramassez-les dans la journée.`, 'bad', '🥚');
+    notify(s, `${rotten} œuf${rotten > 1 ? 's' : ''} pondu${rotten > 1 ? 's' : ''} au sol ${rotten > 1 ? 'ont' : 'a'} pourri : perte sèche. Ramassez-les dans la journée.`, 'bad', 'eggs');
   }
   if (lost > 0) {
     s.stats.eggsLost += lost;
-    notify(s, `${lost} œuf${lost > 1 ? 's' : ''} non ramassé${lost > 1 ? 's' : ''} perdu${lost > 1 ? 's' : ''}`, 'warn', '🥚');
+    notify(s, `${lost} œuf${lost > 1 ? 's' : ''} non ramassé${lost > 1 ? 's' : ''} perdu${lost > 1 ? 's' : ''}`, 'warn', 'eggs');
   }
 }

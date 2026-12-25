@@ -4,7 +4,7 @@
 // les rivaux sont plus forts, les prix plus gros. Il faut sélectionner sa lignée pour aller au bout.
 import { TIME } from '../config/balance';
 import { BREED_ORDER } from '../config/breeds';
-import { currentDay, currentHour, emit, notify, pick, rand, randNormal } from './core';
+import { currentDay, currentHour, emit, notify, pick, rand, randNormal, birdOf } from './core';
 import { addXp, earn, fmtMoney } from './economy';
 import { genesOf } from './genetics';
 import { SEASON_DAYS } from './seasons';
@@ -72,7 +72,7 @@ export function enterShow(s: GameState, henId: number): ActionResult {
   if (h.young) return { ok: false, reason: 'Trop jeune pour concourir' };
   if (!eligible(h)) return { ok: false, reason: 'Elle doit être en bonne santé pour concourir' };
   s.show.entryId = h.id;
-  notify(s, `${h.name} est inscrite au ${SHOW_TIERS[s.show.tier].name} (jour ${nextShowDay(s)}, ${SHOW_HOUR} h).`, 'good', '🏆');
+  notify(s, `${h.name} est inscrite au ${SHOW_TIERS[s.show.tier].name} (jour ${nextShowDay(s)}, ${SHOW_HOUR} h).`, 'good', birdOf(h));
   return { ok: true };
 }
 
@@ -92,7 +92,7 @@ export function showHourly(s: GameState) {
         s,
         `${showToday ? 'Aujourd’hui' : 'Demain'} à ${SHOW_HOUR} h : ${tier.name} (1er prix ${fmtMoney(tier.prize)}). ${entry ? `${entry.name} est inscrite.` : 'Inscrivez votre plus belle poule (fiche de la poule ou Missions).'}`,
         'info',
-        '🏆',
+        entry ? birdOf(entry) : 'cup',
       );
     }
   }
@@ -104,7 +104,7 @@ function runShow(s: GameState) {
   s.show.lastDay = day;
   const cands = showCandidates(s);
   if (!cands.length) {
-    notify(s, `${SHOW_TIERS[s.show.tier].name} : aucune volaille en état de concourir cette fois-ci.`, 'warn', '🏆');
+    notify(s, `${SHOW_TIERS[s.show.tier].name} : aucune volaille en état de concourir cette fois-ci.`, 'warn', 'cup');
     return;
   }
   let entry = cands.find((c) => c.hen.id === s.show.entryId);
@@ -137,12 +137,11 @@ function runShow(s: GameState) {
   s.show.entryId = -1;
   const result: ShowResult = { day, tier: tierIdx, place, prize, henId: hen.id, henName: hen.name, breed: hen.breed, score: myScore, ranking, promoted, auto };
   emit(s, { kind: 'showResult', result });
-  const medal = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🎗️';
   notify(
     s,
     `${tier.name} : ${hen.name} termine ${place === 1 ? '1re' : `${place}e`} sur ${ranking.length}${prize ? ` (+${fmtMoney(prize)})` : ''}.${promoted ? ` Prochaine étape : ${SHOW_TIERS[s.show.tier].name} !` : ''}`,
     place <= 3 ? 'good' : 'info',
-    medal,
+    birdOf(hen),
   );
 }
 

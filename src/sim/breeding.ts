@@ -6,7 +6,7 @@
 import { BREEDING, TIME } from '../config/balance';
 import { BREEDS, isGoose } from '../config/breeds';
 import { sizeOf } from '../config/buildings';
-import { buildingCenter, currentHour, emit, frontOf, notify, rand, randRange, toWorld } from './core';
+import { buildingCenter, currentHour, emit, frontOf, notify, rand, randRange, toWorld, birdOf, houseOf } from './core';
 import { createHen, enterNursery } from './hens';
 import { leastCrowdedNursery, nurseryCount, nurseryWithRoom } from './nursery';
 import { GENE_INFO, decodeGenes, encodeGenes, genesOf, inherit } from './genetics';
@@ -138,7 +138,7 @@ export function loadIncubator(s: GameState, b: Building, max = Infinity, silent 
     if (n <= 0) break;
   }
   s.lots = s.lots.filter((l) => l.count > 0);
-  if (put > 0 && !silent) notify(s, `${put} œuf${put > 1 ? 's' : ''} fécondé${put > 1 ? 's' : ''} mis en couveuse : éclosion dans ${BREEDING.incubationDays} jours.`, 'good', '🥚');
+  if (put > 0 && !silent) notify(s, `${put} œuf${put > 1 ? 's' : ''} fécondé${put > 1 ? 's' : ''} mis en couveuse : éclosion dans ${BREEDING.incubationDays} jours.`, 'good', houseOf(b));
   return { ok: put > 0, count: put, reason: put > 0 ? undefined : 'Aucun œuf à mettre en couveuse' };
 }
 
@@ -172,9 +172,9 @@ export function incubateAll(s: GameState): ActionResult & { count?: number } {
   }
   if (!total) return { ok: false, reason: reason || 'Les couveuses sont pleines' };
   const left = fertileStock(s);
-  const why = left ? ` ${left} reste${left > 1 ? 'nt' : ''} au garde-manger, faute de place dans la bonne couveuse.` : '';
-  const crowd = crowdedChicks(s) ? ' Attention : la ferme sera pleine, des poussins seront à l’étroit.' : '';
-  notify(s, `${total} œuf${total > 1 ? 's' : ''} fécondé${total > 1 ? 's' : ''} mis en couveuse : éclosion dans ${BREEDING.incubationDays} jours.${why}${crowd}`, 'good', '🥚');
+  const why = left ? ` ${left} reste${left > 1 ? 'nt' : ''} au garde-manger, faute de place.` : '';
+  const crowd = crowdedChicks(s) ? ' La ferme sera pleine : des poussins seront à l’étroit.' : '';
+  notify(s, `${total} œuf${total > 1 ? 's' : ''} fécondé${total > 1 ? 's' : ''} mis en couveuse : éclosion dans ${BREEDING.incubationDays} jours.${why}${crowd}`, 'good', houseOf(incs[0]));
   return { ok: true, count: total };
 }
 
@@ -205,6 +205,9 @@ function hatchOut(s: GameState, b: Building) {
   let raised = 0;
   let goslings = 0;
   const promising: string[] = [];
+  // (leurs portraits, pour les annonces)
+  const hatched: Hen[] = [];
+  const stars: Hen[] = [];
   const { w, d } = sizeOf(b.type, b.level);
   const host = b.hostId === undefined ? undefined : getBuilding(s, b.hostId);
   for (const e of due) {
@@ -219,6 +222,7 @@ function hatchOut(s: GameState, b: Building) {
     const at = host ? frontOf(host, 0.6 + rand(s) * 0.4, randRange(s, -0.5, 0.5)) : toWorld(b, w / 2 + randRange(s, -0.7, 0.7), d + 0.35 + randRange(s, 0, 0.5));
     const h = createHen(s, e.breed, coop, false, { young: BREEDING.growthDays, rooster: rand(s) < BREEDING.roosterShare, at, genes: decodeGenes(e.genes) });
     s.hens.push(h);
+    hatched.push(h);
     if (room) {
       enterNursery(s, h, room);
       raised++;
@@ -227,21 +231,22 @@ function hatchOut(s: GameState, b: Building) {
     if (gosling) goslings++;
     const g = genesOf(h);
     const top = Math.max(g.p, g.r, g.b);
-    if (top >= 4) promising.push(`${h.name} (${top}★ en ${GENE_INFO[g.p === top ? 'p' : g.b === top ? 'b' : 'r'].label.toLowerCase()})`);
+    if (top >= 4) stars.push(h), promising.push(`${h.name} (${top}★ en ${GENE_INFO[g.p === top ? 'p' : g.b === top ? 'b' : 'r'].label.toLowerCase()})`);
   }
   s.stats.chicksHatched += born;
   const lost = due.length - born;
   if (born > 0) {
     emit(s, { kind: 'hatch', count: born, x: c.x, z: c.z });
     const chicks = born - goslings;
-    const rest = lost ? ` · ${lost} œuf${lost > 1 ? 's' : ''} n’${lost > 1 ? 'ont' : 'a'} pas éclos` : '';
-    if (goslings) notify(s, `${goslings} oison${goslings > 1 ? 's sortent' : ' sort'} de la couveuse et ${goslings > 1 ? 'rejoignent' : 'rejoint'} les oies${chicks ? '' : rest}. Adulte${goslings > 1 ? 's' : ''} dans ${BREEDING.growthDays} jours !`, 'good', '🪿');
-    const breeds = [...new Set(due.filter((e) => e.ok && !isGoose(e.breed)).map((e) => BREEDS[e.breed].name))].join(', ');
+    const rest = lost ? ` ${lost} œuf${lost > 1 ? 's' : ''} n’${lost > 1 ? 'ont' : 'a'} pas éclos.` : '';
+    if (goslings) notify(s, `${goslings} oison${goslings > 1 ? 's sont nés : ils rejoignent' : ' est né : il rejoint'} les oies, adulte${goslings > 1 ? 's' : ''} dans ${BREEDING.growthDays} jours.${chicks ? '' : rest}`, 'good', birdOf(hatched.find((h) => isGoose(h.breed))!));
+    const kinds = [...new Set(due.filter((e) => e.ok && !isGoose(e.breed)).map((e) => BREEDS[e.breed].name))];
+    const breeds = kinds.length > 2 ? `${kinds.length} races` : kinds.join(' et ');
     const packed = raised > 0 && buildingsOf(s, 'nursery').some((n) => nurseryCount(s, n) > lvl(n).capacity);
-    const where = packed ? ' La poussinière est surpeuplée : ils sont à l’étroit, leur confort et leur santé en souffrent. Agrandissez-la !' : raised === chicks ? ' Ils grandissent à la poussinière.' : raised ? ` ${raised} restent à la poussinière (pleine), les autres grandissent avec les poules.` : buildingsOf(s, 'nursery').length ? ' Poussinière pleine : ils grandissent avec les poules.' : '';
-    if (chicks) notify(s, `${chicks} poussin${chicks > 1 ? 's sont nés' : ' est né'} (${breeds})${rest}. Pondeuses dans ${BREEDING.growthDays} jours !${where}`, 'good', '🐣');
-    if (promising.length) notify(s, `Poussin${promising.length > 1 ? 's' : ''} prometteur${promising.length > 1 ? 's' : ''} : ${promising.join(', ')}. Gardez-le${promising.length > 1 ? 's' : ''} pour la reproduction !`, 'good', '🌟');
-  } else notify(s, `Aucun des ${due.length} œuf${due.length > 1 ? 's' : ''} de la couveuse n’a éclos. Des œufs plus frais éclosent mieux.`, 'warn', '🥚');
+    const where = packed ? ' Poussinière surpeuplée : agrandissez-la !' : raised === chicks ? ' Ils grandissent à la poussinière.' : raised ? ` Poussinière pleine : ${chicks - raised} grandi${chicks - raised > 1 ? 'ssent' : 't'} avec les poules.` : buildingsOf(s, 'nursery').length ? ' Poussinière pleine : ils grandissent avec les poules.' : '';
+    if (chicks) notify(s, `${chicks} poussin${chicks > 1 ? 's sont nés' : ' est né'} : ${breeds}, adulte${chicks > 1 ? 's' : ''} dans ${BREEDING.growthDays} jours.${rest}${where}`, 'good', birdOf(hatched.find((h) => !isGoose(h.breed))!));
+    if (promising.length) notify(s, `Poussin${promising.length > 1 ? 's' : ''} prometteur${promising.length > 1 ? 's' : ''} : ${promising.slice(0, 2).join(', ')}${promising.length > 2 ? ` et ${promising.length - 2} autre${promising.length > 3 ? 's' : ''}` : ''}. Gardez-le${promising.length > 1 ? 's' : ''} pour la reproduction !`, 'good', birdOf(stars[0]));
+  } else notify(s, `Aucun des ${due.length} œuf${due.length > 1 ? 's' : ''} de la couveuse n’a éclos. Des œufs plus frais éclosent mieux.`, 'warn', 'eggs');
 }
 
 /** À chaque pas : éclosions. */

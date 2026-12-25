@@ -1,6 +1,6 @@
 import { CrestPicker, crestOf } from './FarmLogo';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { toastLife } from '../game';
+import { birdPortrait, coinsThumb, eggPairThumb, parcelBoxThumb, starThumb } from '../render/pageThumbs';
 import { buildingThumb } from '../render/thumbs';
 import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
 import { BUILDINGS } from '../config/buildings';
@@ -15,133 +15,10 @@ import { OnlineForm, takeOnline, type FormDone } from './Online';
 import { installMode, onInstallChange, promptInstall } from '../pwa/install';
 import type { GameState } from '../sim/types';
 import { Btn, Icon, useGame } from './common';
-import { PREDATOR_INFO, livePredators } from '../sim/predators';
+import { buildingsOf } from '../sim/queries';
+import { Announce } from './Notices';
+import { Fig, Figs, Pic, airy, int, mainBreed } from './Page';
 import { BREEDING } from '../config/balance';
-
-/** Bandeau d'alerte pendant une attaque : quoi, où, et qui le traque. */
-export function PredatorAlert() {
-  const game = useGame();
-  const s = game.state;
-  const live = livePredators(s);
-  if (!live.length) return null;
-  // une meute de loups : une alerte à part, qui compte les loups encore là
-  const pack = live.filter((x) => x.species === 'wolf');
-  if (pack.length) {
-    const hunting = pack.filter((x) => x.state !== 'flee' && x.state !== 'leave' && x.state !== 'carry');
-    const armed = s.workers.filter((w) => w.job?.kind === 'hunt').length;
-    const grabbed = pack.filter((x) => x.state === 'grab').length;
-    return (
-      <div class={`pred-alert card ${grabbed ? 'urgent' : ''}`}>
-        <span class="pa-ic">
-          <Icon name="target" size={20} />
-        </span>
-        <div class="pa-txt">
-          <b>{hunting.length ? `Une meute de ${hunting.length} loup${hunting.length > 1 ? 's' : ''} attaque la ferme !` : 'La meute bat en retraite'}</b>
-          <span>
-            Cliquez sur les loups pour tirer (5 balles chacun){armed ? ` · ${armed} tireur${armed > 1 ? 's' : ''} en action` : ' · aucun commis armé : embauchez des commis !'}
-          </span>
-        </div>
-      </div>
-    );
-  }
-  const p = live[0];
-  const info = PREDATOR_INFO[p.species];
-  const hunters = s.workers.filter((w) => w.job?.kind === 'hunt' && w.job.targetId === p.id).map((w) => w.name);
-  const caught = p.state === 'grab' ? s.hens.find((h) => h.id === p.targetHen) : undefined;
-  const title =
-    p.state === 'carry'
-      ? `${info.female ? 'La buse' : 'Le renard'} s’enfuit avec sa proie !`
-      : p.state === 'flee'
-        ? `${info.female ? 'La buse blessée' : 'Le renard blessé'} détale !`
-        : p.state === 'leave'
-          ? `${info.female ? 'La buse' : 'Le renard'} renonce et s’en va`
-          : caught
-            ? `${caught.name} est ${info.female ? 'dans les serres de la buse' : 'dans la gueule du renard'} !`
-            : p.species === 'fox'
-              ? p.state === 'raid'
-                ? 'Le renard se glisse dans un poulailler ouvert !'
-                : p.state === 'prowl'
-                  ? 'Le renard gratte à la trappe du poulailler…'
-                  : 'Un renard rôde près des poules !'
-              : p.state === 'dive'
-                ? 'La buse pique sur une poule !'
-                : 'Une buse tournoie au-dessus de la ferme !';
-  const hint = caught
-    ? 'Tirez vite pour la sauver !'
-    : p.species === 'fox'
-      ? `Cliquez dessus pour tirer · ${p.hp > 1 ? '2 balles pour l’abattre' : 'encore 1 balle'}`
-      : 'Cliquez dessus pour tirer · 1 balle suffit';
-  return (
-    <div class={`pred-alert card ${caught ? 'urgent' : ''}`}>
-      <span class="pa-ic">
-        <Icon name="target" size={20} />
-      </span>
-      <div class="pa-txt">
-        <b>{title}</b>
-        <span>{hint}</span>
-        {hunters.length > 0 && <small>{hunters.join(' et ')} {hunters.length > 1 ? 'le traquent' : 'le traque'}, fusil en main</small>}
-      </div>
-      <button class="btn primary" onClick={() => game.aimAtPredator()}>
-        Viser
-      </button>
-    </div>
-  );
-}
-
-/** Découpe un message en titre + détail (« Mission accomplie : Votre première poule »). */
-function splitToast(text: string): [string, string] {
-  const colon = text.indexOf(' : ');
-  if (colon > 0 && colon < 60) return [text.slice(0, colon), text.slice(colon + 3)];
-  const dot = text.search(/[.!?](\s|$)/);
-  if (dot > 0 && dot < text.length - 2) return [text.slice(0, dot + 1), text.slice(dot + 2)];
-  return [text, ''];
-}
-
-/**
- * Une seule notification à l'écran, au même endroit (en haut, entre le panneau de gauche et
- * l'horloge), dans le style de l'horloge. La plus récente passe devant ; quand elle s'en va,
- * celle d'en dessous réapparaît si elle est encore d'actualité. Un clic la ferme.
- */
-export function Toasts() {
-  const game = useGame();
-  const all = game.toasts;
-  const t = all[all.length - 1];
-  if (!t) return <div class="toasts" />;
-  const behind = all.length - 1;
-  const left = toastLife(t) - (performance.now() - t.born);
-  const [title, detail] = splitToast(t.text);
-  return (
-    <div class="toasts">
-      {behind > 0 && <div class="toast-under card" />}
-      <div key={t.id} class={`toast card ${t.tone} ${left < 400 ? 'out' : ''}`} title={`${t.text}\n(cliquer pour fermer)`} onClick={() => game.dismissToast(t.id)}>
-        <span class="toast-ic">
-          <Icon name={t.tone === 'good' ? 'check' : t.tone === 'info' ? 'info' : 'alert'} size={17} />
-        </span>
-        <div class="toast-txt">
-          <b>{title}</b>
-          {detail && <span>{detail}</span>}
-        </div>
-        {t.action && (
-          <button
-            class="btn primary small toast-act"
-            onClick={(e) => {
-              e.stopPropagation();
-              game.runToastAction(t);
-            }}
-          >
-            {t.action.label}
-          </button>
-        )}
-        {(t.count > 1 || behind > 0) && (
-          <div class="toast-side">
-            {t.count > 1 && <em class="toast-n">×{t.count}</em>}
-            {behind > 0 && <small>+{behind}</small>}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 interface Step {
   done: (s: GameState) => boolean;
@@ -193,8 +70,8 @@ export function Tutorial() {
     if (target) document.querySelectorAll(`[data-tut="${target}"]`).forEach((e) => e.classList.add('tut-glow'));
   });
   if (s.tutorial.done || !game.started || game.placing) return null;
-  // sur petit écran, l'inspecteur ouvert a la priorité sur la bulle d'aide
-  if (game.selection && typeof window !== 'undefined' && window.innerWidth <= 820) return null;
+  // sur petit écran (et sur une tablette tenue droite), l'inspecteur ouvert a la priorité sur la bulle d'aide
+  if (game.selection && typeof window !== 'undefined' && (window.innerWidth <= 820 || (window.innerWidth < 1024 && window.innerHeight > window.innerWidth))) return null;
   if (idx < 0) {
     return (
       <div class="coach card done">
@@ -277,35 +154,42 @@ export function LevelUpModal() {
   const def = levelAt(lvl);
   const list = unlocksAt(lvl);
   return (
-    <div class="modal-wrap">
-      <div class="modal card levelup">
-        <div class="burst">
-          <Icon name="star" size={34} />
-        </div>
-        <h2>Niveau {lvl} !</h2>
-        <p class="sub">{def.title}</p>
-        <ul class="unlocks">
+    <Announce
+      kind="an-level"
+      rays
+      art={
+        <>
+          <Pic id="nt:level" of={starThumb} />
+          <b>{lvl}</b>
+        </>
+      }
+      title={`Niveau ${lvl} !`}
+      sub={def.title}
+      action="Continuer"
+      onClose={() => {
+        game.levelUp = null;
+        game.changed();
+      }}
+    >
+      {(LEVEL_GATES || list.length > 0) && (
+        <ul class="an-list">
           {LEVEL_GATES && (
             <li>
-              Jusqu’à <b>{def.maxParcels}</b> parcelle{def.maxParcels > 1 ? 's' : ''} et <b>{def.maxCoops}</b> poulailler{def.maxCoops > 1 ? 's' : ''}
+              <Icon name="check" size={14} />
+              <span>
+                Jusqu’à <b>{def.maxParcels}</b> parcelle{def.maxParcels > 1 ? 's' : ''} et <b>{def.maxCoops}</b> poulailler{def.maxCoops > 1 ? 's' : ''}
+              </span>
             </li>
           )}
           {list.map((u) => (
-            <li key={u}>{u}</li>
+            <li key={u}>
+              <Icon name="check" size={14} />
+              <span>{u}</span>
+            </li>
           ))}
         </ul>
-        <Btn
-          kind="primary"
-          block
-          onClick={() => {
-            game.levelUp = null;
-            game.changed();
-          }}
-        >
-          Continuer
-        </Btn>
-      </div>
-    </div>
+      )}
+    </Announce>
   );
 }
 
@@ -314,42 +198,29 @@ export function OfflineModal() {
   const o = game.offline;
   if (!o) return null;
   const hours = (o.seconds / TIME.DAY) * 24;
+  const days = Math.round((hours / 24) * 10) / 10;
+  const span = hours >= 24 ? `${days.toLocaleString('fr-FR')} jour${days >= 2 ? 's' : ''}` : `${Math.round(hours)} heure${Math.round(hours) > 1 ? 's' : ''}`;
+  const coop = buildingsOf(game.state, 'coop')[0];
+  const breed = mainBreed(game.state);
   return (
-    <div class="modal-wrap">
-      <div class="modal card">
-        <h2>Pendant votre absence…</h2>
-        <p class="sub">
-          {hours >= 24 ? `${(hours / 24).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} jour(s)` : `${Math.round(hours)} heure(s)`} de jeu se sont écoulées
-          {o.seconds >= TIME.OFFLINE_MAX_DAYS * TIME.DAY ? ' (plafond atteint)' : ''}.
-        </p>
-        <ul class="unlocks">
-          <li>
-            <b>{o.eggsLaid}</b> œufs pondus
-          </li>
-          <li>
-            <b>{o.eggsSold}</b> œufs vendus
-          </li>
-          <li>
-            Trésorerie : <b class={o.money >= 0 ? 'pos' : 'neg'}>{fmtSigned(o.money)}</b>
-          </li>
-          {o.hensLost > 0 && (
-            <li class="neg">
-              {o.hensLost} poule{o.hensLost > 1 ? 's' : ''} perdue{o.hensLost > 1 ? 's' : ''}
-            </li>
-          )}
-        </ul>
-        <Btn
-          kind="primary"
-          block
-          onClick={() => {
-            game.offline = null;
-            game.changed();
-          }}
-        >
-          Retour à la ferme
-        </Btn>
-      </div>
-    </div>
+    <Announce
+      kind="an-back"
+      art={<Pic id={`nt:building:coop:${coop?.level ?? 1}`} of={() => buildingThumb('coop', coop?.level ?? 1, true)} />}
+      title="Pendant votre absence…"
+      sub={`${span} de jeu ${/^(0|1) /.test(span) ? 's’est écoulé' : 'se sont écoulés'}${o.seconds >= TIME.OFFLINE_MAX_DAYS * TIME.DAY ? ' (plafond atteint)' : ''}.`}
+      action="Retour à la ferme"
+      onClose={() => {
+        game.offline = null;
+        game.changed();
+      }}
+    >
+      <Figs>
+        <Fig pic={{ id: 'eggs', of: eggPairThumb }} label="Œufs pondus" value={int(o.eggsLaid)} />
+        <Fig pic={{ id: 'order', of: parcelBoxThumb }} label="Œufs vendus" value={int(o.eggsSold)} />
+        <Fig pic={{ id: 'coins', of: coinsThumb }} label="Trésorerie" value={airy(fmtSigned(o.money))} tone={o.money >= 0 ? 'pos' : 'neg'} />
+        {o.hensLost > 0 && <Fig pic={{ id: `bird:${breed}`, of: () => birdPortrait({ breed }) }} label={o.hensLost > 1 ? 'Poules perdues' : 'Poule perdue'} value={int(o.hensLost)} tone="neg" />}
+      </Figs>
+    </Announce>
   );
 }
 

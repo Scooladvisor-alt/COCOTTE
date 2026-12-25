@@ -6,7 +6,10 @@ import { EXPENSE_LABELS, FINANCING_IN, FINANCING_OUT, INCOME_LABELS, OPERATING, 
 import { realMarkets } from '../sim/realMarkets';
 import { dailyCharges } from '../sim/simulation';
 import type { DayFinance, ExpenseCat, IncomeCat } from '../sim/types';
+import { bankScene, coinsThumb, ledgerThumb, notesThumb } from '../render/pageThumbs';
+import { useWidth } from './Charts';
 import { Bar, Btn, Chip, Icon, Stat, useGame } from './common';
+import { Fig, Figs, Page, Slider, airy, euros, int } from './Page';
 
 const pct = (r: number) => `${(r * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
 
@@ -23,61 +26,36 @@ export function BankPanel() {
   const debt = totalDebt(s);
   const due = dailyDue(s);
   const result = sumIncome(t) - sumExpense(t);
-  const limit = creditLimit(s);
   return (
-    <>
-      <div class="bank-head">
-        <div class={`bank-balance ${s.money < 0 ? 'neg' : ''}`}>
-          <span>Solde du compte</span>
-          <b>{fmtMoney(s.money)}</b>
-          <small>{s.money < 0 ? 'À découvert : agios chaque nuit' : 'Disponible'}</small>
-        </div>
-        <div class="bank-figs">
-          <div>
-            <span>Aujourd’hui</span>
-            <b class={result >= 0 ? 'pos' : 'neg'}>{fmtSigned(result)}</b>
-            <small>résultat du jour</small>
-          </div>
-          <div>
-            <span>Dette</span>
-            <b class={debt ? 'neg' : ''}>{fmtMoney(debt)}</b>
-            <small>{s.loans.length ? `${s.loans.length} prêt${s.loans.length > 1 ? 's' : ''} en cours` : 'aucun prêt'}</small>
-          </div>
-          <div>
-            <span>Cette nuit</span>
-            <b>−{fmtMoney(dailyCharges(s).total)}</b>
-            <small>{due ? `dont ${fmtMoney(due)} d’échéances` : 'charges de la ferme'}</small>
-          </div>
-        </div>
-      </div>
-      <div class="bank-switch" role="tablist">
-        <button role="tab" aria-selected={tab === 'accounts'} class={tab === 'accounts' ? 'on' : ''} onClick={() => setTab('accounts')}>
-          <Icon name="chart" size={18} />
-          <span>
-            <b>Mes comptes</b>
-            <small>Revenus, dépenses, journal</small>
-          </span>
-        </button>
-        <button role="tab" aria-selected={tab === 'loan'} class={tab === 'loan' ? 'on' : ''} onClick={() => setTab('loan')}>
-          <Icon name="bank" size={18} />
-          <span>
-            <b>
-              Emprunter {s.loans.length > 0 && <i class="bs-count">{s.loans.length}</i>}
-            </b>
-            <small>Jusqu’à {fmtMoney(limit)}</small>
-          </span>
-        </button>
-      </div>
-      <div class="panel-body bank-body">{tab === 'accounts' ? <Accounts /> : <LoanDesk />}</div>
-    </>
+    <Page
+      id="finance"
+      title="Banque"
+      sub={tab === 'loan' ? 'Des prêts de 7, 14 ou 28 jours, versés tout de suite' : 'Revenus, dépenses et journal de la ferme'}
+      art={{ id: 'bank', of: bankScene }}
+      tabs={[
+        { id: 'accounts', label: 'Mes comptes', pic: ledgerThumb },
+        { id: 'loan', label: 'Emprunter', pic: notesThumb, count: s.loans.length },
+      ]}
+      tab={tab}
+      onTab={(id) => setTab(id as 'accounts' | 'loan')}
+    >
+      <Figs>
+        <Fig pic={{ id: 'coins', of: coinsThumb }} label="Solde du compte" value={euros(s.money)} sub={s.money < 0 ? 'À découvert : agios chaque nuit' : 'Disponible'} tone={s.money < 0 ? 'neg' : ''} />
+        <Fig icon="chart" label="Aujourd’hui" value={airy(fmtSigned(result))} sub="résultat du jour" tone={result >= 0 ? 'pos' : 'neg'} />
+        <Fig pic={{ id: 'notes', of: notesThumb }} label="Dette" value={euros(debt)} sub={s.loans.length ? `${s.loans.length} prêt${s.loans.length > 1 ? 's' : ''} en cours` : 'aucun prêt'} tone={debt ? 'neg' : ''} />
+        <Fig icon="moon" label="Cette nuit" value={`−${euros(dailyCharges(s).total)}`} sub={due ? `dont ${fmtMoney(due)} d’échéances` : 'charges de la ferme'} />
+      </Figs>
+      {tab === 'accounts' ? <Accounts /> : <LoanDesk />}
+    </Page>
   );
 }
 
 // ---------------------------------------------------------------- Comptes ----
 function Chart({ days }: { days: DayFinance[] }) {
-  const W = 560;
+  const [box, W] = useWidth(560);
   const H = 180;
-  const pad = 30;
+  const pad = 12;
+  const foot = 26;
   const byDay = new Map<number, DayFinance>();
   for (const d of days) byDay.set(d.day, d);
   const data = [...byDay.values()].sort((a, b) => a.day - b.day).slice(-14);
@@ -86,13 +64,14 @@ function Chart({ days }: { days: DayFinance[] }) {
   const cMin = Math.min(0, ...lines);
   const cMax = Math.max(100, ...lines);
   const bw = (W - pad * 2) / Math.max(1, data.length);
-  const y = (v: number) => H - pad - (v / maxV) * (H - pad * 2);
-  const yc = (v: number) => H - pad - ((v - cMin) / (cMax - cMin || 1)) * (H - pad * 2);
+  const y = (v: number) => H - foot - (v / maxV) * (H - foot - pad);
+  const yc = (v: number) => H - foot - ((v - cMin) / (cMax - cMin || 1)) * (H - foot - pad);
+  const every = bw < 27 ? 2 : 1;
   const path = (f: (d: DayFinance) => number) => data.map((d, i) => `${i ? 'L' : 'M'}${pad + bw * (i + 0.5)},${yc(f(d))}`).join(' ');
   const hasDebt = data.some((d) => (d.debtEnd ?? 0) > 0);
   return (
-    <svg class="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-      <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} stroke="var(--line)" />
+    <svg class="chart" ref={box} viewBox={`0 0 ${W} ${H}`}>
+      <line x1={pad} x2={W - pad} y1={H - foot} y2={H - foot} stroke="var(--line)" />
       {cMin < 0 && <line x1={pad} x2={W - pad} y1={yc(0)} y2={yc(0)} stroke="#d9d3c6" stroke-dasharray="3 3" />}
       {data.map((d, i) => {
         const x = pad + bw * i;
@@ -100,19 +79,21 @@ function Chart({ days }: { days: DayFinance[] }) {
         const exp = sumExpense(d);
         return (
           <g key={d.day}>
-            <rect x={x + bw * 0.12} y={y(inc)} width={bw * 0.36} height={H - pad - y(inc)} rx="2" fill="#9fc0ff">
+            <rect x={x + bw * 0.12} y={y(inc)} width={bw * 0.36} height={H - foot - y(inc)} rx="4" fill="#9fc0ff">
               <title>
                 Jour {d.day} : revenus {fmtMoney(inc)}
               </title>
             </rect>
-            <rect x={x + bw * 0.52} y={y(exp)} width={bw * 0.36} height={H - pad - y(exp)} rx="2" fill="#f2c4b2">
+            <rect x={x + bw * 0.52} y={y(exp)} width={bw * 0.36} height={H - foot - y(exp)} rx="4" fill="#f2c4b2">
               <title>
                 Jour {d.day} : dépenses {fmtMoney(exp)}
               </title>
             </rect>
-            <text x={x + bw / 2} y={H - 10} text-anchor="middle" font-size="10" fill="var(--muted)">
-              J{d.day}
-            </text>
+            {(data.length - 1 - i) % every === 0 && (
+              <text x={x + bw / 2} y={H - 7} text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d7280">
+                J{d.day}
+              </text>
+            )}
           </g>
         );
       })}
@@ -177,7 +158,9 @@ function Accounts() {
 
       <div class="bk-grid">
         <section class="bk-card">
-          <h5>Revenus · 7 jours</h5>
+          <h5>
+            Revenus <small>7 derniers jours</small>
+          </h5>
           {farmInc.length === 0 && <p class="bk-empty">Aucune vente cette semaine.</p>}
           {farmInc.map(([k, v]) => (
             <div class="kv" key={k}>
@@ -187,11 +170,13 @@ function Accounts() {
           ))}
           <div class="kv total">
             <span>Total</span>
-            <b class="pos">{fmtMoney(incT)}</b>
+            <b class="pos">{euros(incT)}</b>
           </div>
         </section>
         <section class="bk-card">
-          <h5>Dépenses · 7 jours</h5>
+          <h5>
+            Dépenses <small>7 derniers jours</small>
+          </h5>
           {farmExp.length === 0 && <p class="bk-empty">Aucune dépense cette semaine.</p>}
           {farmExp.map(([k, v]) => (
             <div class="kv" key={k}>
@@ -209,14 +194,16 @@ function Accounts() {
           )}
           <div class="kv total">
             <span>Total</span>
-            <b class="neg">{fmtMoney(expT)}</b>
+            <b class="neg">{euros(expT)}</b>
           </div>
         </section>
       </div>
 
       {(borrowed > 0 || repaid > 0) && (
         <section class="bk-card fin">
-          <h5>Financement · 7 jours</h5>
+          <h5>
+            Financement <small>7 derniers jours</small>
+          </h5>
           <div class="kv">
             <span>Prêts reçus</span>
             <b class="pos">{fmtMoney(borrowed)}</b>
@@ -252,7 +239,7 @@ function Accounts() {
           )}
           <div class="kv total">
             <span>Total</span>
-            <b>{fmtMoney(charges.total)}</b>
+            <b>{euros(charges.total)}</b>
           </div>
           {s.money < charges.total * 2 && (
             <p class="hint warn">
@@ -286,10 +273,10 @@ function Accounts() {
       </div>
 
       <div class="kpis small bk-kpis">
-        <Stat label="Chiffre d’affaires cumulé" value={fmtMoney(s.stats.salesRevenue)} />
-        <Stat label="Résultat cumulé" value={fmtSigned(s.stats.totalIncome - s.stats.totalExpense)} />
-        <Stat label="Œufs vendus" value={s.stats.eggsSold} />
-        <Stat label="Œufs perdus / périmés" value={`${s.stats.eggsLost} / ${s.stats.eggsSpoiled}`} />
+        <Stat label="Chiffre d’affaires cumulé" value={euros(s.stats.salesRevenue)} />
+        <Stat label="Résultat cumulé" value={airy(fmtSigned(s.stats.totalIncome - s.stats.totalExpense))} />
+        <Stat label="Œufs vendus" value={int(s.stats.eggsSold)} />
+        <Stat label="Œufs perdus / périmés" value={`${int(s.stats.eggsLost)} / ${int(s.stats.eggsSpoiled)}`} />
       </div>
     </>
   );
@@ -321,31 +308,21 @@ function LoanDesk() {
           </div>
           <div class="lf-limit">
             <small>Vous pouvez emprunter jusqu’à</small>
-            <b>{fmtMoney(limit)}</b>
+            <b>{euros(limit)}</b>
           </div>
         </div>
 
         <label class="lf-label">Montant</label>
         <div class="lf-amount-row">
-          <button class="lf-step" aria-label="Diminuer le montant" disabled={amount <= BANK.minLoan} onClick={() => setWant(Math.max(BANK.minLoan, amount - nudge))}>
+          <button class="step" aria-label="Diminuer le montant" disabled={amount <= BANK.minLoan} onClick={() => setWant(Math.max(BANK.minLoan, amount - nudge))}>
             −
           </button>
-          <div class="lf-amount">{fmtMoney(amount)}</div>
-          <button class="lf-step" aria-label="Augmenter le montant" disabled={amount >= limit} onClick={() => setWant(Math.min(limit, amount + nudge))}>
+          <div class="lf-amount">{euros(amount)}</div>
+          <button class="step" aria-label="Augmenter le montant" disabled={amount >= limit} onClick={() => setWant(Math.min(limit, amount + nudge))}>
             +
           </button>
         </div>
-        <input
-          class="lf-range"
-          type="range"
-          min={BANK.minLoan}
-          max={Math.max(limit, BANK.minLoan + 1)}
-          step={BANK.step}
-          value={amount}
-          disabled={limit <= BANK.minLoan}
-          style={{ '--fill': `${limit > BANK.minLoan ? ((amount - BANK.minLoan) / (limit - BANK.minLoan)) * 100 : 100}%` } as never}
-          onInput={(e) => setWant(Number((e.target as HTMLInputElement).value))}
-        />
+        <Slider label="Montant du prêt" min={BANK.minLoan} max={Math.max(limit, BANK.minLoan + 1)} step={BANK.step} value={amount} disabled={limit <= BANK.minLoan} onInput={setWant} />
         <div class="lf-presets" style={{ '--n': presets.length } as never}>
           {presets.map((v) => (
             <button key={v} class={v === amount ? 'on' : ''} onClick={() => setWant(v)}>
@@ -362,7 +339,7 @@ function LoanDesk() {
               <button key={d} class={d === days ? 'on' : ''} onClick={() => setDays(d)}>
                 <b>{DURATION_LABEL[d]}</b>
                 <small>{DURATION_SUB[d]}</small>
-                <em>{fmtMoney(r.daily)} / jour</em>
+                <em>{fmtMoney(r.daily)} / jour</em>
               </button>
             );
           })}
@@ -388,16 +365,16 @@ function LoanDesk() {
         <div class="lf-summary">
           <div>
             <span>Vous recevez</span>
-            <b class="pos">{fmtMoney(amount)}</b>
+            <b class="pos">{euros(amount)}</b>
           </div>
           <div>
             <span>Échéance chaque nuit</span>
-            <b>{fmtMoney(q.daily)}</b>
+            <b>{euros(q.daily)}</b>
             <small>pendant {days} jours</small>
           </div>
           <div>
             <span>Total remboursé</span>
-            <b>{fmtMoney(q.daily * days)}</b>
+            <b>{euros(q.daily * days)}</b>
             <small>coût du crédit {fmtMoney(q.daily * days - amount)}</small>
           </div>
         </div>
@@ -421,7 +398,7 @@ function LoanDesk() {
             return (
               <div class={`loan ${paused ? 'paused' : ''}`} key={l.id}>
                 <div class="loan-head">
-                  <b>{fmtMoney(l.principal)}</b>
+                  <b>{euros(l.principal)}</b>
                   <span>
                     sur {l.days} jours · {pct(l.rate)} · signé le jour {l.day}
                   </span>

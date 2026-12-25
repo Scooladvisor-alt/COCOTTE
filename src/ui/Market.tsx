@@ -43,12 +43,14 @@ import { BUILDINGS } from '../config/buildings';
 import * as A from '../sim/actions';
 import type { Shipment } from '../game';
 import type { EggType, GameState, Order } from '../sim/types';
-import { Btn, EggDot, Icon, Tabs, n1, useGame } from './common';
+import { Btn, Icon, n1, useGame } from './common';
 import { HistoryChart } from './Charts';
 import { OrderShipping, StockEggs } from './Shipping';
 import { DealersTab, ParcelLocked, PetShopTab, ShopLocked } from './PetShop';
 import { birdOrdersOpen, truckParcelOwned } from '../sim/petshop';
-import { buildingThumb, eggThumb } from '../render/thumbs';
+import { birdPortrait, coinsThumb, contractThumb, eggPairThumb, eggPortrait, gearsThumb, palletThumb, parcelBoxThumb, saleScene, standThumb, starThumb, truckThumb } from '../render/pageThumbs';
+import { buildingThumb } from '../render/thumbs';
+import { Fig, Figs, Page, Pic, Slider, euros, int, type PageTab } from './Page';
 
 function visibleTypes(s: GameState): EggType[] {
   const set = new Set<EggType>();
@@ -67,34 +69,49 @@ export function MarketPanel() {
   const coffers = s.contracts.filter((c) => c.status === 'offer').length;
   const birdOffers = s.birdOrders.filter((o) => o.status === 'offer').length;
   const petOpen = s.buildings.some((b) => b.type === 'petshop') || (lvl >= BIRD_ORDERS.reqLevel && truckParcelOwned(s));
+  const waiting = s.orders.filter((o) => o.status === 'active').length;
+  const signed = s.contracts.filter((c) => c.status === 'active').length;
+  const several = (n: number, one: string, many = `${one}s`) => `${int(n)} ${n > 1 ? many : one}`;
+  const sub: Record<string, string> = {
+    stand: `Étal ouvert de ${TIME.SHOP_OPEN} h à ${TIME.SHOP_CLOSE} h`,
+    coop: 'Vente immédiate, à prix de gros',
+    orders: `${several(waiting, 'commande')} en attente, ${several(offers, 'offre')}`,
+    contracts: `${several(signed, 'contrat actif', 'contrats actifs')}, ${several(coffers, 'proposition')}`,
+    auto: 'Le surplus part tout seul à la coopérative',
+    pets: 'Vos volailles en trop, vendues aux clients',
+    dealers: `${several(birdOffers, 'offre')} de revendeurs`,
+  };
+  const level = stand(s)?.level ?? 1;
+  const tabs: PageTab[] = [
+    { id: 'stand', label: 'Étal (vente directe)', pic: standThumb },
+    { id: 'coop', label: 'Coopérative', pic: palletThumb, locked: lvl < UNLOCKS.wholesale },
+    { id: 'orders', label: 'Commandes', pic: parcelBoxThumb, locked: lvl < UNLOCKS.orders, badge: offers },
+    { id: 'contracts', label: 'Contrats', pic: contractThumb, locked: lvl < UNLOCKS.contracts, badge: coffers },
+    { id: 'auto', label: 'Automatisation', pic: gearsThumb, locked: lvl < UNLOCKS.autoWholesale },
+    { id: 'pets', label: 'Poules pondeuses', pic: () => birdPortrait({ breed: 'rousse' }), locked: !petOpen },
+    { id: 'dealers', label: 'Revendeurs', pic: truckThumb, locked: !birdOrdersOpen(s), badge: birdOffers },
+  ];
   return (
-    <>
-      <Tabs
-        tabs={[
-          { id: 'stand', label: 'Étal (vente directe)' },
-          { id: 'coop', label: 'Coopérative', locked: lvl < UNLOCKS.wholesale },
-          { id: 'orders', label: 'Commandes', locked: lvl < UNLOCKS.orders, badge: offers },
-          { id: 'contracts', label: 'Contrats', locked: lvl < UNLOCKS.contracts, badge: coffers },
-          { id: 'auto', label: 'Automatisation', locked: lvl < UNLOCKS.autoWholesale },
-          { id: 'pets', label: 'Poules pondeuses', locked: !petOpen },
-          { id: 'dealers', label: 'Revendeurs', locked: !birdOrdersOpen(s), badge: birdOffers },
-        ]}
-        active={tab}
-        onChange={(t) => {
-          game.panelTab = t;
-          game.changed();
-        }}
-      />
-      <div class="panel-body">
-        {tab === 'stand' && <StandTab />}
-        {tab === 'coop' && (lvl >= UNLOCKS.wholesale ? <CoopTab /> : <Locked level={UNLOCKS.wholesale} what="La coopérative rachète vos œufs instantanément, à prix de gros." />)}
-        {tab === 'orders' && (lvl >= UNLOCKS.orders ? <OrdersTab /> : <Locked level={UNLOCKS.orders} what="Des commerçants passent des commandes ponctuelles bien payées." />)}
-        {tab === 'contracts' && (lvl >= UNLOCKS.contracts ? <ContractsTab /> : <Locked level={UNLOCKS.contracts} what="Des contrats de livraison quotidienne assurent un revenu régulier." />)}
-        {tab === 'auto' && (lvl >= UNLOCKS.autoWholesale ? <AutoTab /> : <Locked level={UNLOCKS.autoWholesale} what="Vendez automatiquement le surplus au-delà d’un seuil de stock." />)}
-        {tab === 'pets' && (petOpen ? <PetShopTab /> : lvl < BIRD_ORDERS.reqLevel ? <Locked level={BIRD_ORDERS.reqLevel} what="Construisez une vente de poules pondeuses à droite du parking pour vendre vos poules et vos oies en trop." /> : <ParcelLocked what="La vente de poules pondeuses se construit une fois cette parcelle achetée." />)}
-        {tab === 'dealers' && (birdOrdersOpen(s) ? <DealersTab /> : lvl < BIRD_ORDERS.reqLevel ? <Locked level={BIRD_ORDERS.reqLevel} what="Des revendeurs et des associations vous commandent des poules et des oies : un camion vient les chercher." /> : !truckParcelOwned(s) ? <ParcelLocked what="Le camion des revendeurs n’entre que par le chemin de terre qui mène à cette parcelle." /> : <ShopLocked />)}
-      </div>
-    </>
+    <Page
+      id="market"
+      title="Ventes"
+      sub={tabs.find((t) => t.id === tab)?.locked ? 'Pas encore débloqué' : sub[tab]}
+      art={{ id: `sale:${level}`, of: () => saleScene(level) }}
+      tabs={tabs}
+      tab={tab}
+      onTab={(t) => {
+        game.panelTab = t;
+        game.changed();
+      }}
+    >
+      {tab === 'stand' && <StandTab />}
+      {tab === 'coop' && (lvl >= UNLOCKS.wholesale ? <CoopTab /> : <Locked level={UNLOCKS.wholesale} what="La coopérative rachète vos œufs instantanément, à prix de gros." />)}
+      {tab === 'orders' && (lvl >= UNLOCKS.orders ? <OrdersTab /> : <Locked level={UNLOCKS.orders} what="Des commerçants passent des commandes ponctuelles bien payées." />)}
+      {tab === 'contracts' && (lvl >= UNLOCKS.contracts ? <ContractsTab /> : <Locked level={UNLOCKS.contracts} what="Des contrats de livraison quotidienne assurent un revenu régulier." />)}
+      {tab === 'auto' && (lvl >= UNLOCKS.autoWholesale ? <AutoTab /> : <Locked level={UNLOCKS.autoWholesale} what="Vendez automatiquement le surplus au-delà d’un seuil de stock." />)}
+      {tab === 'pets' && (petOpen ? <PetShopTab /> : lvl < BIRD_ORDERS.reqLevel ? <Locked level={BIRD_ORDERS.reqLevel} what="Construisez une vente de poules pondeuses à droite du parking pour vendre vos poules et vos oies en trop." /> : <ParcelLocked what="La vente de poules pondeuses se construit une fois cette parcelle achetée." />)}
+      {tab === 'dealers' && (birdOrdersOpen(s) ? <DealersTab /> : lvl < BIRD_ORDERS.reqLevel ? <Locked level={BIRD_ORDERS.reqLevel} what="Des revendeurs et des associations vous commandent des poules et des oies : un camion vient les chercher." /> : !truckParcelOwned(s) ? <ParcelLocked what="Le camion des revendeurs n’entre que par le chemin de terre qui mène à cette parcelle." /> : <ShopLocked />)}
+    </Page>
   );
 }
 
@@ -130,37 +147,18 @@ function StandTab() {
   const gold = s.goldEggs ?? 0;
   return (
     <>
-      <div class="strip">
-        <div>
-          <small>En stock</small>
-          <b>{stock} œufs</b>
-        </div>
-        <div>
-          <small>Clients attendus</small>
-          <b>≈ {Math.round(customersPerDay(s))} / jour</b>
-        </div>
-        <div>
-          <small>File d’attente</small>
-          <b>
-            {queue} en attente · {counters} guichet{counters > 1 ? 's' : ''}
-          </b>
-        </div>
-        <div>
-          <small>Encaissé aujourd’hui</small>
-          <b>{fmtMoney(cashed)}</b>
-        </div>
-        <div>
-          <small>Réputation</small>
-          <b>★ {Math.round(s.reputation)}</b>
-        </div>
-      </div>
+      <Figs>
+        <Fig pic={{ id: 'eggs', of: eggPairThumb }} label="En stock" value={`${int(stock)} œuf${stock >= 2 ? 's' : ''}`} />
+        <Fig icon="team" label="Clients attendus" value={`≈ ${int(Math.round(customersPerDay(s)))} / jour`} />
+        <Fig icon="basket" label="File d’attente" value={`${queue} en attente`} sub={`${counters} guichet${counters > 1 ? 's' : ''}`} />
+        <Fig pic={{ id: 'coins', of: coinsThumb }} label="Encaissé aujourd’hui" value={euros(cashed)} />
+        <Fig pic={{ id: 'star', of: starThumb }} label="Réputation" value={Math.round(s.reputation)} />
+      </Figs>
       {lost > 0 && (
         <p class="hint warn">
-          {lost} client{lost > 1 ? 's sont repartis' : ' est reparti'} sans rien acheter aujourd’hui, lassé{lost > 1 ? 's' : ''} d’attendre. Un vendeur à l’étal ouvre un guichet de plus et sert plus vite ; la Boutique de la ferme a deux guichets.
+          {lost} client{lost > 1 ? 's sont repartis' : ' est reparti'} sans rien acheter aujourd’hui, lassé{lost > 1 ? 's' : ''} d’attendre. Un vendeur à l’étal ouvre un guichet de plus et sert plus vite ; la Boutique de la ferme a deux guichets.
         </p>
       )}
-      <MarketChart types={types} />
-      <PriceGuide />
       <div class="price-list" data-tut="prices">
         {((s.legendEggs ?? 0) > 0 || s.hens.some((h) => h.legendary)) && <LegendEggCard />}
         {(gold > 0 || s.hens.some((h) => h.golden)) && <GoldPriceCard />}
@@ -169,6 +167,8 @@ function StandTab() {
         ))}
       </div>
       <StandCard />
+      <MarketChart types={types} />
+      <PriceGuide />
     </>
   );
 }
@@ -193,7 +193,7 @@ function MarketChart({ types }: { types: EggType[] }) {
         <b>Cours de l’œuf</b>
         <small>prix du marché, {shown.length > 1 ? `${shown.length} derniers jours` : 'aujourd’hui'} · il monte doucement en automne et en hiver</small>
       </div>
-      <HistoryChart days={shown.map((h) => h.d)} series={series} format={(v) => fmtMoney(Math.round(v))} height={150} />
+      <HistoryChart days={shown.map((h) => h.d)} series={series} format={(v) => fmtMoney(Math.round(v))} />
     </section>
   );
 }
@@ -261,7 +261,7 @@ function LegendEggCard() {
   const hens = s.hens.filter((h) => h.legendary && !h.young).length;
   return (
     <div class="pcard2 gold legend">
-      <img class="pc-egg" src={eggThumb('phenix')} alt="" />
+      <EggPhoto type="phenix" />
       <div class="pc-main">
         <div class="pc-top">
           <b>Œuf légendaire</b>
@@ -285,7 +285,7 @@ function LegendEggCard() {
         </div>
       </div>
       <div class="pc-price">
-        <b>{fmtMoney(phoenixEggValue())}</b>
+        <b>{euros(phoenixEggValue())}</b>
         <small>par œuf</small>
         <span class="mkt">Prix du collectionneur</span>
       </div>
@@ -317,7 +317,7 @@ function GoldPriceCard() {
   ];
   return (
     <div class="pcard2 gold">
-      <img class="pc-egg" src={eggThumb('or')} alt="" />
+      <EggPhoto type="or" />
       <div class="pc-main">
         <div class="pc-top">
           <b>Œuf d’or</b>
@@ -330,7 +330,7 @@ function GoldPriceCard() {
           <button class="step" onClick={() => set(markup - 0.05)} title="−5 % du cours">
             −
           </button>
-          <input type="range" min={GOLD_MARKUP.min} max={GOLD_MARKUP.max} step={0.05} value={markup} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} />
+          <Slider label="Prix de l’œuf d’or" min={GOLD_MARKUP.min} max={GOLD_MARKUP.max} step={0.05} value={markup} onInput={set} mark={1} />
           <button class="step" onClick={() => set(markup + 0.05)} title="+5 % du cours">
             +
           </button>
@@ -357,7 +357,7 @@ function GoldPriceCard() {
         </div>
       </div>
       <div class="pc-price">
-        <b>{fmtMoney(price)}</b>
+        <b>{euros(price)}</b>
         <small>par œuf</small>
         <span class="mkt">
           Cours du jour {fmtMoney(ref)} · {Math.round(markup * 100)} %
@@ -395,7 +395,7 @@ function PriceGuide() {
       <div>
         <b>Votre prix</b>
         <p>
-          Sous le marché, les œufs partent vite ; au-dessus, vous gagnez plus par œuf, si les clients suivent. Les villageois passent de {TIME.SHOP_OPEN} h à{' '}
+          Sous le marché, les œufs partent vite ; au-dessus, vous gagnez plus par œuf, si les clients suivent. Les villageois passent de {TIME.SHOP_OPEN} h à{' '}
           {TIME.SHOP_CLOSE} h.
         </p>
       </div>
@@ -430,8 +430,8 @@ function PriceCard({ type }: { type: EggType }) {
     ['Premium', Math.round(ref * 1.2)],
   ];
   return (
-    <div class="pcard2">
-      <img class="pc-egg" src={eggThumb(type)} alt="" />
+    <div class={`pcard2 egg-${type}`}>
+      <EggPhoto type={type} />
       <div class="pc-main">
         <div class="pc-top">
           <b>{def.name}</b>
@@ -444,7 +444,7 @@ function PriceCard({ type }: { type: EggType }) {
           <button class="step" onClick={() => set(price - 5)} title="−0,05 €">
             −
           </button>
-          <input type="range" min={min} max={max} step={5} value={price} onInput={(e) => set(Number((e.target as HTMLInputElement).value))} />
+          <Slider label={`Prix : ${def.name}`} min={min} max={max} step={5} value={price} onInput={set} mark={ref} />
           <button class="step" onClick={() => set(price + 5)} title="+0,05 €">
             +
           </button>
@@ -462,7 +462,7 @@ function PriceCard({ type }: { type: EggType }) {
         </small>
       </div>
       <div class="pc-price">
-        <b>{fmtMoney(price)}</b>
+        <b>{euros(price)}</b>
         <small>votre prix, par œuf</small>
         <dl class="pc-ref">
           <div title="Prix de 2025 indexé sur la hausse réelle du prix des œufs en France">
@@ -493,6 +493,9 @@ function CoopTab() {
   const s = game.state;
   const types = EGG_ORDER.filter((t) => storedCount(s, t) > 0);
   const lvl = farmLevel(s);
+  const open = lvl >= UNLOCKS.pallets;
+  const left = palletsLeft(s);
+  const full = EGG_ORDER.filter((t) => storedCount(s, t) >= MARKET.palletSize);
   return (
     <>
       <p class="hint">La coopérative achète immédiatement n’importe quelle quantité, mais à environ {Math.round(MARKET.wholesaleFactor * 100)} % du prix du marché (selon catégorie et fraîcheur). Pratique pour libérer du stock ou renflouer la trésorerie.</p>
@@ -500,16 +503,23 @@ function CoopTab() {
       {types.map((t) => (
         <CoopRow key={t} type={t} />
       ))}
-      <div class={`auto-box ${lvl < UNLOCKS.pallets ? 'locked' : ''}`}>
-        <b>Vente en volume : palettes de {MARKET.palletSize} œufs</b> {lvl < UNLOCKS.pallets ? `(niveau ${UNLOCKS.pallets})` : `· ${palletsLeft(s)} restante(s) aujourd’hui`}
-        <p class="hint">Centrale d’achat : {Math.round(MARKET.palletFactor * 100)} % du prix du marché, maximum {palletsPerDay(s)} palettes par jour (davantage aux niveaux supérieurs).</p>
-        <div class="actions">
-          {EGG_ORDER.filter((t) => storedCount(s, t) >= MARKET.palletSize).map((t) => (
-            <Btn key={t} kind="primary" disabled={lvl < UNLOCKS.pallets || palletsLeft(s) <= 0} onClick={() => game.act(() => ({ ok: sellPallet(s, t) > 0, reason: 'Vente impossible' }), 'coin')}>
-              Palette {EGG_TYPES[t].short} · {fmtMoney(wholesaleQuote(s, t, MARKET.palletSize, MARKET.palletFactor).total)}
-            </Btn>
-          ))}
+      <div class={`auto-box ${open ? '' : 'locked'}`}>
+        <div class="ab-head">
+          <b>Vente en volume : palettes de {MARKET.palletSize} œufs</b>
+          <small>{open ? `${left} restante${left > 1 ? 's' : ''} aujourd’hui` : `Débloqué au niveau ${UNLOCKS.pallets}`}</small>
         </div>
+        <p class="hint">Centrale d’achat : {Math.round(MARKET.palletFactor * 100)} % du prix du marché, maximum {palletsPerDay(s)} palettes par jour (davantage aux niveaux supérieurs).</p>
+        {full.length > 0 ? (
+          <div class="actions">
+            {full.map((t) => (
+              <Btn key={t} kind="primary" disabled={!open || left <= 0} onClick={() => game.act(() => ({ ok: sellPallet(s, t) > 0, reason: 'Vente impossible' }), 'coin')}>
+                Palette {EGG_TYPES[t].short} · {fmtMoney(wholesaleQuote(s, t, MARKET.palletSize, MARKET.palletFactor).total)}
+              </Btn>
+            ))}
+          </div>
+        ) : (
+          open && <p class="hint">Il faut {MARKET.palletSize} œufs d’une même sorte en stock pour remplir une palette.</p>
+        )}
       </div>
     </>
   );
@@ -523,17 +533,17 @@ function CoopRow({ type }: { type: EggType }) {
   const q = Math.min(qty, stock);
   const quote = wholesaleQuote(s, type, q);
   return (
-    <div class="price-row">
+    <div class={`price-row egg-${type}`}>
+      <EggPhoto type={type} />
       <div class="pr-head">
-        <EggDot type={type} size={16} />
         <b>{EGG_TYPES[type].name}</b>
-        <span class="pr-stock">{stock} en stock</span>
+        <span class="pr-stock">{int(stock)} en stock</span>
       </div>
       <div class="pr-ctrl">
-        <input type="range" min={0} max={stock} value={q} onInput={(e) => setQty(Number((e.target as HTMLInputElement).value))} />
+        <Slider label={`Nombre d’œufs à vendre : ${EGG_TYPES[type].name}`} min={0} max={stock} step={1} value={q} onInput={setQty} />
         <div class="pr-price">
-          <b>{q}</b>
-          <small>œufs</small>
+          <b>{int(q)}</b>
+          <small>œuf{q >= 2 ? 's' : ''}</small>
         </div>
         <Btn kind="primary" disabled={q <= 0} onClick={() => game.act(() => ({ ok: sellWholesale(s, type, q) > 0, reason: 'Stock insuffisant' }), 'coin')}>
           Vendre · {fmtMoney(quote.total)}
@@ -543,6 +553,20 @@ function CoopRow({ type }: { type: EggType }) {
     </div>
   );
 }
+
+/** L'œuf d'une carte de prix, en grand. */
+const EggPhoto = ({ type }: { type: EggType }) => (
+  <span class="pc-photo">
+    <Pic id={`egg:${type}`} of={() => eggPortrait(type)} />
+  </span>
+);
+
+/** L'œuf demandé, en photo devant la commande. */
+const EggPic = ({ type }: { type: EggType }) => (
+  <span class={`o-pic egg-${type}`}>
+    <Pic id={`egg:${type}`} of={() => eggPortrait(type)} />
+  </span>
+);
 
 /** Bouton à deux temps : un premier clic arme, un second confirme (annulé au bout de 4 s). */
 function TwoStep({ label, confirm, onConfirm }: { label: string; confirm: string; onConfirm: () => void }) {
@@ -577,14 +601,14 @@ function OrdersTab() {
   const offers = s.orders.filter((o) => o.status === 'offer' || leaving(o.id, 'offer'));
   const what = (o: Order) => (
     <>
-      <EggDot type={o.type} /> {o.qty} × {EGG_TYPES[o.type].short} ({o.minGrade === 'extra' ? 'Extra' : 'cat. A min.'}) à {fmtMoney(o.unitPrice)}
+      {int(o.qty)} × {EGG_TYPES[o.type].short} ({o.minGrade === 'extra' ? 'Extra' : 'cat. A min.'}) à {fmtMoney(o.unitPrice)}
     </>
   );
   const waiting = active.filter((o) => o.status === 'active').length;
   return (
     <>
       <p class="hint">
-        Les commandes paient mieux que l’étal. Si les œufs sont en stock, elles partent dès que vous acceptez ; sinon, elles se livrent d’elles-mêmes dès que le stock suffit. Annuler une commande acceptée coûte un peu de réputation, un retard davantage.
+        Les commandes paient mieux que l’étal. Si les œufs sont en stock, elles partent dès que vous acceptez ; sinon, elles se livrent d’elles-mêmes dès que le stock suffit. Annuler une commande acceptée coûte un peu de réputation, un retard davantage.
         Maximum {maxOrders(s)} commandes en attente (davantage aux niveaux supérieurs).
       </p>
       <h5>En cours ({waiting})</h5>
@@ -594,6 +618,7 @@ function OrdersTab() {
         if (sh) return <OrderShipping key={o.id} sh={sh} />;
         return (
           <div class="order" key={o.id}>
+            <EggPic type={o.type} />
             <div class="o-main">
               <b>{o.client}</b>
               <span>{what(o)}</span>
@@ -601,7 +626,7 @@ function OrdersTab() {
               <small class={o.deadlineDay - day <= 0 ? 'neg' : ''}>Partira toute seule dès que le stock suffit, avant la fin du jour {o.deadlineDay}</small>
             </div>
             <div class="o-side">
-              <b>{fmtMoney(o.qty * o.unitPrice)}</b>
+              <b>{euros(o.qty * o.unitPrice)}</b>
               <div class="row-btns">
                 <TwoStep label="Annuler" confirm="Confirmer l’annulation" onConfirm={() => game.act(() => cancelOrder(s, o.id))} />
                 {canDeliver(s, o) && (
@@ -622,6 +647,7 @@ function OrdersTab() {
         const ready = canDeliver(s, o);
         return (
           <div class="order offer" key={o.id}>
+            <EggPic type={o.type} />
             <div class="o-main">
               <b>{o.client}</b>
               <span>
@@ -633,7 +659,7 @@ function OrdersTab() {
               </small>
             </div>
             <div class="o-side">
-              <b>{fmtMoney(o.qty * o.unitPrice)}</b>
+              <b>{euros(o.qty * o.unitPrice)}</b>
               <div class="row-btns">
                 <Btn kind="ghost" small onClick={() => game.act(() => declineOrder(s, o.id))}>
                   Refuser
@@ -658,24 +684,26 @@ function ContractsTab() {
   return (
     <>
       <p class="hint">
-        Chaque jour, les œufs prévus partent d’eux-mêmes dès qu’ils sont en stock ; à {TIME.CONTRACT_HOUR} h, ce qui manque est compté. Œufs manquants = pénalité et perte de réputation. Un contrat peut être résilié
+        Chaque jour, les œufs prévus partent d’eux-mêmes dès qu’ils sont en stock ; à {TIME.CONTRACT_HOUR} h, ce qui manque est compté. Œufs manquants = pénalité et perte de réputation. Un contrat peut être résilié
         contre une journée de pénalité. Contrats simultanés : {maxContracts(s)} (un de plus tous les deux niveaux après le niveau 10).
       </p>
       <h5>Actifs ({active.length})</h5>
       {active.length === 0 && <p class="empty">Aucun contrat actif.</p>}
       {active.map((c) => (
         <div class="order" key={c.id}>
+          <EggPic type={c.type} />
           <div class="o-main">
             <b>{c.client}</b>
             <span>
-              <EggDot type={c.type} /> {c.qtyPerDay} {EGG_TYPES[c.type].short}/jour à {fmtMoney(c.unitPrice)}
+              {int(c.qtyPerDay)} {EGG_TYPES[c.type].short}/jour à {fmtMoney(c.unitPrice)}
             </span>
             <small>
-              {c.days - c.daysLeft}/{c.days} jours · {c.delivered} livrés{c.missed ? ` · ${c.missed} manqué(s)` : ''}
+              {c.days - c.daysLeft}/{c.days} jours · {int(c.delivered)} livré{c.delivered > 1 ? 's' : ''}
+              {c.missed ? ` · ${int(c.missed)} manqué${c.missed > 1 ? 's' : ''}` : ''}
             </small>
           </div>
           <div class="o-side">
-            <b>{fmtMoney(c.qtyPerDay * c.unitPrice)}/j</b>
+            <b>{euros(c.qtyPerDay * c.unitPrice)}/j</b>
             <small class={storedCount(s, c.type) >= c.qtyPerDay ? 'pos' : 'neg'}>
               Stock {storedCount(s, c.type)}
               {c.lastDay === currentDay(s) ? ' · livré aujourd’hui' : ''}
@@ -698,10 +726,11 @@ function ContractsTab() {
       {offers.length === 0 && <p class="empty">Aucune proposition pour l’instant.</p>}
       {offers.map((c) => (
         <div class="order offer" key={c.id}>
+          <EggPic type={c.type} />
           <div class="o-main">
             <b>{c.client}</b>
             <span>
-              <EggDot type={c.type} /> {c.qtyPerDay} {EGG_TYPES[c.type].short}/jour pendant {c.days} jours à {fmtMoney(c.unitPrice)}
+              {int(c.qtyPerDay)} {EGG_TYPES[c.type].short}/jour pendant {c.days} jours à {fmtMoney(c.unitPrice)}
             </span>
             <small>
               Total {fmtMoney(c.qtyPerDay * c.unitPrice * c.days)} · production actuelle ≈ {n1(dailyProduction(s, c.type))}/j

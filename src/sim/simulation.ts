@@ -6,7 +6,7 @@ import { BREEDS } from '../config/breeds';
 import { buyGrain, fillTank } from './actions';
 import { autoDoors, autoRefill, compostTick, coopDirt } from './buildings';
 import { autoIncubate, breedingHourly, incubatorTick } from './breeding';
-import { currentDay, currentHour, emit, notify, rand, isShelter } from './core';
+import { currentDay, currentHour, emit, notify, rand, isShelter, birdOf, houseOf } from './core';
 import { farmLevel, fmtMoney, levelReached, spend, today, withBookingDay } from './economy';
 import { ageEggs, collectNest } from './eggs';
 import { regrowGrass } from './grass';
@@ -27,8 +27,8 @@ import { autoDeliverEggs, autoWholesale, checkOrdersReady, deliverContracts, mar
 import { checkMissions } from './progression';
 import { dailyWages, hasRole, onDuty, resetWorkersDay, separateBodies, updateWorkers, workerSkillsHourly } from './workers';
 import { ROLES, STAFF } from '../config/staff';
-import { buildingsOf, lvl, storageFree, totalUpkeep } from './queries';
-import type { GameState } from './types';
+import { buildingsOf, lvl, storage, storageFree, totalUpkeep } from './queries';
+import type { GameState, Subject } from './types';
 
 interface Acc {
   real: number;
@@ -44,12 +44,12 @@ function acc(s: GameState) {
 }
 
 /** Avertissement limité à une fois toutes les `everyHours` heures de jeu. */
-function warnOnce(s: GameState, key: string, text: string, everyHours: number, tone: 'warn' | 'bad' = 'warn', icon?: string) {
+function warnOnce(s: GameState, key: string, text: string, everyHours: number, tone: 'warn' | 'bad' = 'warn', about?: Subject) {
   const a = acc(s);
   const now = s.clock.t;
   if (a.warn[key] !== undefined && now - a.warn[key] < everyHours * HOUR) return;
   a.warn[key] = now;
-  notify(s, text, tone, icon);
+  notify(s, text, tone, about);
 }
 
 // ------------------------------------------------- Clôture quotidienne ----
@@ -90,7 +90,7 @@ export function closeDay(s: GameState, day: number) {
     const dust = coop ? perksAt(s, coop.x + 1.5, coop.z + 1).sick : 1;
     if (rand(s) < HEALTH.sickChancePerDay * dirty * care * dust * BREEDS[h.breed].sensitivity * frailty(h)) {
       h.sick = true;
-      notify(s, `${h.name} est malade. Le vétérinaire peut la soigner.`, 'warn', '🤒');
+      notify(s, `${h.name} est malade. Le vétérinaire peut la soigner.`, 'warn', birdOf(h));
     }
   }
 
@@ -103,11 +103,11 @@ export function closeDay(s: GameState, day: number) {
   if (seasonIndexOfDay(day + 1) !== seasonIndexOfDay(day)) {
     const sea = SEASONS[seasonIndexOfDay(day + 1)];
     const year = Math.floor(day / YEAR_DAYS) + 1;
-    notify(s, `${sea.id === 'printemps' ? `Année ${year} · ` : ''}${sea.intro}`, 'info', sea.icon);
+    notify(s, sea.id === 'printemps' ? sea.intro.replace(' : ', `, l’année ${year} commence : `) : sea.intro, 'info', { season: sea.id });
   }
-  notify(s, `Jour ${day} clôturé — charges : ${fmtMoney(c.total)}`, 'info', '📒');
-  if (s.money < 0) notify(s, `Compte à découvert (${fmtMoney(s.money)}) : des agios de ${Math.round(COSTS.overdraftRate * 100)} %/jour s’appliquent. Vendez des œufs !`, 'bad', '🏦');
-  else if (s.money < dailyCharges(s).total * 2) notify(s, `Trésorerie basse : ${fmtMoney(s.money)} pour ${fmtMoney(dailyCharges(s).total)} de charges/jour.`, 'warn', '💶');
+  notify(s, `Jour ${day} terminé : ${fmtMoney(c.total)} de charges.`, 'info', 'ledger');
+  if (s.money < 0) notify(s, `Compte à découvert (${fmtMoney(s.money)}) : des agios de ${Math.round(COSTS.overdraftRate * 100)} %/jour s’appliquent. Vendez des œufs !`, 'bad', 'money');
+  else if (s.money < dailyCharges(s).total * 2) notify(s, `Trésorerie basse : ${fmtMoney(s.money)} pour ${fmtMoney(dailyCharges(s).total)} de charges/jour.`, 'warn', 'money');
 }
 
 // ---------------------------------------------------- Tâches horaires ----
@@ -130,14 +130,14 @@ function hourly(s: GameState) {
     const sack = candidates.find((g) => s.grain + g.rations <= grainCapacity(s));
     if (sack) {
       const r = buyGrain(s, sack.id);
-      if (!r.ok) warnOnce(s, 'autograin', 'Achat automatique de grain impossible : fonds insuffisants.', 6, 'bad', '🌾');
+      if (!r.ok) warnOnce(s, 'autograin', 'Achat automatique de grain impossible : fonds insuffisants.', 6, 'bad', 'grain');
     }
   }
 
   // Raccordement : la cuve se remplit automatiquement sous le seuil choisi
   if (s.settings.autoWater && level >= WATER.autoUnlock && s.water < (waterCapacity(s) * s.settings.autoWaterThreshold) / 100) {
     const r = fillTank(s);
-    if (!r.ok) warnOnce(s, 'autowater', 'Achat automatique d’eau impossible : fonds insuffisants.', 6, 'bad', '💧');
+    if (!r.ok) warnOnce(s, 'autowater', 'Achat automatique d’eau impossible : fonds insuffisants.', 6, 'bad', 'water');
   }
 
   // Pondoirs à rouleau : collecte automatique
@@ -160,23 +160,23 @@ function hourly(s: GameState) {
   if (s.hens.length > 0) {
     const feeders = buildingsOf(s, 'feeder');
     if (feeders.length && feeders.every((f) => f.stock < 1) && s.grain < 1)
-      warnOnce(s, 'grain', 'Mangeoires vides et plus de grain : vos poules vont avoir faim !', 4, 'bad', '🌾');
+      warnOnce(s, 'grain', 'Mangeoires vides et plus de grain : vos poules vont avoir faim !', 4, 'bad', 'grain');
     else if (feeders.some((f) => f.stock < 1) && !feeders.every((f) => lvl(f).auto))
-      warnOnce(s, 'feeder', 'Une mangeoire est vide : remplissez-la.', 4, 'warn', '🌾');
+      warnOnce(s, 'feeder', 'Une mangeoire est vide : remplissez-la.', 4, 'warn', 'grain');
     const drinkers = buildingsOf(s, 'drinker');
     if (drinkers.length && drinkers.every((d) => d.stock < 0.5) && s.water < 0.5)
-      warnOnce(s, 'water', 'Abreuvoirs vides et cuve à sec : achetez de l’eau tout de suite !', 3, 'bad', '💧');
-    else if (drinkers.length && drinkers.some((d) => d.stock < 0.5)) warnOnce(s, 'water', 'Un abreuvoir est vide : vos poules ont soif !', 3, 'bad', '💧');
-    if (s.water < waterPerDay(s) * 0.6 && s.water < waterCapacity(s) * 0.3) warnOnce(s, 'tank', 'La cuve d’eau est presque vide : pensez à la remplir.', 8, 'warn', '💧');
-    if (s.grain < grainPerDay(s) * 0.6 && s.grain < grainCapacity(s) * 0.3) warnOnce(s, 'bin', 'La réserve de grain est presque vide.', 8, 'warn', '🌾');
-    if (storageFree(s) <= 0) warnOnce(s, 'storage', 'Stockage plein : vendez des œufs ou agrandissez-le.', 5, 'warn', '📦');
+      warnOnce(s, 'water', 'Abreuvoirs vides et cuve à sec : achetez de l’eau tout de suite !', 3, 'bad', 'water');
+    else if (drinkers.length && drinkers.some((d) => d.stock < 0.5)) warnOnce(s, 'water', 'Un abreuvoir est vide : vos poules ont soif !', 3, 'bad', 'water');
+    if (s.water < waterPerDay(s) * 0.6 && s.water < waterCapacity(s) * 0.3) warnOnce(s, 'tank', 'La cuve d’eau est presque vide : pensez à la remplir.', 8, 'warn', 'water');
+    if (s.grain < grainPerDay(s) * 0.6 && s.grain < grainCapacity(s) * 0.3) warnOnce(s, 'bin', 'La réserve de grain est presque vide.', 8, 'warn', 'grain');
+    if (storageFree(s) <= 0) warnOnce(s, 'storage', 'Stockage plein : vendez des œufs ou agrandissez-le.', 5, 'warn', { building: 'storage', level: storage(s)?.level ?? 1 });
     const onGround = s.worldEggs.filter((e) => e.where === 'ground').length;
     if (onGround >= 3)
-      warnOnce(s, 'ground', `${onGround} œufs pondus par terre : ramassez-les dans la journée avant qu’ils ne pourrissent${buildingsOf(s, 'nest').length ? ', et ajoutez un pondoir si les vôtres débordent' : ''}.`, 8, 'warn', '🥚');
+      warnOnce(s, 'ground', `${onGround} œufs pondus par terre : ramassez-les dans la journée avant qu’ils ne pourrissent${buildingsOf(s, 'nest').length ? ', et ajoutez un pondoir si les vôtres débordent' : ''}.`, 8, 'warn', 'eggs');
     const dirty = s.buildings.find((c) => isShelter(c) && c.cleanliness < 35);
-    if (dirty) warnOnce(s, 'dirty', 'Un poulailler est sale : nettoyez-le pour éviter les maladies.', 6, 'warn', '🧹');
+    if (dirty) warnOnce(s, 'dirty', 'Un poulailler est sale : nettoyez-le pour éviter les maladies.', 6, 'warn', houseOf(dirty));
     const fragile = s.hens.find((x) => x.health < HEALTH.warnAt);
-    if (fragile) warnOnce(s, 'health', `${fragile.name} est en mauvaise santé.`, 6, 'bad', '❤️');
+    if (fragile) warnOnce(s, 'health', `${fragile.name} est en mauvaise santé.`, 6, 'bad', birdOf(fragile));
   }
 }
 

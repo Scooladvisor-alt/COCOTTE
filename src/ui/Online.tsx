@@ -9,7 +9,10 @@ import { adultCount } from '../sim/queries';
 import { farmLevel, fmtMoney, fmtSigned, levelDef, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
 import { season } from '../sim/seasons';
 import type { GameState } from '../sim/types';
-import { Btn, Icon, Tabs, useGame } from './common';
+import { eggPairThumb, heartThumb, podiumScene, starThumb } from '../render/pageThumbs';
+import { Btn, Icon, useGame } from './common';
+import { Page, type PageTab } from './Page';
+import { medal } from './Show';
 
 /** « farm » : créer sa ferme, ou s'y reconnecter si le nom est le sien ; « restore » : se reconnecter seulement. */
 export type FormMode = 'farm' | 'restore';
@@ -261,7 +264,7 @@ export function OnlineSettings() {
       {prev && (
         <div class="prev-farm">
           <p class="hint">
-            Ferme mise de côté sur cet appareil : <b>{prev.farmName}</b>, niveau {farmLevel(prev)}, enregistrée le {new Date(prev.savedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Elle a été remplacée par une autre ferme (nouvelle partie, ou ferme reprise en ligne) ; vous pouvez la récupérer.
+            Ferme mise de côté sur cet appareil : <b>{prev.farmName}</b>, niveau {farmLevel(prev)}, enregistrée le {new Date(prev.savedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Elle a été remplacée par une autre ferme (nouvelle partie, ou ferme reprise en ligne) ; vous pouvez la récupérer.
           </p>
           <div class="actions">
             <Btn
@@ -297,13 +300,11 @@ export function OnlineSettings() {
 }
 
 // ------------------------------------------------------------ Classement ----
-const SORTS: Array<{ id: BoardSort; label: string }> = [
-  { id: 'level', label: 'Niveau' },
-  { id: 'laying', label: 'Taux de ponte' },
-  { id: 'wellbeing', label: 'Bien-être' },
+const SORTS: Array<PageTab & { id: BoardSort; sub: string }> = [
+  { id: 'level', label: 'Niveau', pic: starThumb, sub: 'Les meilleurs éleveurs, par niveau' },
+  { id: 'laying', label: 'Taux de ponte', pic: eggPairThumb, sub: 'Taux de ponte moyen des pondeuses (fermes d’au moins 10 volailles)' },
+  { id: 'wellbeing', label: 'Bien-être', pic: heartThumb, sub: 'Bien-être moyen du troupeau (fermes d’au moins 10 volailles)' },
 ];
-
-const medal = (i: number) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1));
 
 function metric(sort: BoardSort, r: BoardRow) {
   if (sort === 'laying') return `${Math.round(r.laying_rate * 100)} %`;
@@ -337,11 +338,16 @@ export function RankingPanel() {
   };
 
   return (
-    <div class="panel-body ranking">
-      <Tabs tabs={SORTS} active={sort} onChange={(id) => setSort(id as BoardSort)} />
-      <p class="hint">
-        {sort === 'level' ? 'Les meilleurs éleveurs, par niveau.' : sort === 'laying' ? 'Taux de ponte moyen des pondeuses (fermes d’au moins 10 volailles).' : 'Bien-être moyen du troupeau (fermes d’au moins 10 volailles).'} Cliquez sur « Visiter » pour vous promener dans une ferme.
-      </p>
+    <Page
+      id="ranking"
+      title="Classement des éleveurs"
+      sub={SORTS.find((x) => x.id === sort)!.sub}
+      art={{ id: 'podium', of: () => podiumScene(['rousse', 'sussex', 'marans']) }}
+      tabs={SORTS}
+      tab={sort}
+      onTab={(id) => setSort(id as BoardSort)}
+    >
+      <p class="hint">Cliquez sur « Visiter » pour vous promener dans une ferme.</p>
       {failed && (
         <div class="empty">
           <p>Impossible de charger le classement : vérifiez votre connexion.</p>
@@ -362,7 +368,7 @@ export function RankingPanel() {
             const birds = live ? adultCount(game.state) : r.hens;
             return (
               <li key={r.name} class={`${mine ? 'mine' : ''} ${there ? 'there' : ''}`}>
-                <span class="rk">{medal(i)}</span>
+                <span class="rk">{medal(i + 1)}</span>
                 <div class="rk-name">
                   <b>{r.name}</b>
                   <small>
@@ -385,7 +391,7 @@ export function RankingPanel() {
           })}
         </ol>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -426,15 +432,15 @@ function CoucouButton({ name }: { name: string }) {
       const r = await sendGreeting(name);
       if (r === 'ok' || r === 'wait') {
         setState('sent');
-        game.toast(r === 'ok' ? `Coucou passé à ${name} : la ferme le verra à son retour !` : `Vous avez déjà passé le coucou à ${name} il y a peu.`, r === 'ok' ? 'good' : 'info');
+        game.toast(r === 'ok' ? `Coucou passé à ${name} : la ferme le verra à son retour !` : `Vous avez déjà passé le coucou à ${name} il y a peu.`, r === 'ok' ? 'good' : 'info', 'greet');
         return;
       }
       setState('idle');
-      game.toast(r === 'denied' ? 'Votre code secret n’est plus reconnu : impossible de passer le coucou.' : 'Cette ferme ne peut pas recevoir de coucou.', 'warn');
+      game.toast(r === 'denied' ? 'Votre code secret n’est plus reconnu : impossible de passer le coucou.' : 'Cette ferme ne peut pas recevoir de coucou.', 'warn', 'greet');
     } catch (e) {
       setState('idle');
       const offline = e instanceof OnlineError && e.message === 'network';
-      game.toast(offline ? 'Impossible de joindre le serveur. Vérifiez votre connexion.' : 'Le coucou n’est pas encore disponible sur le serveur.', 'warn');
+      game.toast(offline ? 'Impossible de joindre le serveur. Vérifiez votre connexion.' : 'Le coucou n’est pas encore disponible sur le serveur.', 'warn', 'greet');
     }
   };
   return (
@@ -585,52 +591,6 @@ export function VisitStats() {
         </div>
       )}
     </aside>
-  );
-}
-
-/** « La ferme X vous passe le coucou » : à son retour, le joueur voit qui est passé et peut rendre la visite. */
-export function GreetingsCard() {
-  const game = useGame();
-  const list = game.greetings;
-  if (!list.length || game.visiting) return null;
-  const shown = list.slice(0, 4);
-  const more = list.length - shown.length;
-  const close = () => {
-    game.greetings = [];
-    game.changed();
-  };
-  return (
-    <div class="greet-card card" role="status">
-      <div class="greet-head">
-        <b>{list.length > 1 ? 'Des voisins sont passés !' : 'Un voisin est passé !'}</b>
-        <button class="greet-x" onClick={close} aria-label="Fermer">
-          <Icon name="close" size={15} />
-        </button>
-      </div>
-      <ul>
-        {shown.map((g) => (
-          <li key={g.name}>
-            <span class="greet-name">
-              <b>{g.name}</b> vous passe le coucou{g.count > 1 ? ` (${g.count} fois)` : ''}
-            </span>
-            <Btn
-              kind="soft"
-              small
-              onClick={() => {
-                game.greetings = game.greetings.filter((x) => x !== g);
-                void game.visitFarm(g.name);
-              }}
-            >
-              Rendre la visite
-            </Btn>
-          </li>
-        ))}
-      </ul>
-      {more > 0 && <small>et {plural(more, 'autre ferme', 'autres fermes')}</small>}
-      <Btn kind="primary" small block onClick={close}>
-        Merci !
-      </Btn>
-    </div>
   );
 }
 

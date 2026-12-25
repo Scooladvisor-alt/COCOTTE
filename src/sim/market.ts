@@ -22,7 +22,7 @@ import {
 } from '../config/balance';
 import { BREEDS } from '../config/breeds';
 import { standLayout } from '../config/buildings';
-import { currentDay, currentHour, emit, isShopOpen, newId, notify, pick, rand, randInt, randNormal, randRange } from './core';
+import { currentDay, currentHour, emit, isShopOpen, newId, notify, ofName, pick, rand, randInt, randNormal, randRange } from './core';
 import { addXp, earn, farmLevel, fmtMoney, spend } from './economy';
 import { oldestLot, takeFromStorage } from './eggs';
 import { eggsPerDayOf } from './hens';
@@ -222,7 +222,7 @@ function serveCustomer(s: GameState, c: Customer) {
     c.mood = 'happy';
     c.bought = (c.bought ?? 0) + 1;
     emit(s, { kind: 'sale', amount: price, qty: 1, ...saleSpot(s), channel: 'etal' });
-    notify(s, `Un client repart avec un œuf d’or : +${fmtMoney(price)} !`, 'good', '✨');
+    notify(s, `Un client repart avec un œuf d’or : +${fmtMoney(price)} !`, 'good', { egg: 'or' });
   }
   emit(s, { kind: 'customerMood', customerId: c.id, mood: c.mood });
 }
@@ -499,7 +499,7 @@ export function cancelOrder(s: GameState, id: number) {
   if (!o || o.status !== 'active') return { ok: false, reason: 'Commande introuvable.' };
   s.orders.splice(s.orders.indexOf(o), 1);
   rep(s, REPUTATION.orderCancelled);
-  notify(s, `Commande de ${o.client} annulée : le client est prévenu.`, 'info', '📦');
+  notify(s, `Commande ${ofName(o.client)} annulée : le client est prévenu.`, 'info', 'order');
   return { ok: true };
 }
 
@@ -524,7 +524,7 @@ export function checkOrdersReady(s: GameState) {
   for (const o of s.orders) {
     if (o.status !== 'active') continue;
     const ok = canDeliver(s, o);
-    if (ok && !o.ready) notify(s, `Commande ${o.client} prête : ${o.qty} œufs ${EGG_TYPES[o.type].short.toLowerCase()} en stock, vous pouvez livrer.`, 'good', '📦', { kind: 'deliverOrder', id: o.id, label: 'Livrer' });
+    if (ok && !o.ready) notify(s, `Commande ${o.client} prête : ${o.qty} ${EGG_TYPES[o.type].many} en stock, vous pouvez livrer.`, 'good', 'order', { kind: 'deliverOrder', id: o.id, label: 'Livrer' });
     o.ready = ok;
   }
 }
@@ -534,7 +534,7 @@ export function deliverOrder(s: GameState, id: number, auto = false) {
   if (!o || o.status !== 'active') return { ok: false, reason: 'Commande introuvable.' };
   const taken = takeFromStorage(s, o.type, o.qty, o.minGrade);
   if (!taken) {
-    return { ok: false, reason: `Stock insuffisant : ${storedCount(s, o.type, o.minGrade)} / ${o.qty} ${EGG_TYPES[o.type].name.toLowerCase()}s (${GRADES[o.minGrade].name} ou mieux).` };
+    return { ok: false, reason: `Stock insuffisant : ${storedCount(s, o.type, o.minGrade)} / ${o.qty} ${EGG_TYPES[o.type].many} (${GRADES[o.minGrade].name} ou mieux).` };
   }
   o.status = 'done';
   const amount = o.qty * o.unitPrice;
@@ -588,7 +588,7 @@ export function acceptContract(s: GameState, id: number) {
   const c = s.contracts.find((x) => x.id === id);
   if (!c || c.status !== 'offer') return { ok: false, reason: 'Offre introuvable.' };
   if (s.contracts.filter((x) => x.status === 'active').length >= maxContracts(s))
-    return { ok: false, reason: `Votre niveau permet ${maxContracts(s)} contrat(s) simultané(s).` };
+    return { ok: false, reason: `Votre niveau permet ${maxContracts(s)} contrat${maxContracts(s) > 1 ? 's' : ''} à la fois.` };
   c.status = 'active';
   return { ok: true };
 }
@@ -605,7 +605,7 @@ export function deliverContractNow(s: GameState, id: number) {
   const c = s.contracts.find((x) => x.id === id);
   if (!c || c.status !== 'active') return { ok: false, reason: 'Contrat introuvable.' };
   if (c.lastDay === currentDay(s)) return { ok: false, reason: 'La livraison du jour est déjà faite.' };
-  if (storedCount(s, c.type) < c.qtyPerDay) return { ok: false, reason: `Stock insuffisant : ${storedCount(s, c.type)} / ${c.qtyPerDay} ${EGG_TYPES[c.type].name.toLowerCase()}s.` };
+  if (storedCount(s, c.type) < c.qtyPerDay) return { ok: false, reason: `Stock insuffisant : ${storedCount(s, c.type)} / ${c.qtyPerDay} ${EGG_TYPES[c.type].many}.` };
   deliverContractDay(s, c);
   return { ok: true };
 }
@@ -618,7 +618,7 @@ export function cancelContract(s: GameState, id: number) {
   spend(s, penalty, 'penalites', `Résiliation ${c.client}`, true);
   rep(s, REPUTATION.contractCancelled);
   s.contracts.splice(s.contracts.indexOf(c), 1);
-  notify(s, `Contrat ${c.client} résilié (pénalité ${fmtMoney(penalty)}).`, 'warn', '📝');
+  notify(s, `Contrat ${c.client} résilié (pénalité ${fmtMoney(penalty)}).`, 'warn', 'contract');
   return { ok: true };
 }
 
@@ -658,7 +658,7 @@ export function deliverContracts(s: GameState) {
       spend(s, penalty, 'penalites', `Pénalité ${c.client}`, true);
       c.missed++;
       rep(s, REPUTATION.contractMiss);
-      notify(s, `Contrat ${c.client} : ${missing} œufs manquants, pénalité ${(penalty / 100).toFixed(2).replace('.', ',')} €`, 'bad', '📉');
+      notify(s, `Contrat ${c.client} : ${missing} œufs manquants, pénalité ${(penalty / 100).toFixed(2).replace('.', ',')} €`, 'bad', 'contract');
     } else {
       rep(s, REPUTATION.contractDay);
     }
@@ -672,7 +672,7 @@ function finishContract(s: GameState, c: Contract) {
   c.status = 'done';
   s.stats.contractsCompleted++;
   addXp(s, 20);
-  notify(s, `Contrat ${c.client} terminé ! ${c.delivered} œufs livrés.`, 'good', '🤝');
+  notify(s, `Contrat ${c.client} terminé ! ${c.delivered} œufs livrés.`, 'good', 'contract');
 }
 
 /** Expirations et rafraîchissement journaliers. */
@@ -697,7 +697,7 @@ export function marketNewDay(s: GameState) {
       o.status = 'failed';
       s.stats.ordersFailed++;
       rep(s, REPUTATION.orderFailed);
-      notify(s, `Commande de ${o.client} non livrée à temps : réputation en baisse.`, 'bad', '📦');
+      notify(s, `Commande ${ofName(o.client)} non livrée à temps : réputation en baisse.`, 'bad', 'order');
     }
   }
   s.orders = s.orders.filter((o) => (o.status === 'offer' && o.offerUntilDay >= day) || o.status === 'active');
@@ -727,7 +727,7 @@ export function sellLegendEggs(s: GameState, n = s.legendEggs ?? 0): { ok: boole
   const amount = n * phoenixEggValue();
   earn(s, amount, 'reventes', n > 1 ? `${n} œufs légendaires (collectionneur)` : 'Œuf légendaire (collectionneur)');
   emit(s, { kind: 'sale', amount, qty: n, ...saleSpot(s), channel: 'reventes' });
-  notify(s, `Le collectionneur vous achète ${n > 1 ? `${n} œufs légendaires` : 'un œuf légendaire'} : +${fmtMoney(amount)} !`, 'good', '✨');
+  notify(s, `Le collectionneur vous achète ${n > 1 ? `${n} œufs légendaires` : 'un œuf légendaire'} : +${fmtMoney(amount)} !`, 'good', { egg: 'phenix' });
   return { ok: true };
 }
 
@@ -742,6 +742,6 @@ export function sellGoldEggs(s: GameState, n = s.goldEggs ?? 0): { ok: boolean; 
   earn(s, amount, 'reventes', n > 1 ? `${n} œufs d’or (collectionneur)` : 'Œuf d’or (collectionneur)');
   emit(s, { kind: 'sale', amount, qty: n, ...saleSpot(s), channel: 'reventes' });
   addXp(s, 5 * n);
-  notify(s, `Le collectionneur vous achète ${n > 1 ? `${n} œufs d’or` : 'un œuf d’or'} : +${fmtMoney(amount)} !`, 'good', '✨');
+  notify(s, `Le collectionneur vous achète ${n > 1 ? `${n} œufs d’or` : 'un œuf d’or'} : +${fmtMoney(amount)} !`, 'good', { egg: 'or' });
   return { ok: true };
 }

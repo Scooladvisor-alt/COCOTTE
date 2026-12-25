@@ -1,7 +1,7 @@
 // Briques de base : hasard déterministe, horloge, grille et caches de navigation.
 import { GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, TIME, TRUCK_BAY, WORLD } from '../config/balance';
 import { BUILDINGS, sizeOf, solidCell } from '../config/buildings';
-import type { Building, BuildingType, GameEvent, GameState, NotifyAction } from './types';
+import type { Building, BuildingType, GameEvent, GameState, Hen, NotifyAction, Subject, Worker } from './types';
 
 // ------------------------------------------------------------- Hasard ----
 /** Mulberry32 : générateur déterministe dont l'état est sauvegardé avec la partie. */
@@ -69,9 +69,17 @@ export function drainEvents(s: GameState): GameEvent[] {
   eventQueues.set(s, []);
   return q;
 }
-export function notify(s: GameState, text: string, tone: 'info' | 'good' | 'warn' | 'bad' = 'info', icon?: string, action?: NotifyAction) {
-  emit(s, { kind: 'notify', text, tone, icon, action });
+/** `about` : ce dont parle le message, montré en photo sur la notification. */
+export function notify(s: GameState, text: string, tone: 'info' | 'good' | 'warn' | 'bad' = 'info', about?: Subject, action?: NotifyAction) {
+  emit(s, { kind: 'notify', text, tone, about, action });
 }
+/** « de » et « à » devant le nom d'un client : d'Auberge…, des Amis…, aux Amis… */
+export const ofName = (n: string) => (n.startsWith('Les ') ? `des ${n.slice(4)}` : /^[aâeéèêiîoôuhy]/i.test(n) ? `d’${n}` : `de ${n}`);
+export const toName = (n: string) => (n.startsWith('Les ') ? `aux ${n.slice(4)}` : `à ${n}`);
+/** Sujet d'un message : cette volaille, ce salarié, ce bâtiment, tels qu'ils sont en ce moment. */
+export const birdOf = ({ breed, rooster, young, skin, black, golden, legendary }: Hen): Subject => ({ bird: { breed, rooster, young, skin, black, golden, legendary } });
+export const crewOf = ({ role, look, name }: Worker): Subject => ({ worker: { role, look, name } });
+export const houseOf = ({ type, level }: Building): Subject => ({ building: type, level });
 
 // -------------------------------------------------------------- Grille ----
 // la grille commence en z = GRID_Z0 (négatif : la ferme s'étend au nord de la route)

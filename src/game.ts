@@ -28,7 +28,7 @@ import { REWARDED_ADS, loadAds, showRewardedAd } from './ads';
 import { startMarketWatch } from './markets';
 import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
-import type { ActionResult, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult } from './sim/types';
+import type { ActionResult, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
 
 export type Selection =
   | { kind: 'hen'; id: number }
@@ -65,7 +65,8 @@ export interface Toast {
   id: number;
   text: string;
   tone: 'info' | 'good' | 'warn' | 'bad';
-  icon?: string;
+  /** Ce dont parle le message : sa photo s'affiche sur la notification. */
+  about?: Subject;
   born: number;
   /** Même message reçu plusieurs fois : affiché une seule fois avec « ×N ». */
   count: number;
@@ -137,7 +138,7 @@ export class Game {
   constructor(container: HTMLElement, state: GameState) {
     this.state = state;
     this.renderer = new FarmRenderer(container);
-    this.renderer.onWildlife = (text) => this.toast(text, 'info', '🦌');
+    this.renderer.onWildlife = (text, who) => this.toast(text, 'info', who);
     sound.enabled = state.settings.sound;
     music.enabled = state.settings.music;
     music.setVolume(state.settings.musicVolume);
@@ -227,7 +228,7 @@ export class Game {
     const parts = [`${sum.eggsLaid || 'aucun'} œuf${sum.eggsLaid > 1 ? 's' : ''} pondu${sum.eggsLaid > 1 ? 's' : ''}`];
     if (sum.hatched) parts.push(`${sum.hatched} poussin${sum.hatched > 1 ? 's' : ''} né${sum.hatched > 1 ? 's' : ''}`);
     if (sum.hensLost) parts.push(`${sum.hensLost} poule${sum.hensLost > 1 ? 's' : ''} perdue${sum.hensLost > 1 ? 's' : ''}`);
-    this.toast(`Bonjour ! La nuit est passée : ${parts.join(' · ')}.`, sum.hensLost ? 'warn' : 'good');
+    this.toast(`Bonjour ! La nuit est passée : ${parts.join(', ')}.`, sum.hensLost ? 'warn' : 'good', { bird: { breed: 'rousse', rooster: true } });
     this.save();
     this.changed();
   }
@@ -263,7 +264,7 @@ export class Game {
         this.changed();
       }, SHIP_MS);
       this.changed();
-    } else this.toast(`Commande ${e.client} livrée : ${e.qty} œufs ${EGG_TYPES[e.type].short.toLowerCase()}, +${fmtMoney(e.amount)}.`, 'good', '📦');
+    } else this.toast(`Commande ${e.client} livrée : ${e.qty} ${EGG_TYPES[e.type].many}, +${fmtMoney(e.amount)}.`, 'good', 'order');
   }
 
   /** Page d'accueil : la ferme vitrine vit derrière le titre, la caméra dérive lentement au-dessus. */
@@ -304,12 +305,18 @@ export class Game {
 
   /**
    * Recentre la vue sur la ferme. Sur un téléphone à l'horizontale, l'écran est bas : on recule un
-   * peu et on vise plus haut, pour voir les bâtiments plutôt que la route.
+   * peu et on vise plus haut, pour voir les bâtiments plutôt que la route. Sur grand écran, la ferme
+   * se place au milieu de ce que le tableau de bord (à gauche) et le menu (à droite) laissent voir.
    */
   goHome(resetZoom = false) {
     const short = window.innerHeight <= 540 && window.innerWidth > window.innerHeight;
     if (resetZoom) this.renderer.zoom = short ? 1.15 : 1.35;
-    this.renderer.focusOn(short ? 13 : 15, short ? 23 : 25.5);
+    const R = this.renderer;
+    R.focusOn(short ? 13 : 15, short ? 23 : 25.5);
+    if (window.innerWidth <= 820 || short) return;
+    const right = new THREE_V(1, 0, 0).applyQuaternion(R.camera.quaternion).setY(0).normalize();
+    const shift = (100 / window.innerHeight) * (R.viewHeight / R.zoom);
+    R.focusOn(R.target.x - right.x * shift, R.target.z - right.z * shift);
   }
 
   start() {
@@ -542,7 +549,7 @@ export class Game {
     void this.checkGreetings();
   }
 
-  toast(text: string, tone: Toast['tone'] = 'info', icon?: string, action?: NotifyAction) {
+  toast(text: string, tone: Toast['tone'] = 'info', about?: Subject, action?: NotifyAction) {
     const now = performance.now();
     const dup = this.toasts.find((t) => t.text === text);
     if (dup) {
@@ -553,7 +560,7 @@ export class Game {
       this.changed();
       return;
     }
-    this.toasts.push({ id: this.toastId++, text, tone, icon, born: now, count: 1, action });
+    this.toasts.push({ id: this.toastId++, text, tone, about, born: now, count: 1, action });
     // au-delà de 6 en attente, on oublie d'abord les plus anciennes informations (les alertes restent)
     while (this.toasts.length > 6) {
       const i = this.toasts.findIndex((t) => t.tone === 'info' || t.tone === 'good');
@@ -576,6 +583,13 @@ export class Game {
     this.changed();
   }
 
+  /** Le joueur l'a dépliée pour la lire : elle reste encore tout son temps. */
+  holdToast(id: number) {
+    const t = this.toasts.find((x) => x.id === id);
+    if (t) t.born = performance.now();
+    this.changed();
+  }
+
   /** Exécute une action joueur et donne un retour immédiat. */
   act(fn: () => ActionResult, okSound: Parameters<typeof sound.play>[0] = 'click'): boolean {
     sound.unlock();
@@ -583,7 +597,7 @@ export class Game {
     if (this.visiting) return false;
     const r = fn();
     if (!r.ok) {
-      if (r.reason) this.toast(r.reason, 'warn');
+      if (r.reason) this.toast(r.reason, 'warn', r.reason.startsWith('Fonds insuffisants') ? 'money' : undefined);
       sound.play('error');
     } else sound.play(okSound);
     this.changed();
@@ -615,9 +629,9 @@ export class Game {
         break;
       case 'boost':
         if (e.state === 'ready') {
-          this.toast('Trois minutes en vitesse ×2 vous sont offertes. Utilisez-les quand vous voulez, en une ou plusieurs fois.', 'good', undefined, { kind: 'startBoost', id: 0, label: 'Lancer' });
+          this.toast('Trois minutes en vitesse ×2 offertes ! Utilisez-les quand vous voulez, en une ou plusieurs fois.', 'good', 'boost', { kind: 'startBoost', id: 0, label: 'Lancer' });
           sound.play('level');
-        } else this.toast('Votre temps ×2 est écoulé, retour à la vitesse normale. Le prochain sera offert dans une dizaine de minutes.', 'info');
+        } else this.toast('Votre temps ×2 est écoulé, retour à la vitesse normale. Le prochain sera offert dans une dizaine de minutes.', 'info', 'boost');
         break;
       case 'money':
         R.labels.float(e.x, 1, e.z, `+${fmtMoney(e.amount)}`, 'money');
@@ -668,17 +682,17 @@ export class Game {
         sound.play('level');
         break;
       case 'mission':
-        this.toast(`Mission accomplie : ${e.title}`, 'good');
+        this.toast(`Mission accomplie : ${e.title}${e.money ? `, +${fmtMoney(e.money)}` : ''}.`, 'good', 'mission');
         sound.play('level');
         break;
       case 'notify':
-        this.toast(e.text, e.tone, e.icon, e.action);
+        this.toast(e.text, e.tone, e.about, e.action);
         break;
       case 'predatorSpawn': {
         sound.play(e.species === 'hawk' ? 'screech' : 'alarm');
         if (e.species !== 'hawk') sound.play('squawk');
         // le joueur doit pouvoir réagir : on repasse en vitesse normale
-        if (this.state.settings.predatorSlowdown && boostOn(this.state) && !this.visiting) this.toast('Attaque ! Le temps repasse en vitesse normale, votre ×2 attend la fin de l’attaque.', 'warn');
+        if (this.state.settings.predatorSlowdown && boostOn(this.state) && !this.visiting) this.toast('Attaque ! Le temps repasse en vitesse normale, votre ×2 attend la fin de l’attaque.', 'warn', 'boost');
         break;
       }
       case 'shot': {
@@ -1035,7 +1049,7 @@ export class Game {
     this.ghost = null;
     this.ghostAt = null;
     if (moveId !== undefined) this.renderer.hideBuilding(moveId, true);
-    this.toast(moveId !== undefined ? 'Choisissez le nouvel emplacement (R pour pivoter, Échap pour annuler)' : 'Cliquez sur votre terrain pour construire (R pour pivoter, Échap pour annuler)', 'info');
+    this.toast(moveId !== undefined ? 'Choisissez le nouvel emplacement (R pour pivoter, Échap pour annuler)' : 'Cliquez sur votre terrain pour construire (R pour pivoter, Échap pour annuler)', 'info', { building: type, level: (moveId !== undefined && getBuilding(this.state, moveId)?.level) || 1 });
     this.changed();
   }
 
@@ -1250,7 +1264,7 @@ export class Game {
   watchAd() {
     if (!REWARDED_ADS || this.adBusy) return;
     const wait = A.adCooldownLeft(this.state);
-    if (wait > 0) return this.toast(`Prochaine publicité dans ${Math.ceil(wait / 1000)} s.`, 'info', '⏳');
+    if (wait > 0) return this.toast(`Prochaine publicité dans ${Math.ceil(wait / 1000)} s.`, 'info');
     this.adBusy = true;
     this.changed();
     const speed = chosenSpeed(this.state);
@@ -1269,12 +1283,12 @@ export class Game {
         sound.enabled = soundOn;
       },
       onReward: () => {
-        if (this.act(() => A.rewardAd(this.state), 'coin')) this.toast('Merci ! +1 000 € dans la caisse.', 'good', '🎁');
+        if (this.act(() => A.rewardAd(this.state), 'coin')) this.toast('Merci ! +1 000 € dans la caisse.', 'good', 'money');
       },
       onDone: (o) => {
         this.adBusy = false;
-        if (o === 'dismissed') this.toast('Publicité interrompue : pas de récompense.', 'info', '📺');
-        else if (o === 'unavailable') this.toast('Aucune publicité disponible pour le moment. Réessayez plus tard.', 'info', '📺');
+        if (o === 'dismissed') this.toast('Publicité interrompue : pas de récompense.', 'info');
+        else if (o === 'unavailable') this.toast('Aucune publicité disponible pour le moment. Réessayez plus tard.', 'info');
         this.changed();
       },
     });
@@ -1286,7 +1300,7 @@ export class Game {
     // plus de temps ×2 : on dit quand le prochain arrive
     if (v === BOOST.speed && s.boost.left <= 0) {
       const min = Math.max(1, Math.ceil(s.boost.wait / 60));
-      this.toast(s.tutorial.done ? `Plus de temps ×2 pour le moment. Le prochain sera offert dans ${min} minute${min > 1 ? 's' : ''} de jeu.` : 'Le temps ×2 vous sera offert après la prise en main.', 'info');
+      this.toast(s.tutorial.done ? `Plus de temps ×2 pour le moment. Le prochain sera offert dans ${min} minute${min > 1 ? 's' : ''} de jeu.` : 'Le temps ×2 vous sera offert après la prise en main.', 'info', 'boost');
       return;
     }
     A.setSpeed(s, v);

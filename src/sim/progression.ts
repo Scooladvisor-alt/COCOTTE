@@ -36,7 +36,7 @@ export function checkMissions(s: GameState) {
     s.missionsDone.push(m.id);
     if (m.money > 0) earn(s, m.money, 'primes', `Prime : ${m.title}`);
     addXp(s, m.xp);
-    emit(s, { kind: 'mission', id: m.id, title: m.title });
+    emit(s, { kind: 'mission', id: m.id, title: m.title, money: m.money });
   }
 }
 
@@ -74,7 +74,7 @@ export function unlocksAt(level: number): string[] {
 
 export function announceLevel(s: GameState, level: number) {
   const list = unlocksAt(level);
-  notify(s, `Niveau ${level} atteint !${list.length ? ' Nouveautés : ' + list.slice(0, 3).join(', ') : ''}`, 'good', '⭐');
+  notify(s, `Niveau ${level} atteint !${list.length ? ' Nouveautés : ' + list.slice(0, 3).join(', ') : ''}`, 'good', 'level');
 }
 
 export function isUnlocked(s: GameState, feature: keyof typeof UNLOCKS) {

@@ -30,7 +30,7 @@ export function buyDog(s: GameState): ActionResult {
   s.dog = { name: pick(s, DOG.names), x: HOUSE_DOG[0], z: HOUSE_DOG[1], heading: 0.6, act: 'sit', t: 1.5, path: [], spd: 0, boughtDay: currentDay(s) };
   emit(s, { kind: 'purchase', amount: DOG.price, label: 'Chien de garde' });
   emit(s, { kind: 'dogBark', x: s.dog.x, z: s.dog.z });
-  notify(s, `${s.dog.name} monte la garde autour de l’enclos : renards et buses vont se faire rares.`, 'good', '🐕');
+  notify(s, `${s.dog.name} monte la garde autour de l’enclos : renards et buses vont se faire rares.`, 'good', 'dog');
   return { ok: true };
 }
 
@@ -266,7 +266,7 @@ export function updateDog(s: GameState, dt: number) {
     }
     // même à travers le grillage, ses aboiements font détaler le prédateur
     if (Math.hypot(prey.x - d.x, prey.z - d.z) < DOG.scare && scarePredator(s, prey))
-      notify(s, `${d.name} a fait fuir ${PREDATOR_INFO[prey.species].the} ! Bon chien !`, 'good', '🐕');
+      notify(s, `${d.name} a fait fuir ${PREDATOR_INFO[prey.species].the} ! Bon chien !`, 'good', 'dog');
     return;
   }
   if (d.act === 'chase') {

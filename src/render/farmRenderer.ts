@@ -377,7 +377,7 @@ export class FarmRenderer {
   private wildlife!: Wildlife;
   private truck!: DeliveryTruck;
   /** Annonce d'un passage d'animaux sauvages (branchée par le jeu sur ses notifications). */
-  onWildlife: ((text: string) => void) | null = null;
+  onWildlife: ((text: string, who: 'boar' | 'deer') => void) | null = null;
   private ghostKey = '';
   private ghostTiles: THREE.Mesh;
   private time = 0;
@@ -500,7 +500,7 @@ export class FarmRenderer {
     // (autour des parcelles, c'est le sol d'un seul tenant de la campagne : voir countryside.ts)
     this.street = buildStreet(this.scene);
     this.truck = buildDeliveryTruck(this.street, this.scene);
-    this.wildlife = buildWildlife(this.scene, (text) => this.onWildlife?.(text));
+    this.wildlife = buildWildlife(this.scene, (text, who) => this.onWildlife?.(text, who));
     // allée de la maison jusqu'au trottoir, chemin de ferme le long de la clôture jusqu'au portail
     const statics: THREE.BufferGeometry[] = [];
     statics.push(box(HALL_COURT.x1 - HALL_COURT.x0, 0.04, HALL_COURT.z1 - HALL_COURT.z0, 0xe7dcc6, [(HALL_COURT.x0 + HALL_COURT.x1) / 2, 0.025, (HALL_COURT.z0 + HALL_COURT.z1) / 2]));

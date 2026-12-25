@@ -3,7 +3,7 @@
 import { BIRD_ORDERS, PETSHOP, WORKER_SKILLS, FRESHNESS, TIME, GRAIN_SACKS, GRID_H, GRID_W, PREDATORS, WORLD, clamp, gradeOf, sackPrice } from '../config/balance';
 import { sizeOf, standLayout, HALL_ALLEY, HALL_DOOR } from '../config/buildings';
 import { ROLES, STAFF, WORKER_NAMES } from '../config/staff';
-import { buildingCenter, canStand, cellIndex, coopDoor, cellX, cellZ, crossesFence, currentDay, facadeHeading, frontOf, nestFronts, currentHour, emit, inGrid, isWalkable, nearestWalkable, newId, notify, pick, planPath, rand, randRange, rt, isShelter, birdOf, crewOf, houseOf } from './core';
+import { buildingCenter, canStand, cellIndex, coopDoor, cellX, cellZ, crossesFence, currentDay, facadeHeading, frontOf, nestFront, currentHour, emit, inGrid, isWalkable, nearestWalkable, newId, notify, pick, planPath, rand, randRange, rt, isShelter, birdOf, crewOf, houseOf } from './core';
 import { PREDATOR_INFO, damagePredator, distanceToFarm, predatorAimY } from './predators';
 import { RAMP_FOOT, TRUCK_Z } from './deliveries';
 import { henMovable, henValue } from './hens';
@@ -322,7 +322,7 @@ function humanPath(s: GameState, fx: number, fz: number, tx: number, tz: number)
 /** Point accessible devant un bâtiment, du côté du salarié. */
 function besideBuilding(s: GameState, b: Building, w: Worker): [number, number] | null {
   if (isShelter(b)) return frontOf(b, 0.75);
-  if (b.type === 'nest') return nestSide(s, b, w);
+  if (b.type === 'nest') return nestFront(b, 0.55);
   const c = buildingCenter(b);
   const { w: bw, d: bd0 } = sizeOf(b.type, b.level, b.rot);
   let best: [number, number] | null = null;
@@ -372,13 +372,6 @@ function coopWaitPoint(s: GameState, b: Building): [number, number] {
   }
   return coopDoorPoint(b);
 }
-/** Devant un pondoir, au milieu : sur un grand pondoir, du côté praticable le plus proche du salarié. */
-function nestSide(s: GameState, b: Building, w: Worker): [number, number] {
-  const pts = nestFronts(b, 0.55);
-  const free = pts.filter(([x, z]) => canStand(s, x, z, 0.16));
-  return (free.length ? free : pts).sort((p, q) => Math.hypot(p[0] - w.x, p[1] - w.z) - Math.hypot(q[0] - w.x, q[1] - w.z))[0];
-}
-
 type CareTask = { kind: WorkerJobKind; b: Building; at: [number, number]; time: number };
 
 /**
@@ -466,7 +459,8 @@ function pickupOnTheWay(s: GameState, w: Worker) {
   if (basketCount(w) >= STAFF.basketMax) return;
   for (const b of s.buildings) {
     if (b.type !== 'nest' || b.eggIds.length === 0) continue;
-    if (nestFronts(b, 0.5).every(([fx, fz]) => Math.hypot(fx - w.x, fz - w.z) > STAFF.pickupRadius)) continue;
+    const [fx, fz] = nestFront(b, 0.5);
+    if (Math.hypot(fx - w.x, fz - w.z) > STAFF.pickupRadius) continue;
     const n = pickUp(s, w, [...b.eggIds]);
     if (n > 0) {
       w.lastPickT = s.clock.t;

@@ -777,7 +777,12 @@ export class Game {
         if (c) R.labels.float(c.x, 1.55, c.z, e.mood === 'expensive' ? 'Trop cher !' : e.mood === 'impatient' ? 'Trop d’attente !' : 'Rupture !', e.mood === 'empty' ? 'bad' : 'warn');
         break;
       }
-      case 'henGone':
+      case 'henGone': {
+        // mise en vente : elle quitte le pré, et on dit pourquoi (elle n'a pas disparu)
+        const b = e.reason === 'moved' ? this.state.petShop.birds.find((x) => x.id === e.henId) : undefined;
+        if (b) R.labels.float(b.x, 0.9, b.z, 'En vente', 'egg');
+        break;
+      }
       case 'newDay':
         break;
     }

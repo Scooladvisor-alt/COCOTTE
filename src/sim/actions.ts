@@ -4,7 +4,7 @@ import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY,
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
-import { accessFaces, buildingCenter, emit, footprint, invalidateLayout, isOwnedCell, isTwoFaced, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand, birdOf, houseOf } from './core';
+import { buildingCenter, emit, invalidateLayout, isOwnedCell, isShelter, isWalkable, lineClear, canStand, nearestWalkable, newId, notify, parcelCoords, pick, rand, birdOf, houseOf } from './core';
 import { arriveAt, birdSeed, deliverySkin, landing, parkWave, pipeSpot, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
 import { canPlace, cleaningCost, countOfType } from './buildings';
@@ -14,6 +14,7 @@ import { adoptChicks, createHen, henValue, recallHen, releaseChicks, resetHenAft
 import { addToStorage } from './eggs';
 import { freeSeats, hostedIncubators, nurseryPlan, nurseryWithSeat, seatIncubators } from './nursery';
 import { autoEnclose } from './fences';
+import { keepAtFarm, petKeep, petKeepGeese } from './petshop';
 import { adultCount, buildingsOf, coopFor, coopOccupancy, getBuilding, getHen, landCapacity, lvl, shelterType, storageFree } from './queries';
 import { makeBuilding } from './state';
 import { wildPlants } from './wild';
@@ -44,6 +45,7 @@ export function buyHen(s: GameState, breed: BreedId): ActionResult {
   if (!spend(s, def.price, 'poules', `Achat ${def.name}`)) return fail('Fonds insuffisants');
   const h = createHen(s, breed, coop, s.stats.hensBought === 0);
   s.hens.push(h);
+  keepAtFarm(s, h);
   s.stats.hensBought++;
   s.stats.boughtBreeds[breed] = (s.stats.boughtBreeds[breed] ?? 0) + 1;
   emit(s, { kind: 'henArrived', henId: h.id });
@@ -124,6 +126,7 @@ export function updateDeliveries(s: GameState, dt: number) {
   for (const d of [...s.deliveries]) {
     if (s.clock.t < d.eta) continue;
     let out = d.out ?? 0;
+    let lost = false;
     // coincé dans la circulation : on ne sort pas le tuyau avant qu'il soit garé
     if (d.late && !out && s.clock.t < d.eta + dt * 1.5 && (d.held ?? 0) < DELIVERY.maxLate) {
       d.held = (d.held ?? 0) + dt;
@@ -136,6 +139,11 @@ export function updateDeliveries(s: GameState, dt: number) {
     while (out < d.count && s.clock.t >= arriveAt(d, out)) {
       const coop = coopFor(s, d.breed) ?? s.buildings.find((b) => b.type === shelterType(d.breed)) ?? s.buildings.find((b) => b.type === 'coop');
       if (!coop) {
+        // plus aucun abri à la ferme : ce qui reste du lot est remboursé
+        const back = Math.round((henPackPrice(d.breed, d.count) * (d.count - out)) / d.count);
+        earn(s, back, 'reventes', `Remboursement : ${d.count - out} ${BREEDS[d.breed].name}`);
+        notify(s, `Plus aucun poulailler pour accueillir vos ${BREEDS[d.breed].name} : le couvoir les reprend et vous rembourse ${fmtMoney(back)}.`, 'warn', 'truck');
+        lost = true;
         out = d.count;
         break;
       }
@@ -152,6 +160,8 @@ export function updateDeliveries(s: GameState, dt: number) {
         h.actT = 8;
       }
       s.hens.push(h);
+      // (elle est pour la ferme : le vendeur de poules ne la remet pas en vente)
+      if (keepAtFarm(s, h)) d.raised = true;
       s.stats.hensBought++;
       s.stats.boughtBreeds[d.breed] = (s.stats.boughtBreeds[d.breed] ?? 0) + 1;
       emit(s, { kind: 'henArrived', henId: h.id, from: birdSeed(d, out) });
@@ -160,7 +170,7 @@ export function updateDeliveries(s: GameState, dt: number) {
     d.out = out;
     if (out >= d.count) {
       s.deliveries.splice(s.deliveries.indexOf(d), 1);
-      notify(s, `Livraison : vos ${d.count} ${BREEDS[d.breed].name} sont dans le pré.`, 'good', { bird: { breed: d.breed } });
+      if (!lost) notify(s, `Livraison : vos ${d.count} ${BREEDS[d.breed].name} sont dans le pré.${d.raised ? ` Le vendeur garde désormais ${isGoose(d.breed) ? `${petKeepGeese(s)} oies` : `${petKeep(s)} poules`} à la ferme.` : ''}`, 'good', { bird: { breed: d.breed } });
     }
   }
 }
@@ -183,6 +193,7 @@ export function buyRooster(s: GameState, breed: BreedId): ActionResult {
   if (!spend(s, price, 'poules', `Achat ${ROOSTER_TITLES[breed].toLowerCase()}`)) return fail('Fonds insuffisants');
   const h = createHen(s, breed, coop, false, { rooster: true });
   s.hens.push(h);
+  keepAtFarm(s, h);
   s.stats.roostersBought++;
   emit(s, { kind: 'henArrived', henId: h.id });
   emit(s, { kind: 'purchase', amount: price, label: ROOSTER_TITLES[breed] });
@@ -627,30 +638,19 @@ export function growSpot(s: GameState, b: { id: number; type: BuildingType; x: n
   if (cur.w === nxt.w && cur.d === nxt.d) return [b.x, b.z];
   // sur place d'abord, puis en débordant d'un côté ou de l'autre (selon x et z)
   const tries: Array<[number, number]> = [];
-  for (let dx = 0; dx <= nxt.w - cur.w; dx++) for (let dz = 0; dz <= nxt.d - cur.d; dz++) for (const j of [0, -1, 1]) tries.push(nxt.w > cur.w ? [b.x - dx, b.z - dz + j] : [b.x - dx + j, b.z - dz]);
+  for (const j of [0, -1, 1]) for (let dx = 0; dx <= nxt.w - cur.w; dx++) for (let dz = 0; dz <= nxt.d - cur.d; dz++) tries.push(nxt.w > cur.w ? [b.x - dx, b.z - dz + j] : [b.x - dx + j, b.z - dz]);
   tries.push(nxt.w > cur.w ? [b.x + 1, b.z] : [b.x, b.z + 1]);
   tries.push(nxt.w > cur.w ? [b.x - (nxt.w - cur.w) - 1, b.z] : [b.x, b.z - (nxt.d - cur.d) - 1]);
-  const fits = tries.filter(([x, z]) => canPlace(s, b.type, x, z, b.id, b.level + 1, b.rot ?? 0).ok);
-  // le grand pondoir : de préférence là où ses deux rangées de nids sont accessibles
-  if (b.type === 'nest') return fits.find(([x, z]) => nestFacesFree(s, x, z, b.level + 1, b.rot, b.id) > 1) ?? fits[0] ?? null;
-  return fits[0] ?? null;
-}
-
-/** Faces d'un pondoir dont toute la rangée de cases, devant, est praticable (la place de `ignoreId` compte comme libre). */
-function nestFacesFree(s: GameState, x: number, z: number, level: number, rot = 0, ignoreId = -1) {
-  const own = getBuilding(s, ignoreId);
-  const f = own ? footprint(own) : null;
-  const free = (cx: number, cz: number) => isWalkable(s, cx + 0.5, cz + 0.5) || (!!f && cx >= f.x && cx < f.x + f.w && cz >= f.z && cz < f.z + f.d);
-  return accessFaces({ type: 'nest', x, z, level, rot }).filter((c) => c.every(([cx, cz]) => free(cx, cz))).length;
+  return tries.find(([x, z]) => canPlace(s, b.type, x, z, b.id, b.level + 1, b.rot ?? 0).ok) ?? null;
 }
 
 /**
- * Anciennes parties : le dernier niveau de pondoir passe de 2 × 1 à 3 × 2 cases. Chacun est reposé là où
+ * Très anciennes parties : le dernier niveau de pondoir passe de 2 × 1 à 3 × 1 cases. Chacun est reposé là où
  * il tient, au plus près de sa place. Si vraiment rien n'est libre, il redevient un pondoir double et
  * son amélioration est remboursée.
  */
 export function refitNests(s: GameState) {
-  const big = s.buildings.filter((b) => b.type === 'nest' && isTwoFaced(b));
+  const big = s.buildings.filter((b) => b.type === 'nest' && b.level >= 3);
   if (!big.length) return;
   const wanted = big.map((b) => b.level);
   // (le temps de chercher, chacun occupe sa place d'avant)
@@ -683,7 +683,7 @@ export function refitNests(s: GameState) {
   }
   relocateGroundEggs(s);
   resetHenAfterLayout(s);
-  notify(s, 'Vos pondoirs à rouleau deviennent de grands pondoirs : 3 × 2 cases, des nids des deux côtés, 10 poules à la fois.', 'good', { building: 'nest', level: Math.max(...wanted) });
+  notify(s, 'Vos pondoirs à rouleau s’allongent d’une case : six nids, et les poules y pondent plus vite.', 'good', { building: 'nest', level: Math.max(...wanted) });
   if (refunded) notify(s, `${refunded} pondoir${refunded > 1 ? 's' : ''} sans la place de s’agrandir : l’amélioration est remboursée, vous pourrez la refaire quand vous voudrez.`, 'info', { building: 'nest', level: 2 });
 }
 

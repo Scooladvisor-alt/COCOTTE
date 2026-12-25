@@ -8,7 +8,7 @@ import { nurseryGateOpen } from '../sim/hens';
 import { gameSpeed } from '../sim/boost';
 import { feedPose, type FeedPose } from '../sim/feeding';
 import { vaultOf } from '../sim/vault';
-import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter, isTwoFaced, parcelCenter, parcelCoords, parcelKeyOfCell, rt, toLocal } from '../sim/core';
+import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter, parcelCenter, parcelCoords, parcelKeyOfCell, rt, toLocal } from '../sim/core';
 import { lvl } from '../sim/queries';
 import { rtHen } from '../sim/hens';
 import { simAlpha } from '../sim/simulation';
@@ -184,8 +184,8 @@ const COOP_DOORS: Record<number, { door: number; sill: number; foot: number }> =
     2: { door: 1.61, sill: 0.28, foot: 2.1 },
     3: { door: 1.67, sill: 0.18, foot: 2.12 },
     4: { door: 1.77, sill: 0.12, foot: 2.17 },
-    5: { door: 2.21, sill: 0.12, foot: 2.62 },
-    6: { door: 2.67, sill: 0.12, foot: 3.1 },
+    5: { door: 1.77, sill: 0.12, foot: 2.17 },
+    6: { door: 1.77, sill: 0.12, foot: 2.17 },
     // modèles dessinés à l'échelle 1, agrandis COOP_SCALE fois
   }).map(([k, d]) => [k, { door: d.door * COOP_SCALE, sill: d.sill * COOP_SCALE, foot: d.foot * COOP_SCALE }]),
 );
@@ -198,7 +198,7 @@ const FEED_POSES: Record<FeedPose, { body: number; head: number }> = { mid: { bo
 const GOOSE_DOORS: Record<number, { door: number; sill: number; foot: number }> = {
   1: { door: 2.45, sill: 0.03, foot: 2.75 },
   2: { door: 2.45, sill: 0.03, foot: 2.75 },
-  3: { door: 3.45, sill: 0.03, foot: 3.75 },
+  3: { door: 2.45, sill: 0.03, foot: 2.75 },
 };
 /**
  * Décalage du coin du modèle pivoté de rot quarts de tour (rotation autour de son coin
@@ -282,8 +282,8 @@ const smooth = (k: number) => {
 function nestPassage(b: Building, x: number, z: number) {
   const { d } = sizeOf('nest', b.level);
   const lz = toLocal(b, x, z)[1];
-  // distance au creux du nid, vers l'allée de sa rangée
-  const out = isTwoFaced(b) && lz < d / 2 ? 0.5 - lz : lz - (d - 0.5);
+  // distance au creux du nid, vers l'allée
+  const out = lz - (d - 0.5);
   const y = out > 0.4 ? NEST_HOP * smooth((0.82 - out) / 0.3) : NEST_Y + (NEST_HOP - NEST_Y) * smooth((out - 0.05) / 0.3);
   return { y, tuck: smooth((0.78 - out) / 0.2), duck: smooth((0.62 - out) / 0.16) * smooth((out - 0.02) / 0.12) };
 }
@@ -2330,11 +2330,8 @@ export class FarmRenderer {
       // œuf d'un pondoir : il part de sa place dans le nid et passe par-dessus le rebord
       const b = nest;
       const bv = nv;
-      // (d'un grand pondoir, un œuf de la rangée devant laquelle il se tient)
       const { w: nw, d: nd } = sizeOf('nest', b.level);
-      const back = nd > 1 && toLocal(b, r.x, r.z)[1] < nd / 2;
-      const last = Math.min(bv.eggSlots.length - 1, b.eggIds.length);
-      const slot = bv.eggSlots.slice(0, last + 1).reverse().find((q) => nd === 1 || q.z < nd / 2 === back) ?? bv.eggSlots.find((q) => q.z < nd / 2 === back) ?? bv.eggSlots[last];
+      const slot = bv.eggSlots[Math.min(bv.eggSlots.length - 1, b.eggIds.length)];
       if (!bv || !slot) return;
       scale = 1;
       bv.group.updateMatrixWorld(true);
@@ -2343,7 +2340,7 @@ export class FarmRenderer {
       bv.group.getWorldQuaternion(q0);
       q0.premultiply(inv);
       // il passe par l'ouverture du nid, au-dessus du rebord et du perchoir (il ne les traverse pas)
-      arc = new THREE.Vector3((slot.x + nw / 2) / 2, 0.85, back ? 0.1 : nd - 0.1);
+      arc = new THREE.Vector3((slot.x + nw / 2) / 2, 0.85, nd - 0.1);
       bv.group.localToWorld(arc);
       v.root.worldToLocal(arc);
     } else return;

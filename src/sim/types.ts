@@ -86,6 +86,8 @@ export interface Hen {
   coopId: number;
   sick: boolean;
   dayBought: number;
+  /** Jour où le joueur l'a achetée (ou reprise de la vente) : elle est pour la ferme, le vendeur n'y touche pas. */
+  kept?: number;
   // --- comportement (positions en unités monde, 1 = une case) ---
   x: number;
   z: number;
@@ -457,6 +459,8 @@ export interface Delivery {
   out?: number;
   /** Départ du camion (tout le convoi repart ensemble). */
   leave?: number;
+  /** Le vendeur en garde davantage à la ferme depuis cette livraison (dit au joueur à la fin). */
+  raised?: boolean;
 }
 
 /** Bouton proposé dans une notification (ex. : livrer une commande dont le stock est prêt). */
@@ -760,6 +764,8 @@ export interface GameState {
     restock?: boolean;
     /** Poules qu'il laisse toujours à la ferme. */
     keep?: number;
+    /** De même pour les oies. */
+    keepGeese?: number;
     /** La sorte de volaille qu'il met en vente d'abord (ou seule, en mode automatique). */
     priority?: { breed: BreedId; male: boolean };
     /** L'option achetée, et si elle est en marche : il gère seul la vente de cette race, commandes et camions compris. */

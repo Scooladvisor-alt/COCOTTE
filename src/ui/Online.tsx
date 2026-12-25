@@ -593,26 +593,3 @@ export function VisitStats() {
     </aside>
   );
 }
-
-/** Barre d'outils réduite du visiteur : classement, zoom, recentrage. */
-export function VisitDock() {
-  const game = useGame();
-  return (
-    <nav class="dock card visit-dock">
-      <button class={game.panel === 'ranking' ? 'on' : ''} title="Classement" onClick={() => game.openPanel('ranking')}>
-        <Icon name="trophy" size={20} />
-        <span>Classement</span>
-      </button>
-      <div class="dock-sep" />
-      <button title="Zoom avant" onClick={() => game.renderer.setZoom(game.renderer.zoom * 1.25)}>
-        <Icon name="zoomin" size={18} />
-      </button>
-      <button title="Zoom arrière" onClick={() => game.renderer.setZoom(game.renderer.zoom / 1.25)}>
-        <Icon name="zoomout" size={18} />
-      </button>
-      <button title="Recentrer sur la ferme" onClick={() => game.goHome()}>
-        <Icon name="home" size={18} />
-      </button>
-    </nav>
-  );
-}

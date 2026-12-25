@@ -397,51 +397,6 @@ textarea {
   border: none;
 }
 
-/* --------------------------------------------------------------- Dock ---- */
-.dock {
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  gap: 4px;
-}
-.dock button {
-  position: relative;
-  border: none;
-  background: transparent;
-  width: 62px;
-  padding: 7px 2px 5px;
-  border-radius: 12px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  color: var(--ink2);
-}
-.dock button span {
-  font-size: 11px;
-  font-weight: 700;
-}
-.dock button:hover {
-  background: #f4f1ea;
-}
-.dock button.on {
-  background: var(--blue-soft);
-  color: var(--blue-d);
-}
-.dock-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 4px 6px;
-}
-.dock button:not(:has(span)) {
-  padding: 7px 2px;
-}
-
 /* ------------------------------------------------------------ Tracker ---- */
 .tracker {
   position: absolute;
@@ -1867,19 +1822,6 @@ kbd {
     height: 44px;
   }
   .mini-btns .icon-btn:first-child {
-    display: none;
-  }
-  .dock {
-    top: auto;
-    bottom: 16px;
-    right: 16px;
-    left: 16px;
-    transform: none;
-    flex-direction: row;
-    justify-content: space-around;
-  }
-  .dock-sep,
-  .dock button:not(:has(span)) {
     display: none;
   }
   .tracker {
@@ -5914,34 +5856,13 @@ img.pi {
   }
 }
 
-/* ------------------------------------------- Fiche à droite, menu en colonne d'icônes ---- */
-/* La fiche d'un élément cliqué s'ouvre à droite ; le menu se réduit à une fine colonne
-   d'icônes (sans libellés ni zoom) collée au bord : il reste accessible en un clic. */
-.dock {
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), padding 0.28s ease;
-}
+/* ------------------------------------------- Fiche à droite, à côté du menu (dock.css) ---- */
 @media (min-width: 821px), (orientation: landscape) and (max-height: 540px) {
   .inspector {
     right: 80px;
     width: 340px;
     max-height: calc(100% - 100px);
     animation: inspIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  #ui:has(.inspector) .dock {
-    padding: 5px;
-  }
-  #ui:has(.inspector) .dock button {
-    width: 42px;
-    padding: 9px 2px;
-  }
-  #ui:has(.inspector) .dock button span,
-  #ui:has(.inspector) .dock-sep,
-  #ui:has(.inspector) .dock button:not(:has(span)) {
-    display: none;
-  }
-  #ui:has(.inspector) .dock .badge {
-    top: 2px;
-    right: 2px;
   }
 }
 @keyframes inspIn {
@@ -6278,30 +6199,6 @@ body {
   .mini-btns .icon-btn {
     width: 42px;
     height: 42px;
-  }
-  /* menu : colonne d'icônes à droite, de haut en bas, grandes cibles */
-  .dock {
-    right: var(--sr);
-    top: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    transform: none;
-    justify-content: center;
-    padding: 4px;
-    gap: 2px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  .dock button {
-    width: 52px;
-    padding: 6px 2px 4px;
-  }
-  .dock button span {
-    font-size: 9.5px;
-  }
-  /* zoom : on pince l'écran (le bouton « maison » reste) */
-  .dock-sep + button,
-  .dock-sep + button + button {
-    display: none !important;
   }
   /* fiche d'un élément : colonne à droite, toute la hauteur */
   .inspector {
@@ -7384,27 +7281,6 @@ body {
     height: 34px;
     border-radius: 10px;
   }
-  /* menu à droite : étroit, des icônes et leur nom en petit */
-  .dock {
-    top: 6px;
-    bottom: max(6px, env(safe-area-inset-bottom));
-    padding: 3px;
-    gap: 0;
-    border-radius: 14px;
-  }
-  .dock button {
-    width: 44px;
-    padding: 4px 1px 3px;
-    gap: 1px;
-    border-radius: 10px;
-  }
-  .dock button span {
-    font-size: 8.5px;
-  }
-  .dock button svg {
-    width: 18px;
-    height: 18px;
-  }
   .inspector {
     top: 6px !important;
     right: calc(var(--sr) + 52px) !important;
@@ -7440,24 +7316,6 @@ body {
     width: 38px;
     height: 38px;
   }
-  .dock {
-    left: 8px;
-    right: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    padding: 3px;
-  }
-  .dock button {
-    width: auto;
-    flex: 1;
-    padding: 5px 0 4px;
-  }
-  .dock button span {
-    font-size: 9px;
-  }
-  .dock button svg {
-    width: 19px;
-    height: 19px;
-  }
 }
 
 /* Téléphone à l'horizontale : le tableau de bord tout à gauche, le menu tout à droite (l'encoche n'occupe
@@ -7467,14 +7325,9 @@ body {
     --sl: max(4px, calc(env(safe-area-inset-left) - 34px));
     --sr: max(4px, calc(env(safe-area-inset-right) - 34px));
   }
-  .dock {
-    top: 4px;
-    right: var(--sr);
-    bottom: max(4px, calc(env(safe-area-inset-bottom) - 12px));
-  }
   .top-right {
     top: 4px;
-    right: calc(var(--sr) + 50px);
+    right: calc(var(--sr) + 58px);
   }
   .inspector {
     top: 4px !important;

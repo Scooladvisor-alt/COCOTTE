@@ -41,7 +41,9 @@ import {
   firePetSeller,
   hirePetSeller,
   petKeep,
+  petKeepGeese,
   setPetKeep,
+  setPetKeepGeese,
   togglePetRestock,
   unstockBirds,
 } from '../sim/petshop';
@@ -131,15 +133,41 @@ function OpenCard() {
   );
 }
 
+/** Combien de volailles le vendeur laisse à la ferme. */
+function KeepField({ label, value, set }: { label: string; value: number; set: (n: number) => void }) {
+  // (le temps de la saisie, le champ garde ce qu'on tape, même vide : la partie continue de tourner derrière)
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label class="seller-keep">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={0}
+        step={1}
+        inputMode="numeric"
+        value={draft ?? value}
+        onFocus={(e) => {
+          setDraft(String(value));
+          (e.target as HTMLInputElement).select();
+        }}
+        onBlur={() => setDraft(null)}
+        onInput={(e) => {
+          const text = (e.target as HTMLInputElement).value;
+          setDraft(text);
+          const v = Number(text);
+          if (text !== '' && Number.isFinite(v)) set(v);
+        }}
+      />
+    </label>
+  );
+}
+
 /** Le vendeur : un salaire par jour, davantage de clients, et il garnit les parcs si on le lui demande. */
 export function SellerCard() {
   const game = useGame();
   const s = game.state;
   const P = s.petShop;
-  const keep = petKeep(s);
   const auto = sellerAutoOn(s);
-  // (le temps de la saisie, le champ garde ce qu'on tape, même vide : la partie continue de tourner derrière)
-  const [draft, setDraft] = useState<string | null>(null);
   return (
     <div class="seller">
       <div class="seller-top">
@@ -170,27 +198,11 @@ export function SellerCard() {
           )}
           {(P.restock || auto) && <TargetPick auto={auto} />}
           {(P.restock || auto) && (
-            <label class="seller-keep">
-              <span>Poules à garder au minimum à la ferme</span>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
-                value={draft ?? keep}
-                onFocus={(e) => {
-                  setDraft(String(keep));
-                  (e.target as HTMLInputElement).select();
-                }}
-                onBlur={() => setDraft(null)}
-                onInput={(e) => {
-                  const text = (e.target as HTMLInputElement).value;
-                  setDraft(text);
-                  const v = Number(text);
-                  if (text !== '' && Number.isFinite(v)) setPetKeep(s, v);
-                }}
-              />
-            </label>
+            <>
+              <KeepField label="Poules à garder au minimum à la ferme" value={petKeep(s)} set={(n) => setPetKeep(s, n)} />
+              {s.hens.some((h) => isGoose(h.breed)) && <KeepField label="Oies à garder au minimum à la ferme" value={petKeepGeese(s)} set={(n) => setPetKeepGeese(s, n)} />}
+              <small class="hint">Les volailles que vous achetez sont pour la ferme : il n’y touche pas, et ce nombre augmente avec elles.</small>
+            </>
           )}
           {P.autoBought ? (
             <label class="toggle restock">

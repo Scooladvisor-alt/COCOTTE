@@ -95,6 +95,7 @@ function moveToShop(s: GameState, h: Hen) {
   h.actT = 0;
   h.targetId = -1;
   delete h.nursery;
+  delete h.kept;
   s.petShop.birds.push(h);
   emit(s, { kind: 'henGone', henId: h.id, reason: 'moved' });
 }
@@ -108,6 +109,7 @@ function backToFarm(s: GameState, h: Hen, coopId: number) {
   h.actT = 0.3;
   h.targetId = -1;
   s.hens.push(h);
+  keepAtFarm(s, h);
 }
 
 /** Met cette poule (ou cette oie) en vente. */
@@ -201,6 +203,34 @@ export const petKeep = (s: GameState) => s.petShop.keep ?? PETSHOP.keepDefault;
 export function setPetKeep(s: GameState, n: number) {
   s.petShop.keep = Math.max(0, Math.round(n));
 }
+/** Les oies qu'il laisse à la ferme. */
+export const petKeepGeese = (s: GameState) => s.petShop.keepGeese ?? Math.min(petKeep(s), PETSHOP.keepGeese);
+export function setPetKeepGeese(s: GameState, n: number) {
+  s.petShop.keepGeese = Math.max(0, Math.round(n));
+}
+/** Le vendeur puise-t-il de lui-même dans le troupeau ? */
+export const sellerTakes = (s: GameState) => !!s.petShop.seller && (!!s.petShop.restock || sellerAutoOn(s));
+/**
+ * Le joueur vient d'acheter cette volaille, ou de la reprendre de la vente : elle est pour la ferme. Le
+ * vendeur n'y touche pas, et il en garde une de plus (sans quoi il en vendrait une autre à sa place).
+ * Rend vrai si le nombre à garder a changé.
+ */
+export function keepAtFarm(s: GameState, h: Hen): boolean {
+  h.kept = currentDay(s);
+  if (!sellerTakes(s) || h.rooster || h.young) return false;
+  const goose = isGoose(h.breed);
+  const flock = s.hens.filter((x) => isGoose(x.breed) === goose && !x.young && !x.rooster).length;
+  if (flock <= (goose ? petKeepGeese(s) : petKeep(s))) return false;
+  if (goose) setPetKeepGeese(s, petKeepGeese(s) + 1);
+  else setPetKeep(s, petKeep(s) + 1);
+  return true;
+}
+/** Achetée par le joueur : hors de portée du vendeur, sauf s'il a pour consigne de vendre cette race et qu'elle n'est plus toute nouvelle. */
+const offLimits = (s: GameState, h: Hen) => {
+  if (h.kept === undefined) return false;
+  const p = s.petShop.priority;
+  return !p || !isTarget(p)(h) || currentDay(s) - h.kept < PETSHOP.boughtDays;
+};
 /** Salaire du vendeur, par jour. */
 export const petSellerWage = (s: GameState) => (s.petShop.seller && petShopOf(s) ? PETSHOP.sellerWage : 0);
 /** Une volaille rare : le vendeur n'y touche jamais, même si le joueur peut la vendre lui-même. */
@@ -215,14 +245,14 @@ export function setPetPriority(s: GameState, target: SellTarget | null) {
 /** Ce que le vendeur a le droit de mettre en vente de cette sorte, les moins performantes d'abord. */
 export function spareOf(s: GameState, t: SellTarget): Hen[] {
   const goose = isGoose(t.breed);
-  const list = s.hens.filter((h) => isTarget(t)(h) && sellable(h) && !isRareBird(h)).sort(weakestFirst);
+  const list = s.hens.filter((h) => isTarget(t)(h) && sellable(h) && !isRareBird(h) && !offLimits(s, h)).sort(weakestFirst);
   if (t.male) {
     // il laisse toujours un mâle de l'espèce à la ferme : le meilleur, puisque les moins bons partent d'abord
-    const males = s.hens.filter((h) => h.rooster && !h.black && isGoose(h.breed) === goose).length;
+    const males = s.hens.filter((h) => h.rooster && !h.black && isGoose(h.breed) === goose && !offLimits(s, h)).length;
     return males > list.length ? list : list.slice(0, Math.max(0, males - 1));
   }
   const flock = s.hens.filter((h) => isGoose(h.breed) === goose && !h.young && !h.rooster).length;
-  const keep = goose ? Math.min(petKeep(s), PETSHOP.keepGeese) : petKeep(s);
+  const keep = goose ? petKeepGeese(s) : petKeep(s);
   return list.slice(0, Math.max(0, flock - keep));
 }
 
@@ -339,9 +369,9 @@ export function petShopHourly(s: GameState) {
   // aucune race choisie : le surplus de chaque troupeau, les moins performantes d'abord
   for (const goose of [false, true]) {
     const flock = s.hens.filter((h) => isGoose(h.breed) === goose && !h.young && !h.rooster);
-    const keep = goose ? Math.min(petKeep(s), PETSHOP.keepGeese) : petKeep(s);
+    const keep = goose ? petKeepGeese(s) : petKeep(s);
     let spare = flock.length - keep;
-    const list = flock.filter((h) => sellable(h) && !isRareBird(h)).sort(weakestFirst);
+    const list = flock.filter((h) => sellable(h) && !isRareBird(h) && !offLimits(s, h)).sort(weakestFirst);
     for (const h of list) {
       if (spare <= 0 || quota <= 0 || petRoom(s) <= 0) break;
       moveToShop(s, h);

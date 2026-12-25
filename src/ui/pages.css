@@ -2219,15 +2219,6 @@
 /* ======================================================================
    Le reste de l'écran pendant qu'une page est ouverte
    ====================================================================== */
-/* le menu reste devant : on passe d'une page à l'autre en un clic */
-.hud:has(> .page-wrap) > .dock {
-  z-index: 32;
-}
-/* la ferme est derrière : le zoom et le retour à l'accueil ne servent pas */
-.hud:has(> .page-wrap) > .dock .dock-sep,
-.hud:has(> .page-wrap) > .dock button:not(:has(span)) {
-  display: none;
-}
 .hud:has(> .page-wrap) > .modal-wrap {
   z-index: 45;
 }

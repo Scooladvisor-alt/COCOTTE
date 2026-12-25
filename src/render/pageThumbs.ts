@@ -414,6 +414,110 @@ export const podiumScene = (breeds: [BreedId, BreedId, BreedId]) =>
     0.18,
   );
 
+// ------------------------------------------------------------------ menu de droite ----
+/** La devanture de la boutique : store rayé, vitrine garnie, porte entrouverte sur la lumière. */
+function shopfront(): Parts {
+  const BLUE = 0x2f6bff;
+  const NAVY = 0x1f4fd0;
+  const CREAM = 0xfffaf0;
+  const WOOD = 0xe0b070;
+  const out: Parts = [
+    box(1.3, 0.07, 0.78, 0xd8cdb8, [0, 0.035, 0.03]),
+    box(1.16, 0.86, 0.56, WOOD, [0, 0.5, -0.04]),
+    // le fronton et son enseigne
+    box(1.24, 0.07, 0.64, NAVY, [0, 0.96, -0.04]),
+    box(0.74, 0.25, 0.09, NAVY, [0, 1.1, 0.2]),
+    box(0.67, 0.18, 0.1, CREAM, [0, 1.1, 0.205]),
+    // la porte
+    box(0.36, 0.62, 0.03, NAVY, [0.34, 0.38, 0.245]),
+    box(0.26, 0.5, 0.035, 0xffe9a8, [0.34, 0.39, 0.25]),
+    sph(0.028, 10, 8, GOLD, [0.22, 0.37, 0.28]),
+    // la vitrine
+    box(0.6, 0.46, 0.03, CREAM, [-0.2, 0.42, 0.245]),
+    box(0.52, 0.38, 0.035, 0xbfe3ff, [-0.2, 0.42, 0.25]),
+    box(0.66, 0.05, 0.13, CREAM, [-0.2, 0.18, 0.3]),
+    // ce qu'elle présente : un œuf, un sac de grain, une caisse
+    sph(0.075, 14, 10, 0xe9b98a, [-0.36, 0.3, 0.29], [1, 1.28, 0.7]),
+    box(0.13, 0.17, 0.05, 0xf2c14e, [-0.19, 0.3, 0.29]),
+    box(0.14, 0.12, 0.05, 0xc98a4b, [-0.02, 0.27, 0.29]),
+  ];
+  // l'œuf de l'enseigne
+  out.push(sph(0.062, 14, 10, 0xf0a94e, [0, 1.1, 0.25], [1, 1.25, 0.5]));
+  // le store : des lés bleus et crème, qui finissent en festons
+  const n = 7;
+  const w = 1.26 / n;
+  for (let i = 0; i < n; i++) {
+    const c = i % 2 ? CREAM : BLUE;
+    const x = -0.63 + (i + 0.5) * w;
+    out.push(box(w + 0.002, 0.035, 0.44, c, [x, 0.82, 0.41], [0.5, 0, 0]));
+    out.push(cyl(w / 2, w / 2, 0.03, 16, c, [x, 0.715, 0.6], [Math.PI / 2, 0, 0]));
+  }
+  return out;
+}
+
+/** La vente : une boîte d'œufs bien garnie, et la pièce qu'elle rapporte. */
+function eggsForCash(): Parts {
+  const PULP = 0x7fa9c9;
+  const LIP = 0x9cc0da;
+  const out: Parts = [box(1.02, 0.2, 0.62, PULP, [0, 0.12, 0]), box(1.1, 0.05, 0.7, LIP, [0, 0.235, 0]), box(0.94, 0.04, 0.54, 0x5f8bad, [0, 0.245, 0])];
+  // les alvéoles, qui bombent sous la boîte
+  for (let i = 0; i < 3; i++) for (const z of [-0.16, 0.16]) out.push(cyl(0.165, 0.12, 0.23, 14, PULP, [-0.33 + i * 0.33, 0.115, z * 1.06]));
+  const tint = [0xfaf3e6, 0xd89a63, 0xf0cfa6, 0xd89a63, 0xfaf3e6, 0xd89a63];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) out.push(sph(0.158, 18, 14, tint[i * 2 + j], [-0.33 + i * 0.33, 0.37, -0.155 + j * 0.31], [1, 1.28, 1]));
+  // la pièce, debout devant la boîte
+  const at = (z: number): V3 => [0.36, 0.27, 0.56 + z];
+  const face: V3 = [Math.PI / 2, 0, 0];
+  out.push(cyl(0.27, 0.27, 0.06, 30, GOLD_DARK, at(0), face), cyl(0.25, 0.25, 0.066, 30, GOLD, at(0), face), cyl(0.195, 0.195, 0.074, 30, GOLD_LIGHT, at(0), face));
+  out.push(plate(starShape(0.125, 0.057), 0.014, GOLD_DARK, at(0.04), [0, 0, 0], 0.004));
+  return out;
+}
+
+/** Les missions : un grand fanion étoilé qui flotte sur sa butte. */
+function pennant(): Parts {
+  const W = 0.86;
+  const H = 0.56;
+  const wave = (u: number) => Math.sin(u * 5.2 + 0.5) * 0.06 * Math.min(1, u * 3);
+  const cloth = new THREE.BoxGeometry(W, H, 0.03, 28, 1, 1);
+  const pos = cloth.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / W + 0.5;
+    pos.setZ(i, pos.getZ(i) + wave(u));
+    pos.setY(i, pos.getY(i) * (1 - u * 0.1) + Math.sin(u * 4.6) * 0.025);
+  }
+  cloth.computeVertexNormals();
+  return [
+    sph(0.3, 20, 10, 0x86c653, [0, 0.02, 0], [1.3, 0.42, 1.1]),
+    cyl(0.038, 0.045, 1.24, 14, 0xf3eee2, [0, 0.66, 0]),
+    sph(0.075, 14, 10, GOLD, [0, 1.31, 0]),
+    finalizeExport(cloth, 0x4a80ff, [W / 2 + 0.03, 0.95, 0]),
+    plate(starShape(0.17, 0.076), 0.02, 0xffe08a, [W * 0.48, 0.965, 0.052], [0, 0.32, 0], 0.006),
+  ];
+}
+
+export const shopfrontThumb = () => shot('shopfront', () => solid(shopfront()), 0.42, 0.24);
+export const salesThumb = () => shot('sales', () => solid(eggsForCash()), 0.32, 0.4);
+export const pennantThumb = () => shot('pennant', () => solid(pennant()), 0.2, 0.16);
+/** Deux salariés en buste, l'un derrière l'autre. */
+export const duoThumb = () =>
+  snapshot(
+    'page:duo',
+    () => {
+      const g = new THREE.Group();
+      const add = (role: WorkerRole, look: number, fem: boolean, x: number, z: number, ry: number) => {
+        const v = createWorkerView(role, ROLES[role].outfit, look, fem);
+        v.armL.rotation.z = 0.06;
+        v.armR.rotation.z = -0.06;
+        v.root.position.set(x, 0, z);
+        v.root.rotation.y = ry;
+        g.add(bare(v.root));
+      };
+      add('seller', 3, true, 0.145, -0.14, -0.12);
+      add('farmhand', 1, false, -0.075, 0.08, 0.3);
+      return g;
+    },
+    { yaw: 0, elev: 0.1, frame: { y: 0.945, r: 0.255 } },
+  );
+
 // ------------------------------------------------------------------- notifications ----
 /** Un modèle de la ferme, sans sa silhouette « rayons X » (elle ne sert qu'à le repérer derrière un mur). */
 function bare(root: THREE.Object3D) {

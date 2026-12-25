@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game';
 import { GameCtx, useGame } from './common';
-import { Dock, LeftPanel, TopRight } from './Hud';
+import { Dock, VisitDock } from './Dock';
+import { LeftPanel, TopRight } from './Hud';
 import { Inspector } from './Inspector';
 import { GreetingsCard, Notices } from './Notices';
 import { LevelUpModal, NightFall, OfflineModal, PlacementBar, TitleScreen, Tutorial } from './Overlays';
 import { PanelHost } from './Panels';
 import { ShowResultModal } from './Show';
-import { CloudVeil, VisitBar, VisitDock, VisitStats } from './Online';
+import { CloudVeil, VisitBar, VisitStats } from './Online';
 
 function Hud() {
   const game = useGame();

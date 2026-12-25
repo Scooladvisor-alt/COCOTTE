@@ -27,7 +27,7 @@ import { nestPlan, sizeOf } from '../config/buildings';
 import { STAFF } from '../config/staff';
 import { recordUse, takeGrain, takeWater } from './stocks';
 import { NURSERY_REACH, NURSERY_RING, nurseryClear, nurseryCrowding, nurseryObstacles, nurseryPlan, readyToLeave, surplusChick } from './nursery';
-import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType, isTwoFaced, birdOf } from './core';
+import { GATE, buildingCenter, canStand, coopDoor, crossesFence, facadeHeading, frontOf, toLocal, toWorld, exitSide, cellIndex, currentHour, distanceTo, emit, inGrid, isNightHour, flowField, isWalkable, lineClear, newId, planPath, nearestWalkable, notify, parcelCenter, parcelCoords, parcelKeyOfCell, parcelOrigin, pick, rand, randRange, rt, sameArea, isShelter, isShelterType, birdOf } from './core';
 import { fmtMoney } from './economy';
 import { nearestTree, parcelPerks, perksAt } from './perks';
 import { layEgg } from './eggs';
@@ -906,7 +906,7 @@ function computeSlotSpots(s: GameState, b: Building): Array<[number, number]> {
   }
   if (b.type === 'nest') {
     const p = nestPlan(b.level);
-    return p.rows.flatMap((z) => Array.from({ length: p.n }, (_, i) => toWorld(b, p.x(i), z)));
+    return Array.from({ length: p.n }, (_, i) => toWorld(b, p.x(i), p.z));
   }
   if (b.type === 'dustbath') {
     const n = L.slots ?? 3;
@@ -939,7 +939,7 @@ function approachPoint(s: GameState, b: Building, spot: [number, number]): [numb
     }
     return [e.feed[i].ax, e.feed[i].az];
   }
-  if (b.type === 'nest') return nestFront(b, spot[0], spot[1]);
+  if (b.type === 'nest') return nestExit(b, spot[0], spot[1]);
   if (b.type === 'dustbath') {
     const c = buildingCenter(b);
     const dx = spot[0] - c.x;
@@ -957,11 +957,9 @@ function coopInside(b: Building): [number, number] {
   return toWorld(b, w / 2, d * 0.575);
 }
 
-/** La place (x, z) est-elle dans la rangée de derrière d'un grand pondoir ? */
-const nestBackRow = (b: Building, x: number, z: number) => isTwoFaced(b) && toLocal(b, x, z)[1] < sizeOf('nest', b.level).d / 2;
 /** Devant un pondoir, en face de la place (x, z) : là où la poule descend après avoir pondu. */
-function nestFront(b: Building, x: number, z: number): [number, number] {
-  return toWorld(b, toLocal(b, x, z)[0], nestBackRow(b, x, z) ? -0.34 : sizeOf('nest', b.level).d + 0.34);
+function nestExit(b: Building, x: number, z: number): [number, number] {
+  return toWorld(b, toLocal(b, x, z)[0], sizeOf('nest', b.level).d + 0.34);
 }
 
 /** Une place est utilisable si son point d'approche est praticable et relié au bâtiment. */
@@ -1488,7 +1486,7 @@ function arrive(s: GameState, h: Hen, b: Building, spot: [number, number]) {
       return move(h, 'enter', ix, iz, 'sleep', 0, b.id);
     }
     case 'goNest':
-      if (nestFree(b) > 0) return move(h, 'enter', spot[0], spot[1], 'lay', LAYING.layDuration, b.id);
+      if (nestFree(b) > 0) return move(h, 'enter', spot[0], spot[1], 'lay', LAYING.layDuration / (lvl(b).rate ?? 1), b.id);
       // pondoir rempli entre-temps : elle cherche une autre place (ou attend)
       if (h.layProgress < LAYING.holdUntil) return decide(s, h, false);
       return setAct(h, 'lay', LAYING.layDuration, -1);
@@ -1936,7 +1934,7 @@ function behave(s: GameState, h: Hen, dt: number, night: boolean, hour: number) 
         // arrivée à sa place : tout de suite face au grain ou à l'eau (jamais de dos)
         const fb = getBuilding(s, h.targetId);
         // au nid, elle regarde dehors, de quelque côté que soit tournée la rangée
-        if (next === 'lay' && fb?.type === 'nest') h.heading = wrap(facadeHeading(fb) + (nestBackRow(fb, h.x, h.z) ? Math.PI : 0));
+        if (next === 'lay' && fb?.type === 'nest') h.heading = wrap(facadeHeading(fb));
         if ((next === 'eat' || next === 'drink') && fb) faceFood(s, h, fb);
       }
       break;
@@ -1945,7 +1943,7 @@ function behave(s: GameState, h: Hen, dt: number, night: boolean, hour: number) 
       const b = getBuilding(s, h.targetId);
       if (!b || b.stock <= 0 || h.satiety >= NEEDS.fullAt || h.actT <= 0) return leaveFeeder(s, h, b, night);
       faceFood(s, h, b);
-      const gain = Math.min(NEEDS.eatRate * dt, 100 - h.satiety);
+      const gain = Math.min(NEEDS.eatRate * (lvl(b).rate ?? 1) * dt, 100 - h.satiety);
       const waste = lvl(b).waste ?? 0;
       const need = (gain / NEEDS.pointsPerRation) * (1 + waste);
       const used = Math.min(need, b.stock);
@@ -1958,7 +1956,7 @@ function behave(s: GameState, h: Hen, dt: number, night: boolean, hour: number) 
       const b = getBuilding(s, h.targetId);
       if (!b || b.stock <= 0 || h.hydration >= NEEDS.fullAt || h.actT <= 0) return leaveFeeder(s, h, b, night);
       faceFood(s, h, b);
-      const gain = Math.min(NEEDS.drinkRate * dt, 100 - h.hydration);
+      const gain = Math.min(NEEDS.drinkRate * (lvl(b).rate ?? 1) * dt, 100 - h.hydration);
       const need = gain / NEEDS.pointsPerLiter;
       const used = Math.min(need, b.stock);
       b.stock -= used;
@@ -1982,14 +1980,14 @@ function behave(s: GameState, h: Hen, dt: number, night: boolean, hour: number) 
       h.layProgress = Math.max(0, h.layProgress - 1);
       if (nest && nest.type === 'nest' && nestFree(nest) > 0) {
         layEgg(s, h, nest);
-        const [ex, ez] = nestFront(nest, h.x, h.z);
+        const [ex, ez] = nestExit(nest, h.x, h.z);
         move(h, 'exit', ex, ez, 'idle', 0, nest.id);
       } else {
         const egg = layEgg(s, h, null);
         egg.x = h.x + Math.sin(h.heading + Math.PI) * 0.2;
         egg.z = h.z + Math.cos(h.heading + Math.PI) * 0.2;
         if (nest) {
-          const [ex, ez] = nestFront(nest, h.x, h.z);
+          const [ex, ez] = nestExit(nest, h.x, h.z);
           move(h, 'exit', ex, ez, 'idle', 0, nest.id);
         } else decide(s, h, night);
       }
@@ -2428,6 +2426,21 @@ export function resetHenAfterLayout(s: GameState, change?: LayoutChange) {
     if (h.targetId < 0) hr.slot = -1;
     hr.path = [];
     hr.pathKey = -1;
+  }
+}
+
+/**
+ * Des bâtiments ont rapetissé au chargement d'une ancienne partie : ce qui était dedans ou autour
+ * (poules couchées, poussins de la poussinière, œufs des pondoirs, poules à table) s'y remet en place.
+ */
+export function resettle(s: GameState, moved: Building[]) {
+  for (const b of moved) {
+    if (b.type === 'nest') {
+      const c = buildingCenter(b);
+      for (const e of s.worldEggs) if (e.nestId === b.id) (e.x = c.x), (e.z = c.z);
+    }
+    for (const h of s.hens) if (h.targetId === b.id && h.act !== 'sleep') (h.act = 'idle'), (h.actT = 0), (h.targetId = -1);
+    resetHenAfterLayout(s, { id: b.id });
   }
 }
 

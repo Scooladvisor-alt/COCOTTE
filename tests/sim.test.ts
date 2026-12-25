@@ -5,7 +5,7 @@ import { GATE_IN, RAMP_FOOT, TRUCK_LANE, TRUCK_REAR, alongPath, arriveAt, boardP
 import { autoEnclose } from '../src/sim/fences';
 import { waterCapacity } from '../src/sim/stocks';
 import { BLACK_SKIN, BREEDS, BREED_ORDER, GOLD_SKIN, GOOSE_NAMES, LEGEND_SKIN, ROOSTER_TITLES, isGoose, skinLook } from '../src/config/breeds';
-import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
+import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, GROWTH_MAX, HALL_ALLEY, HALL_BODY, HALL_COURT, HALL_DOOR, HALL_STEPS, PET_POS, STAND_POS, penGate, penHatch, petLane, petLayout, sizeOf, standLayout } from '../src/config/buildings';
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
 import { canPlace } from '../src/sim/buildings';
@@ -43,6 +43,7 @@ import {
   hirePetSeller,
   isRareBird,
   petKeep,
+  petKeepGeese,
   setPetKeep,
   togglePetRestock,
   unstockBird,
@@ -2633,7 +2634,7 @@ describe('Poussins et réserve', () => {
     expect(BUILDINGS.storage.levels.map((l) => l.capacity)).toEqual([100, 350, 900, 2500, 6000, 15000]);
     // la Maison des œufs : 40 000 €, sur l'emprise de la maison des oies
     expect(BUILDINGS.storage.levels[5].cost).toBe(4000000);
-    expect(sizeOf('storage', 6)).toEqual(sizeOf('goosehouse', 3));
+    expect(sizeOf('storage', 6)).toEqual({ w: 6, d: 4 });
   });
 });
 
@@ -2873,12 +2874,12 @@ describe('Convois de camions et grandes auges', () => {
       while (b.level < 3) expect(A.upgrade(s, b.id).ok).toBe(true);
       expect(A.upgrade(s, b.id).ok).toBe(true);
       expect(b.level).toBe(4);
-      expect(feedLayout(b)).toHaveLength(14);
+      expect(feedLayout(b)).toHaveLength(10);
       expect(A.upgrade(s, b.id).ok).toBe(true);
       expect(b.level).toBe(5);
-      expect(feedLayout(b)).toHaveLength(22);
-      // la nouvelle emprise (4 cases de long) est bien occupée : on ne peut rien poser dessus
-      expect(canPlace(s, 'tree', b.x + 3, b.z).ok).toBe(false);
+      expect(feedLayout(b)).toHaveLength(14);
+      // la nouvelle emprise (3 cases de long) est bien occupée : on ne peut rien poser dessus
+      expect(canPlace(s, 'tree', b.x + 2, b.z).ok).toBe(false);
     }
     // et les poules s'y servent pour de vrai
     for (const h of s.hens) (h.satiety = 20), (h.hydration = 20);
@@ -3113,16 +3114,16 @@ describe('Robot ramasseur : le bras, et le niveau 2', () => {
 });
 
 describe('Grands poulaillers, oies, coqs en trop et poule aux œufs d’or', () => {
-  it('les poulaillers des niveaux 5 et 6 sont plus grands et les poules y rentrent la nuit', () => {
+  it('les poulaillers des niveaux 5 et 6 sont à peine plus longs et les poules y rentrent la nuit', () => {
     const s = newFarm(501);
     s.money = 1e8;
     s.xp = 99999;
     const coop = buildingsOf(s, 'coop')[0];
     while (coop.level < 6) expect(A.upgrade(s, coop.id).ok).toBe(true);
-    expect(sizeOf('coop', 6)).toEqual({ w: 10, d: 6 });
+    expect(sizeOf('coop', 6)).toEqual({ w: 8, d: 4 });
     expect(coopCapacity(s)).toBeGreaterThanOrEqual(140);
     // l'emprise agrandie est bien occupée
-    expect(canPlace(s, 'tree', coop.x + 9, coop.z + 5).ok).toBe(false);
+    expect(canPlace(s, 'tree', coop.x + 7, coop.z + 3).ok).toBe(false);
     for (let i = 0; i < 6; i++) A.buyHen(s, 'rousse');
     // le soir venu, toutes rentrent par la trappe du grand bâtiment
     const day = Math.floor(s.clock.t / TIME.DAY);
@@ -3471,7 +3472,7 @@ describe('Bâtiments pivotés', () => {
     while (feeder.level < 4) expect(A.upgrade(s, feeder.id).ok).toBe(true);
     expect(A.rotate(s, feeder.id).ok).toBe(true);
     const fp = footprint(feeder);
-    expect(fp).toMatchObject({ w: 1, d: 3 });
+    expect(fp).toMatchObject({ w: 1, d: 2 });
     // les places longent l'auge selon z, de part et d'autre (à l'ouest et à l'est)
     const spots = slotSpots(s, feeder);
     expect(spots.length).toBeGreaterThan(8);
@@ -3962,7 +3963,7 @@ describe('Poussinière', () => {
     run(s, 1 * TIME.DAY);
     const tight = packed.wellbeing;
     expect(A.upgrade(s, b.id).ok).toBe(true);
-    expect(sizeOf('nursery', 2)).toEqual({ w: 10, d: 8 });
+    expect(sizeOf('nursery', 2)).toEqual({ w: 9, d: 6 });
     expect(nurseryCrowding(s, b)).toBe(0);
     run(s, 1 * TIME.DAY);
     expect(packed.wellbeing).toBeGreaterThan(tight);
@@ -6095,12 +6096,12 @@ describe('Prix de vente et grandes bassines', () => {
     expect(BUILDINGS.stand.levels[5].cost).toBeGreaterThan(240000);
   });
 
-  it.each(['feeder', 'drinker'] as const)('la longue bassine (%s) : 6 cases, 30 places, et les poules s’en servent', (type) => {
+  it.each(['feeder', 'drinker'] as const)('la longue bassine (%s) : 3 cases, 16 places, et les poules s’en servent', (type) => {
     const s = rich(2003);
     const top = BUILDINGS[type].levels.length;
     expect(top).toBe(6);
-    expect(sizeOf(type, 6)).toEqual({ w: 6, d: 1 });
-    expect(BUILDINGS[type].levels[5].slots).toBe(30);
+    expect(sizeOf(type, 6)).toEqual({ w: 3, d: 1 });
+    expect(BUILDINGS[type].levels[5].slots).toBe(16);
     const b = buildingsOf(s, type)[0];
     // on lui fait de la place : tout le reste a été déplacé
     s.buildings = s.buildings.filter((o) => o === b || o.type === 'coop' || o.type === 'stand' || o.type === 'storage' || (o.type !== type && o.type !== 'nest' && (o.type === 'feeder' || o.type === 'drinker')));
@@ -6115,10 +6116,10 @@ describe('Prix de vente et grandes bassines', () => {
     }
     expect(b.level).toBe(6);
     const spots = feedLayout(b);
-    expect(spots).toHaveLength(30);
+    expect(spots).toHaveLength(16);
     for (const p of spots) {
       expect(p.x).toBeGreaterThan(0);
-      expect(p.x).toBeLessThan(6);
+      expect(p.x).toBeLessThan(3);
       expect(p.z).toBeGreaterThanOrEqual(0);
       expect(p.z).toBeLessThanOrEqual(1);
       // le bec tombe dans la bassine, la poule reste dehors
@@ -6370,7 +6371,7 @@ describe('Déplacer un bâtiment', () => {
   });
 });
 
-describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
+describe('Pondoirs : trois niveaux, une seule façade', () => {
   /** Une ferme avec un pondoir du niveau voulu, seul au milieu d'une place dégagée. */
   const withNest = (level: number, rot = 0) => {
     const s = createNewGame(77);
@@ -6387,11 +6388,11 @@ describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
     return { s, b };
   };
 
-  it('3, 4 puis 10 places ; le grand pondoir prend 3 × 2 cases, la moitié des places de chaque côté', () => {
+  it('3, 4 puis 6 places, toutes sur la même rangée ; le grand pondoir prend 3 × 1 cases', () => {
     for (const [level, n, w, d] of [
       [1, 3, 2, 1],
       [2, 4, 2, 1],
-      [3, 10, 3, 2],
+      [3, 6, 3, 1],
     ])
       for (const rot of [0, 1, 2, 3]) {
         const { s, b } = withNest(level, rot);
@@ -6400,12 +6401,11 @@ describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
         const spots = slotSpots(s, b);
         expect(spots).toHaveLength(n);
         for (const [x, z] of spots) expect(x > f.x && x < f.x + f.w && z > f.z && z < f.z + f.d).toBe(true);
-        const back = spots.filter(([x, z]) => toLocal(b, x, z)[1] < sizeOf('nest', level).d / 2 - 0.01);
-        expect(back).toHaveLength(level === 3 ? 5 : 0);
+        for (const [x, z] of spots) expect(toLocal(b, x, z)[1]).toBeCloseTo(0.5, 5);
       }
   });
 
-  it('les poules pondent des deux côtés, la tête vers l’extérieur, et leurs œufs partent au stockage', () => {
+  it('les poules pondent la tête vers l’allée, et leurs œufs partent au stockage', () => {
     const { s, b } = withNest(3);
     for (let i = 0; i < 10; i++) A.buyHen(s, 'rousse');
     advance(s, 60);
@@ -6413,21 +6413,18 @@ describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
       h.age = 300;
       delete h.young;
     }
-    const rows = new Set<number>();
-    const mid = sizeOf('nest', 3).d / 2;
+    const used = new Set<number>();
     let eggs = 0;
     for (let i = 0; i < 1600; i++) {
       advance(s, 0.5);
       for (const h of s.hens)
         if (h.act === 'lay' && h.targetId === b.id) {
-          const row = toLocal(b, h.x, h.z)[1] > mid ? 1 : -1;
-          rows.add(row);
-          // face à l'allée de sa rangée : +z devant, −z derrière
-          expect(Math.sign(Math.cos(h.heading))).toBe(row);
+          used.add(Math.round(h.x * 10));
+          expect(Math.cos(h.heading)).toBeGreaterThan(0.9);
         }
       eggs = Math.max(eggs, s.lots.reduce((n, l) => n + l.count, 0));
     }
-    expect([...rows].sort()).toEqual([-1, 1]);
+    expect(used.size).toBeGreaterThan(2);
     expect(eggs).toBeGreaterThan(5);
   });
 
@@ -6442,28 +6439,28 @@ describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
     expect(A.upgrade(s, b.id).ok).toBe(true);
     expect(b.level).toBe(3);
     const f = footprint(b);
-    expect([f.w, f.d]).toEqual([3, 2]);
+    expect([f.w, f.d]).toEqual([3, 1]);
     expect(f.x + f.w).toBeLessThanOrEqual(10);
     const c = buildingCenter(b);
     expect([e.x, e.z]).toEqual([c.x, c.z]);
   });
 
-  it('un seul côté libre suffit ; les deux bouchés, c’est refusé', () => {
+  it('le dos se colle à un mur ; seul l’avant doit rester libre', () => {
     const { s, b } = withNest(3);
     s.buildings = s.buildings.filter((o) => o !== b);
     const wall = (z: number, xs: number[]) => {
       for (const x of xs) s.buildings.push(makeBuilding(s.nextId++, 'tree', x, z, s.clock.t));
       invalidateLayout(s);
     };
-    wall(16, [8, 9, 10]);
+    wall(13, [8, 9, 10]);
     expect(canPlace(s, 'nest', 8, 14, -1, 3).ok).toBe(true);
-    // un arbre devant l'autre rangée : plus aucun côté n'est entièrement libre
-    wall(13, [9]);
+    // un arbre devant : refusé
+    wall(15, [9]);
     const no = canPlace(s, 'nest', 8, 14, -1, 3);
     expect(no.ok).toBe(false);
-    expect(no.reason).toContain('côté du pondoir');
-    wall(13, [8, 10]);
-    expect(canPlace(s, 'nest', 8, 14, -1, 3).ok).toBe(false);
+    expect(no.reason).toContain('avant du pondoir');
+    // tourné vers une autre allée, il passe
+    expect(canPlace(s, 'nest', 4, 14, -1, 3, 2).ok).toBe(true);
   });
 
   it('anciennes parties : un pondoir à rouleau de 2 × 1 devient un grand pondoir, sans rien recouvrir', () => {
@@ -6500,6 +6497,275 @@ describe('Pondoirs : trois niveaux, le dernier à deux faces', () => {
     expect([b.x, b.z]).toEqual([8, 14]);
     expect(s.money).toBe(money + BUILDINGS.nest.levels[2].cost);
     expect(b.invested).toBe(50000 - BUILDINGS.nest.levels[2].cost);
+  });
+});
+
+describe('Les volailles achetées restent à la ferme', () => {
+  /** Une ferme avec sa vente de poules et un vendeur qui puise dans le troupeau ; ses poules pondent mieux que celles du couvoir. */
+  const farm = (flock: number) => {
+    const s = createNewGame(5);
+    s.tutorial.done = true;
+    s.settings.predators = false;
+    s.money = 1e9;
+    s.xp = 99999;
+    s.grain = 5000;
+    s.water = 5000;
+    s.parcels.push('3,2');
+    const coop = s.buildings.find((b) => b.type === 'coop')!;
+    coop.level = 6;
+    const shop = makeBuilding(s.nextId++, 'petshop', PET_POS.x, PET_POS.z, 0);
+    shop.level = 3;
+    s.buildings.push(shop);
+    invalidateLayout(s);
+    s.hens = [];
+    for (let i = 0; i < flock; i++) {
+      const h = createHen(s, 'rousse', coop);
+      h.genes = { p: 3, r: 3, b: 3 };
+      s.hens.push(h);
+    }
+    hirePetSeller(s);
+    return s;
+  };
+  /** Commande 12 rousses et attend qu'elles soient toutes là depuis un moment. */
+  const deliver = (s: GameState) => {
+    const had = new Set(s.hens.map((h) => h.id));
+    expect(A.buyHenPack(s, 'rousse', 12).ok).toBe(true);
+    const came = new Set<number>();
+    const texts: string[] = [];
+    for (let t = 0; t < 60; t += TIME.STEP) {
+      step(s, TIME.STEP);
+      for (const e of drainEvents(s)) {
+        if (e.kind === 'henArrived') came.add(e.henId);
+        if (e.kind === 'notify') texts.push(e.text);
+      }
+    }
+    expect(came.size).toBe(12);
+    return { had, came, texts };
+  };
+
+  it.each([
+    ['il remet des volailles à vendre', (s: GameState) => togglePetRestock(s)],
+    ['commandes automatiques', (s: GameState) => buyPetAuto(s)],
+    ['commandes automatiques, sur leur race', (s: GameState) => (buyPetAuto(s), setPetPriority(s, { breed: 'rousse', male: false }))],
+  ] as Array<[string, (s: GameState) => unknown]>)('%s : aucune des 12 poules livrées ne part à la vente, ni aucune autre à leur place', (_, on) => {
+    const s = farm(30);
+    on(s);
+    expect(s.hens).toHaveLength(30);
+    const { had, came, texts } = deliver(s);
+    const here = new Set(s.hens.map((h) => h.id));
+    for (const id of [...had, ...came]) expect(here.has(id)).toBe(true);
+    expect(s.petShop.birds).toHaveLength(0);
+    // il en garde douze de plus, et le joueur le sait
+    expect(petKeep(s)).toBe(42);
+    expect(texts.some((t) => t.includes('Le vendeur garde désormais 42 poules'))).toBe(true);
+    // relu depuis la sauvegarde, rien ne change
+    const back = deserialize(serialize(s))!;
+    petShopHourly(back);
+    expect(back.hens).toHaveLength(42);
+  });
+
+  it('un gros surplus attend d’être vendu : il part, mais sans les nouvelles', () => {
+    const s = farm(60);
+    togglePetRestock(s);
+    const { came } = deliver(s);
+    const here = new Set(s.hens.map((h) => h.id));
+    for (const id of came) expect(here.has(id)).toBe(true);
+    expect(s.petShop.birds.length).toBeGreaterThan(0);
+    expect(s.petShop.birds.every((h) => !came.has(h.id))).toBe(true);
+  });
+
+  it('sans vendeur, ou sous le nombre à garder, le réglage ne bouge pas', () => {
+    const s = farm(10);
+    togglePetRestock(s);
+    deliver(s);
+    expect(s.hens).toHaveLength(22);
+    expect(petKeep(s)).toBe(30);
+    const alone = farm(30);
+    deliver(alone);
+    expect(petKeep(alone)).toBe(30);
+  });
+
+  it('sa race choisie, une poule achetée redevient vendable après quelque temps', () => {
+    const s = farm(0);
+    buyPetAuto(s);
+    setPetPriority(s, { breed: 'rousse', male: false });
+    setPetKeep(s, 0);
+    deliver(s);
+    expect(s.hens).toHaveLength(12);
+    setPetKeep(s, 4);
+    petShopHourly(s);
+    expect(s.hens).toHaveLength(12);
+    for (const h of s.hens) h.kept! -= PETSHOP.boughtDays;
+    petShopHourly(s);
+    expect(s.hens.length).toBeLessThan(12);
+  });
+
+  it('un coq acheté, des oies achetées et une poule reprise de la vente restent aussi', () => {
+    const s = farm(30);
+    buyPetAuto(s);
+    const house = makeBuilding(s.nextId++, 'goosehouse', 2, 2, 0);
+    house.level = 3;
+    s.buildings.push(house);
+    invalidateLayout(s);
+    for (let i = 0; i < 3; i++) expect(A.buyRooster(s, 'rousse').ok).toBe(true);
+    for (let i = 0; i < 7; i++) expect(A.buyHen(s, 'oie').ok).toBe(true);
+    const h = s.hens.find((x) => x.breed === 'rousse' && !x.rooster)!;
+    expect(stockBird(s, h.id).ok).toBe(true);
+    expect(unstockBird(s, h.id).ok).toBe(true);
+    petShopHourly(s);
+    expect(s.petShop.birds).toHaveLength(0);
+    expect(petKeepGeese(s)).toBe(7);
+    expect(petKeepGeese(deserialize(serialize(s))!)).toBe(7);
+    expect(s.hens).toHaveLength(40);
+  });
+
+  it('plus aucun poulailler à l’arrivée du camion : le lot est remboursé, pas perdu', () => {
+    const s = farm(0);
+    const before = s.money;
+    expect(A.buyHenPack(s, 'rousse', 12).ok).toBe(true);
+    s.buildings = s.buildings.filter((b) => b.type !== 'coop');
+    invalidateLayout(s);
+    run(s, 60);
+    expect(s.deliveries).toHaveLength(0);
+    expect(s.hens).toHaveLength(0);
+    expect(s.money).toBe(before);
+  });
+});
+
+describe('Des bâtiments qui grandissent à peine', () => {
+  it('au dernier niveau, jamais plus de deux cases de plus qu’au premier', () => {
+    for (const type of Object.keys(BUILDINGS) as Array<keyof typeof BUILDINGS>) {
+      const first = sizeOf(type, 1);
+      let prev = first;
+      BUILDINGS[type].levels.forEach((_, i) => {
+        const cur = sizeOf(type, i + 1);
+        expect(cur.w + cur.d - first.w - first.d, `${type} niveau ${i + 1}`).toBeLessThanOrEqual(GROWTH_MAX);
+        expect(cur.w).toBeGreaterThanOrEqual(prev.w);
+        expect(cur.d).toBeGreaterThanOrEqual(prev.d);
+        prev = cur;
+      });
+    }
+  });
+
+  it('les places des auges sont bien celles annoncées, toutes au-dessus de l’emprise', () => {
+    for (const type of ['feeder', 'drinker'] as const)
+      for (let level = 1; level <= 6; level++) {
+        const L = BUILDINGS[type].levels[level - 1];
+        const spots = feedLayout({ type, level });
+        expect(spots).toHaveLength(L.slots!);
+        const { w } = sizeOf(type, level);
+        for (const f of spots) expect(f.fx).toBeGreaterThan(0), expect(f.fx).toBeLessThan(w);
+        // le service (places × vitesse) ne baisse jamais en montant de niveau
+        if (level > 1) {
+          const P = BUILDINGS[type].levels[level - 2];
+          expect(L.slots! * (L.rate ?? 1)).toBeGreaterThan(P.slots! * (P.rate ?? 1));
+        }
+      }
+  });
+
+  /** Anciennes emprises (version 13), façade au sud. */
+  const OLD = [
+    ['coop', 5, 8, 5],
+    ['coop', 6, 10, 6],
+    ['nest', 3, 3, 2],
+    ['feeder', 4, 3, 1],
+    ['feeder', 6, 6, 1],
+    ['drinker', 5, 4, 1],
+    ['drinker', 6, 6, 1],
+    ['goosehouse', 3, 6, 4],
+    ['nursery', 2, 10, 8],
+  ] as const;
+
+  /** Recharge une partie de la version 13 où `b` est à ce niveau, avec des arbres là où on le demande. */
+  const reload = (type: (typeof OLD)[number][0], level: number, rot: number, trees: Array<[number, number]> = []) => {
+    const s = createNewGame(78);
+    s.tutorial.done = true;
+    s.buildings = s.buildings.filter((b) => b.type === 'storage' || b.type === 'stand');
+    const st = s.buildings.find((b) => b.type === 'storage')!;
+    [st.x, st.z] = [0, 26];
+    // (un poulailler ailleurs : une ferme en a toujours un)
+    s.buildings.push(makeBuilding(s.nextId++, 'coop', 0, 20, 0));
+    const b = makeBuilding(s.nextId++, type, 8, 13, 0);
+    b.level = level;
+    if (rot) b.rot = rot;
+    s.buildings.push(b);
+    for (const [x, z] of trees) s.buildings.push(makeBuilding(s.nextId++, 'tree', x, z, 0));
+    const raw = JSON.parse(serialize(s));
+    raw.version = 13;
+    const back = deserialize(JSON.stringify(raw))!;
+    return { back, was: b, now: back.buildings.find((o) => o.id === b.id)! };
+  };
+
+  it('anciennes parties : chaque bâtiment reste dans son ancienne emprise, au même niveau, sa porte au même endroit', () => {
+    for (const [type, level, w, d] of OLD)
+      for (const rot of [0, 1, 2, 3]) {
+        const { back, was, now } = reload(type, level, rot);
+        expect(now.level).toBe(level);
+        const [ow, od] = rot % 2 ? [d, w] : [w, d];
+        const f = footprint(now);
+        expect(f.x >= was.x && f.z >= was.z && f.x + f.w <= was.x + ow && f.z + f.d <= was.z + od, `${type} ${level} rot ${rot}`).toBe(true);
+        if (type === 'coop' || type === 'goosehouse' || type === 'nursery') {
+          // le milieu de la façade ne bouge pas de plus d'une demi-case
+          const mid = rot === 0 ? [was.x + w / 2, was.z + d] : rot === 1 ? [was.x + d, was.z + w / 2] : rot === 2 ? [was.x + w / 2, was.z] : [was.x, was.z + w / 2];
+          const door = coopDoor(now);
+          expect(Math.hypot(door.x - mid[0], door.z - mid[1])).toBeLessThanOrEqual(0.5);
+        }
+        expect(drainEvents(back).filter((e) => e.kind === 'notify' && e.text.includes('prennent moins de place'))).toHaveLength(1);
+        // rechargée une deuxième fois, elle ne bouge plus
+        const again = deserialize(serialize(back))!.buildings.find((o) => o.id === was.id)!;
+        expect([again.x, again.z, again.rot ?? 0]).toEqual([now.x, now.z, now.rot ?? 0]);
+      }
+  });
+
+  it('un grand pondoir à deux faces garde sa façade, ou se retourne si elle était contre un mur', () => {
+    const open = reload('nest', 3, 0);
+    expect(open.now.rot ?? 0).toBe(0);
+    expect([open.now.x, open.now.z]).toEqual([8, 13]);
+    // la façade bouchée (rangée z = 15) : il se tourne vers l'autre allée, dos au mur
+    const shut = reload('nest', 3, 0, [[8, 15], [9, 15], [10, 15]]);
+    expect(shut.now.rot).toBe(2);
+    expect([shut.now.x, shut.now.z]).toEqual([8, 14]);
+    for (const { back, now } of [open, shut]) expect(canPlace(back, 'nest', now.x, now.z, now.id, 3, now.rot ?? 0).ok).toBe(true);
+  });
+
+  it('les poules couchées et les poussins se retrouvent à l’intérieur, rien n’est perdu', () => {
+    const s = createNewGame(79);
+    s.tutorial.done = true;
+    s.buildings = s.buildings.filter((b) => b.type === 'storage' || b.type === 'stand');
+    const st = s.buildings.find((b) => b.type === 'storage')!;
+    [st.x, st.z] = [0, 26];
+    const coop = makeBuilding(s.nextId++, 'coop', 8, 11, 0);
+    coop.level = 6;
+    const nursery = makeBuilding(s.nextId++, 'nursery', 8, 19, 0);
+    nursery.level = 2;
+    s.buildings.push(coop, nursery);
+    s.hens = [];
+    for (let i = 0; i < 8; i++) {
+      const h = createHen(s, 'rousse', coop, false, { at: [13, 14] });
+      h.act = 'sleep';
+      s.hens.push(h);
+      const c = createHen(s, 'rousse', nursery, false, { at: [8.7 + i, 26.3] });
+      c.young = 20;
+      c.nursery = true;
+      s.hens.push(c);
+    }
+    const raw = JSON.parse(serialize(s));
+    raw.version = 13;
+    const back = deserialize(JSON.stringify(raw))!;
+    expect(back.hens).toHaveLength(16);
+    const inside = (h: { x: number; z: number }, b: Parameters<typeof footprint>[0]) => {
+      const f = footprint(b);
+      return h.x > f.x && h.x < f.x + f.w && h.z > f.z && h.z < f.z + f.d;
+    };
+    const c2 = back.buildings.find((b) => b.id === coop.id)!;
+    const n2 = back.buildings.find((b) => b.id === nursery.id)!;
+    for (const h of back.hens) {
+      if (h.nursery) {
+        const [lx, lz] = toLocal(n2, h.x, h.z);
+        const { park } = nurseryPlan(2);
+        expect(lx >= park.x0 && lx <= park.x1 && lz >= park.z0 && lz <= park.z1).toBe(true);
+      } else expect(inside(h, c2)).toBe(true);
+    }
   });
 });
 

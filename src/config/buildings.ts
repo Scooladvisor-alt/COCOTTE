@@ -38,7 +38,12 @@ export interface BuildingLevel {
   /** Poussinière : vitesse de croissance des poussins (1 = normale). */
   growth?: number;
   perk?: string;
-  /** Emprise propre à ce niveau (sinon celle du bâtiment) : les grandes auges s'allongent selon x. */
+  /** Mangeoire, abreuvoir, pondoir : vitesse à laquelle chaque poule est servie (1 = normale). */
+  rate?: number;
+  /**
+   * Emprise propre à ce niveau (sinon celle du bâtiment). Un bâtiment grandit à peine : au dernier niveau,
+   * deux cases de plus qu'au premier, jamais davantage (GROWTH_MAX).
+   */
   w?: number;
   d?: number;
 }
@@ -67,6 +72,9 @@ export const COOP_SCALE = 2;
 /** La réserve à œufs aussi : modèles de 2 × 2 agrandis, emprise de 4 × 4 cases. */
 export const STORAGE_SCALE = 2;
 
+/** Un bâtiment ne prend jamais plus de cases en plus que ça (largeur + profondeur), du premier au dernier niveau. */
+export const GROWTH_MAX = 2;
+
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   coop: {
     type: 'coop',
@@ -84,8 +92,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       { name: 'Poulailler en bois', cost: 6500, reqLevel: 2, upkeep: 45, capacity: 24, comfort: 0.55, dirtFactor: 1, perk: 'Accueille les Araucana' },
       { name: 'Poulailler isolé', cost: 22000, reqLevel: 3, upkeep: 100, capacity: 45, comfort: 0.78, dirtFactor: 0.9, perk: 'Accueille les Marans' },
       { name: 'Poulailler moderne', cost: 48000, reqLevel: 5, upkeep: 200, capacity: 75, comfort: 1, dirtFactor: 0.6, perk: 'Ventilation : s’encrasse moins vite' },
-      { name: 'Grand poulailler moderne', cost: 140000, reqLevel: 7, upkeep: 320, capacity: 120, comfort: 1, dirtFactor: 0.5, w: 8, d: 5, perk: 'Le poulailler moderne en grand (8 × 5 cases) : 120 places, ventilation renforcée' },
-      { name: 'Bâtiment avicole plein air', cost: 350000, reqLevel: 9, upkeep: 520, capacity: 200, comfort: 1, dirtFactor: 0.4, w: 10, d: 6, perk: 'Grand bâtiment de 10 × 6 cases : 200 places, silo et ventilation' },
+      { name: 'Grand poulailler moderne', cost: 140000, reqLevel: 7, upkeep: 320, capacity: 120, comfort: 1, dirtFactor: 0.5, w: 7, perk: 'Le poulailler moderne, à peine plus long : 120 places, ventilation renforcée' },
+      { name: 'Bâtiment avicole plein air', cost: 350000, reqLevel: 9, upkeep: 520, capacity: 200, comfort: 1, dirtFactor: 0.4, w: 8, perk: '200 places sur seulement deux cases de plus que la cabane, silo et ventilation' },
     ],
   },
   nest: {
@@ -102,7 +110,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     levels: [
       { name: 'Pondoir simple', cost: 2000, reqLevel: 1, upkeep: 5, capacity: 8, quality: 0 },
       { name: 'Pondoir double', cost: 7500, reqLevel: 2, upkeep: 10, capacity: 20, quality: 0.04 },
-      { name: 'Grand pondoir à rouleau', cost: 25000, reqLevel: 4, upkeep: 30, capacity: 80, quality: 0.08, autoCollect: true, w: 3, d: 2, perk: 'Des nids des deux côtés (3 × 2 cases) : 10 poules à la fois, œufs envoyés tout seuls au stockage' },
+      { name: 'Grand pondoir à rouleau', cost: 25000, reqLevel: 4, upkeep: 30, capacity: 80, quality: 0.08, autoCollect: true, rate: 1.5, w: 3, perk: 'Six nids où l’on pond plus vite, œufs envoyés tout seuls au stockage' },
     ],
   },
   feeder: {
@@ -120,9 +128,9 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       { name: 'Mangeoire en bois', cost: 1200, reqLevel: 1, upkeep: 3, capacity: 15, slots: 3, waste: 0.15, auto: false },
       { name: 'Trémie automatique', cost: 8500, reqLevel: 2, upkeep: 8, capacity: 40, slots: 5, waste: 0.08, auto: true, perk: 'Se remplit seule depuis le stock' },
       { name: 'Distributeur à silo', cost: 28000, reqLevel: 5, upkeep: 20, capacity: 120, slots: 8, waste: 0.03, auto: true, perk: 'Gaspillage minimal' },
-      { name: 'Auge longue galvanisée', cost: 63000, reqLevel: 6, upkeep: 30, capacity: 260, slots: 14, waste: 0.03, auto: true, w: 3, perk: '14 poules côte à côte (3 cases de long)' },
-      { name: 'Chaîne d’alimentation', cost: 155000, reqLevel: 8, upkeep: 55, capacity: 600, slots: 22, waste: 0.02, auto: true, w: 4, perk: '22 poules à la fois, grain distribué en continu (4 cases)' },
-      { name: 'Grande bassine à grain', cost: 320000, reqLevel: 11, upkeep: 85, capacity: 1100, slots: 30, waste: 0.015, auto: true, w: 6, perk: 'Une longue bassine de zinc, sobre et sans gaspillage : 30 poules à la fois (6 cases)' },
+      { name: 'Auge longue galvanisée', cost: 63000, reqLevel: 6, upkeep: 30, capacity: 260, slots: 10, rate: 1.4, waste: 0.03, auto: true, w: 2, perk: '10 poules côte à côte, repas plus courts' },
+      { name: 'Chaîne d’alimentation', cost: 155000, reqLevel: 8, upkeep: 55, capacity: 600, slots: 14, rate: 1.6, waste: 0.02, auto: true, w: 3, perk: '14 poules à la fois, grain distribué en continu : repas bien plus courts' },
+      { name: 'Grande bassine à grain', cost: 320000, reqLevel: 11, upkeep: 85, capacity: 1100, slots: 16, rate: 1.9, waste: 0.015, auto: true, w: 3, perk: 'Une belle bassine de zinc, sans gaspillage : 16 poules à la fois, repas deux fois plus courts' },
     ],
   },
   drinker: {
@@ -140,9 +148,9 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
       { name: 'Seau abreuvoir', cost: 800, reqLevel: 1, upkeep: 2, capacity: 8, slots: 3, auto: false, quality: 0 },
       { name: 'Abreuvoir à niveau', cost: 6500, reqLevel: 2, upkeep: 6, capacity: 25, slots: 5, auto: true, quality: 0, perk: 'Raccordé au réseau : remplissage automatique' },
       { name: 'Ligne de pipettes', cost: 22000, reqLevel: 5, upkeep: 15, capacity: 80, slots: 8, auto: true, quality: 4, perk: 'Eau propre : +santé' },
-      { name: 'Abreuvoir long en inox', cost: 50000, reqLevel: 6, upkeep: 25, capacity: 200, slots: 14, auto: true, quality: 5, w: 3, perk: '14 poules côte à côte (3 cases de long)' },
-      { name: 'Grand bac abreuvoir', cost: 125000, reqLevel: 8, upkeep: 45, capacity: 450, slots: 22, auto: true, quality: 7, w: 4, perk: 'Grand bac en béton à niveau constant : 22 poules à la fois (4 cases)' },
-      { name: 'Grande bassine à eau', cost: 260000, reqLevel: 11, upkeep: 70, capacity: 800, slots: 30, auto: true, quality: 8, w: 6, perk: 'Une longue bassine en inox à niveau constant, eau toujours claire : 30 poules à la fois (6 cases)' },
+      { name: 'Abreuvoir long en inox', cost: 50000, reqLevel: 6, upkeep: 25, capacity: 200, slots: 10, rate: 1.4, auto: true, quality: 5, w: 2, perk: '10 poules côte à côte, elles boivent plus vite' },
+      { name: 'Grand bac abreuvoir', cost: 125000, reqLevel: 8, upkeep: 45, capacity: 450, slots: 14, rate: 1.6, auto: true, quality: 7, w: 3, perk: 'Bac en béton à niveau constant : 14 poules à la fois, elles boivent bien plus vite' },
+      { name: 'Grande bassine à eau', cost: 260000, reqLevel: 11, upkeep: 70, capacity: 800, slots: 16, rate: 1.9, auto: true, quality: 8, w: 3, perk: 'Bassine en inox à niveau constant, eau toujours claire : 16 poules à la fois, deux fois plus vite' },
     ],
   },
   storage: {
@@ -255,7 +263,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     levels: [
       { name: 'Abri à oies', cost: 15000, reqLevel: 10, upkeep: 40, capacity: 8, comfort: 0.8, dirtFactor: 0.8, perk: 'Loge en bois basse et paillée : 8 oies' },
       { name: 'Grande loge à oies', cost: 56000, reqLevel: 10, upkeep: 80, capacity: 16, comfort: 0.95, dirtFactor: 0.7, w: 5, d: 3, perk: 'Deux fois plus de place, abreuvoir de bac : 16 oies' },
-      { name: 'Maison des oies', cost: 125000, reqLevel: 10, upkeep: 140, capacity: 30, comfort: 1, dirtFactor: 0.55, w: 6, d: 4, perk: 'Grande maison de pierre et de bois, petite mare : 30 oies' },
+      { name: 'Maison des oies', cost: 125000, reqLevel: 10, upkeep: 140, capacity: 30, comfort: 1, dirtFactor: 0.55, w: 6, perk: 'Grande maison de pierre et de bois, petite mare : 30 oies' },
     ],
   },
   incubator: {
@@ -307,7 +315,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     icon: '🐤',
     levels: [
       { name: 'Poussinière', cost: 15000, reqLevel: 3, upkeep: 25, capacity: 24, comfort: 1, growth: 1.1, perk: 'Un emplacement de couveuse, parc grillagé pour 24 poussins, croissance +10 %' },
-      { name: 'Grande poussinière', cost: 70000, reqLevel: 6, upkeep: 60, capacity: 60, comfort: 1, growth: 1.25, w: 10, d: 8, perk: 'Deux emplacements de couveuse, grand parc de 10 × 8 cases pour 60 poussins, croissance +25 %' },
+      { name: 'Grande poussinière', cost: 70000, reqLevel: 6, upkeep: 60, capacity: 60, comfort: 1, growth: 1.25, w: 9, perk: 'Deux emplacements de couveuse, parc plus large pour 60 poussins, croissance +25 %' },
     ],
   },
   // ------------------------------------------------------------ Déco & biomes ----
@@ -445,16 +453,16 @@ export function sizeOf(type: BuildingType, level = 1, rot = 0): { w: number; d: 
 }
 
 /**
- * Nids d'un pondoir, dans son repère (façade vers +z) : `n` compartiments par rangée, de x0 à x1, et la
- * profondeur z de chaque rangée. Le grand pondoir (3 × 2) en a deux, dos à dos.
+ * Nids d'un pondoir, dans son repère (façade vers +z) : une rangée de `n` compartiments, de x0 à x1, à la
+ * profondeur z. On y entre par la façade seulement : le dos peut se coller à un mur.
  */
 export function nestPlan(level = 1) {
   const { w, d } = sizeOf('nest', level);
-  const n = [3, 4, 5][Math.min(level, 3) - 1];
-  // (au bout du grand pondoir, la table où arrivent les œufs)
+  const n = [3, 4, 6][Math.min(level, 3) - 1];
+  // (au bout du grand pondoir, la tablette où arrivent les œufs)
   const x0 = 0.1;
-  const x1 = d > 1 ? w - 0.5 : w - 0.1;
-  return { n, w, d, x0, x1, rows: d > 1 ? [d - 0.5, 0.5] : [0.5], x: (i: number) => x0 + ((i + 0.5) * (x1 - x0)) / n };
+  const x1 = level >= 3 ? w - 0.36 : w - 0.1;
+  return { n, w, d, x0, x1, z: 0.5, x: (i: number) => x0 + ((i + 0.5) * (x1 - x0)) / n };
 }
 
 export const BUILD_ORDER: BuildingType[] = ['coop', 'goosehouse', 'nest', 'feeder', 'drinker', 'pond', 'tree', 'dustbath', 'compost', 'nursery', 'incubator', 'gooseincubator'];

@@ -383,6 +383,8 @@ export const PETSHOP = {
   /** Poules et oies qu'il laisse toujours à la ferme, par défaut. */
   keepDefault: 30,
   keepGeese: 4,
+  /** Une volaille achetée est pour la ferme : même quand on vend sa race, le vendeur n'y touche pas avant tant de jours. */
+  boughtDays: 10,
   /** Il ne met jamais en vente une reproductrice de cette valeur (étoiles) ou plus. */
   rareStars: 4,
 };
@@ -1017,7 +1019,7 @@ export const MARKETS = {
 };
 
 export const AUTOSAVE_SECONDS = 15;
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /**
  * Mentions légales (obligatoires en France, même pour un site personnel non commercial).

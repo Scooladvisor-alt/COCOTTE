@@ -313,18 +313,28 @@ function lapX(parts: Parts, z0: number, z1: number, y0: number, y1: number, x: n
   }
 }
 
-/** Corps des poulaillers modernes : longrine de béton, bardage de mélèze, angles et bandeau anthracite. */
-function larchBody(parts: Parts, x0: number, x1: number, zb: number, zf: number, y0: number, y1: number) {
+/** Corps des poulaillers modernes : longrine de béton, bardage de mélèze, angles et bandeau anthracite (H : hauteur du pignon). */
+function larchBody(parts: Parts, x0: number, x1: number, zb: number, zf: number, y0: number, y1: number, H: number) {
   const cx = (x0 + x1) / 2;
   const cz = (zb + zf) / 2;
   parts.push(box(x1 - x0 + 0.08, y0, zf - zb + 0.08, 0x9aa0a6, [cx, y0 / 2, cz]));
   parts.push(box(x1 - x0, y1 - y0, zf - zb, LARCH_CORE, [cx, (y0 + y1) / 2, cz]));
   boardsZ(parts, x0, x1, y0, y1, zf, LARCH, LARCH2, 0.12);
   boardsX(parts, zb, zf, y0, y1, x1, LARCH, LARCH2, 0.12);
+  // l'arrière et l'autre pignon : le même bardage (on les voit dès qu'on tourne le bâtiment)
+  const back: Parts = [];
+  const [hx, hz] = [(x1 - x0) / 2, (zf - zb) / 2];
+  boardsZ(back, -hx, hx, y0, y1, hz, LARCH, LARCH2, 0.12);
+  boardsX(back, -hz, hz, y0, y1, hx, LARCH, LARCH2, 0.12);
+  gableBoardsX(back, -hz, hz, y1, H, hx, LARCH, LARCH2, 0.12);
+  back.push(box(2 * hx + 0.06, 0.07, 0.035, ANTHRACITE, [0, y1 - 0.035, hz + 0.035]));
+  back.push(box(0.035, 0.07, 2 * hz + 0.06, ANTHRACITE, [hx + 0.035, y1 - 0.035, 0]));
+  place(parts, back, cx, 0, cz, Math.PI);
   for (const [x, z] of [
-    [x0 + 0.005, zf + 0.02],
+    [x0 - 0.02, zf + 0.02],
     [x1 + 0.02, zf + 0.02],
-    [x1 + 0.02, zb],
+    [x1 + 0.02, zb - 0.02],
+    [x0 - 0.02, zb - 0.02],
   ])
     parts.push(box(0.06, y1 - y0, 0.06, ANTHRACITE, [x, (y0 + y1) / 2, z]));
   parts.push(box(x1 - x0 + 0.06, 0.07, 0.035, ANTHRACITE, [cx, y1 - 0.035, zf + 0.035]));
@@ -554,7 +564,7 @@ export function coopModern(parts: Parts, windows: THREE.Mesh[]) {
   const y0 = 0.12;
   const y1 = 1.24;
   const cz = (zb + zf) / 2;
-  larchBody(parts, x0, x1, zb, zf, y0, y1);
+  larchBody(parts, x0, x1, zb, zf, y0, y1, 0.5);
   // bandeaux vitrés (au-dessus de la trappe automatique) et ventilateur sur le côté
   glassBandZ(parts, windows, 0.3, 0.92, 0.88, zf, 3);
   glassBandZ(parts, windows, 1.86, 2.7, 0.88, zf, 3);
@@ -599,75 +609,74 @@ function farmWindow(parts: Parts, windows: THREE.Mesh[], x: number, y: number, z
 }
 
 /**
- * Niveau 5 — grand poulailler moderne (dessiné sur 4 × 2,5) : le niveau 4 en plus grand. Même
- * mélèze, même bac acier rouge tuile, quatre panneaux solaires, trois ventilateurs et deux cheminées
- * d'extraction sur le faîtage.
+ * Niveau 5 — grand poulailler moderne (dessiné sur 3,5 × 2) : le niveau 4, une case plus long et un peu
+ * plus haut. Même mélèze, même bac acier rouge tuile, trois panneaux solaires, deux ventilateurs et deux
+ * cheminées d'extraction sur le faîtage.
  */
 export function coopModernLarge(parts: Parts, windows: THREE.Mesh[]) {
-  const x0 = 0.12;
-  const x1 = 3.88;
+  const x0 = 0.13;
+  const x1 = 3.37;
   const zb = 0.18;
-  const zf = 2.18;
+  const zf = 1.74;
   const y0 = 0.12;
-  const y1 = 1.36;
-  const cx = 2;
+  const y1 = 1.32;
+  const cx = 1.75;
   const cz = (zb + zf) / 2;
-  larchBody(parts, x0, x1, zb, zf, y0, y1);
-  glassBandZ(parts, windows, 0.34, 1.4, 0.9, zf, 4);
-  glassBandZ(parts, windows, 2.38, 3.66, 0.9, zf, 4);
-  glassBandX(parts, windows, 0.4, 1.4, 1.02, x1, 3);
-  for (const z of [0.62, 1.22, 1.82]) fanX(parts, x1, 0.52, z);
-  const H = 0.56;
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.14, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
+  larchBody(parts, x0, x1, zb, zf, y0, y1, 0.52);
+  glassBandZ(parts, windows, 0.32, 1.16, 0.92, zf, 4);
+  glassBandZ(parts, windows, 2.12, 3.18, 0.92, zf, 4);
+  glassBandX(parts, windows, 0.34, 1.3, 1.04, x1, 4);
+  for (const z of [0.86, 1.4]) fanX(parts, x1, 0.52, z);
+  const H = 0.52;
+  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.13, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
   gableBoardsX(parts, zb, zf, y1, H, x1, LARCH, LARCH2, 0.12);
-  for (const px of [0.72, 1.57, 2.43, 3.28]) solarPanel(parts, roof, px, 0.48, 0.76, 0.7);
+  for (const px of [0.77, 1.75, 2.73]) solarPanel(parts, roof, px, 0.47, 0.82, 0.66);
   parts.push(box(x1 - x0 - 0.3, 0.08, 0.2, ANTHRACITE, [cx, roof.ridgeY + 0.03, cz]));
-  for (let i = 0; i < 10; i++) parts.push(box(0.12, 0.05, 0.21, 0x2c3037, [0.5 + i * 0.334, roof.ridgeY + 0.03, cz]));
-  for (const px of [1.15, 2.85]) chimney(parts, px, roof.ridgeY, cz, 0.11, 0.34);
+  for (let i = 0; i < 9; i++) parts.push(box(0.12, 0.05, 0.21, 0x2c3037, [0.47 + i * 0.32, roof.ridgeY + 0.03, cz]));
+  for (const px of [0.95, 2.55]) chimney(parts, px, roof.ridgeY, cz, 0.11, 0.34);
   gutter(parts, roof, x0, x1, zf);
   henDoor(parts, cx, y0, 0.62, 0.44, zf + 0.028, ANTHRACITE);
   parts.push(box(0.22, 0.17, 0.02, 0x2a2f3a, [cx + 0.5, 0.62, zf + 0.034]));
   windows.push(glassPane(0.17, 0.12, [cx + 0.5, 0.62, zf + 0.047], 0, 0.012));
-  ramp(parts, cx, y0, zf + 0.04, 2.62, 0.5, 0xc4c7cb, 0xaeb2b7);
+  ramp(parts, cx, y0, zf + 0.04, 2.17, 0.5, 0xc4c7cb, 0xaeb2b7);
 }
 
 /**
- * Niveau 6 — bâtiment avicole plein air (dessiné sur 5 × 3) : la même construction de mélèze et de
- * bac acier rouge tuile, en long. Trois trappes de sortie (celle du centre a sa rampe), cheminées
- * d'extraction, panneaux solaires, local technique au bout et silo à grain avec sa vis.
+ * Niveau 6 — bâtiment avicole plein air (dessiné sur 4 × 2) : la même construction de mélèze et de bac
+ * acier rouge tuile, un peu plus haute, avec tout son équipement au bout. Trois trappes de sortie (celle
+ * du centre a sa rampe), cheminées d'extraction, panneaux solaires, local technique et silo à grain.
  */
 export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
   const x0 = 0.1;
-  const x1 = 4.25;
-  const zb = 0.22;
-  const zf = 2.64;
+  const x1 = 3.2;
+  const zb = 0.18;
+  const zf = 1.74;
   const y0 = 0.12;
-  const y1 = 1.32;
+  const y1 = 1.4;
   const cx = (x0 + x1) / 2;
   const cz = (zb + zf) / 2;
-  larchBody(parts, x0, x1, zb, zf, y0, y1);
-  glassBandZ(parts, windows, 0.3, 1.9, 0.9, zf, 5);
-  glassBandZ(parts, windows, 3.05, 4.05, 0.9, zf, 3);
-  // côté : le local technique occupe l'avant du pignon, vitrage et ventilateurs sont derrière
-  glassBandX(parts, windows, 0.4, 1.5, 1.02, x1, 3);
-  for (const z of [0.62, 1.22]) fanX(parts, x1, 0.52, z);
-  // trappes de sortie : trois sur la façade (celle du centre a sa rampe, x = 2,5), volets relevés
-  for (const x of [1.0, 2.5, 3.6]) {
+  larchBody(parts, x0, x1, zb, zf, y0, y1, 0.52);
+  glassBandZ(parts, windows, 0.3, 1.62, 0.96, zf, 5);
+  glassBandZ(parts, windows, 2.3, 3.02, 0.96, zf, 3);
+  // côté : le local technique occupe l'avant du pignon, le silo l'arrière ; le vitrage passe au-dessus
+  glassBandX(parts, windows, 0.34, 1.58, 1.2, x1, 4);
+  // trappes de sortie : trois sur la façade (celle du centre a sa rampe, x = 2), volets relevés
+  for (const x of [0.75, 2, 2.72]) {
     henDoor(parts, x, y0, 0.64, 0.4, zf + 0.028, ANTHRACITE);
-    if (x !== 2.5) parts.push(box(0.44, 0.03, 0.1, ANTHRACITE, [x, 0.69, zf + 0.08], [0.6, 0, 0]));
+    if (x !== 2) parts.push(box(0.44, 0.03, 0.1, ANTHRACITE, [x, 0.69, zf + 0.08], [0.6, 0, 0]));
   }
-  ramp(parts, 2.5, y0, zf + 0.04, 3.1, 0.42, 0xc4c7cb, 0xaeb2b7);
-  for (const x of [1.0, 3.6]) parts.push(box(0.5, 0.04, 0.32, 0xc4c7cb, [x, 0.02, zf + 0.2]));
+  ramp(parts, 2, y0, zf + 0.04, 2.17, 0.42, 0xc4c7cb, 0xaeb2b7);
+  for (const x of [0.75, 2.72]) parts.push(box(0.5, 0.04, 0.2, 0xc4c7cb, [x, 0.02, zf + 0.14]));
   const H = 0.52;
-  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.12, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
+  const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: H, over: 0.13, side: 0.1, a: STEEL_ROOF, b: STEEL_RIB, style: 'ribs', ridge: STEEL_RIDGE, rive: STEEL_RIDGE, gable: LARCH_CORE });
   gableBoardsX(parts, zb, zf, y1, H, x1, LARCH, LARCH2, 0.12);
-  for (const px of [0.7, 1.55, 2.4, 3.25]) solarPanel(parts, roof, px, 0.48, 0.78, 0.7);
-  for (const px of [0.9, 2.17, 3.45]) chimney(parts, px, roof.ridgeY, cz, 0.13, 0.42);
+  for (const px of [0.51, 1.27, 2.03, 2.79]) solarPanel(parts, roof, px, 0.47, 0.66, 0.66);
+  for (const px of [0.7, 1.65, 2.6]) chimney(parts, px, roof.ridgeY, cz, 0.13, 0.42);
   gutter(parts, roof, x0, x1, zf);
   // local technique au bout (porte, climatiseur), même bardage
   const ax0 = x1 + 0.08;
-  const ax1 = 4.92;
-  const az0 = zf - 0.95;
+  const ax1 = 3.84;
+  const az0 = 0.88;
   const az1 = zf - 0.05;
   parts.push(box(ax1 - ax0, 0.95, az1 - az0, LARCH_CORE, [(ax0 + ax1) / 2, 0.475, (az0 + az1) / 2]));
   boardsZ(parts, ax0, ax1, 0, 0.95, az1, LARCH, LARCH2, 0.12);
@@ -675,25 +684,25 @@ export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
   parts.push(box(ax1 - ax0 + 0.1, 0.06, az1 - az0 + 0.1, ANTHRACITE, [(ax0 + ax1) / 2, 0.98, (az0 + az1) / 2]));
   parts.push(box(0.3, 0.62, 0.03, ANTHRACITE, [(ax0 + ax1) / 2, 0.33, az1 + 0.035]));
   parts.push(box(0.03, 0.03, 0.035, 0xd9b35a, [(ax0 + ax1) / 2 + 0.1, 0.33, az1 + 0.055]));
-  parts.push(box(0.12, 0.16, 0.26, 0xd8dcdf, [ax1 + 0.085, 0.7, az0 + 0.35]));
+  parts.push(box(0.1, 0.16, 0.26, 0xd8dcdf, [ax1 + 0.075, 0.7, az0 + 0.42]));
   // silo à grain sur pieds, échelle, vis d'alimentation vers le bâtiment
   // (assez loin du pignon pour ne pas toucher le débord du toit)
-  const sx = 4.68;
-  const sz = 0.75;
+  const sx = 3.68;
+  const sz = 0.48;
   for (const [dx, dz2] of [
-    [-0.2, -0.2],
-    [0.2, -0.2],
-    [-0.2, 0.2],
-    [0.2, 0.2],
+    [-0.18, -0.18],
+    [0.18, -0.18],
+    [-0.18, 0.18],
+    [0.18, 0.18],
   ])
     parts.push(box(0.04, 0.55, 0.04, 0x8e939b, [sx + dx, 0.27, sz + dz2]));
-  parts.push(cone(0.3, 0.3, 18, 0xd9dee2, [sx, 0.68, sz], [Math.PI, 0, 0]));
-  parts.push(cyl(0.31, 0.31, 1.45, 20, 0xeef1f3, [sx, 1.55, sz]));
-  for (let i = 0; i < 6; i++) parts.push(cyl(0.313, 0.313, 0.02, 20, i === 3 ? STEEL_ROOF : 0xc9ced3, [sx, 0.92 + i * 0.25, sz]));
-  parts.push(cone(0.32, 0.32, 20, 0xc9ced3, [sx, 2.43, sz]));
-  for (const dx of [-0.07, 0.07]) parts.push(box(0.015, 1.9, 0.015, 0x8e939b, [sx + dx, 1.45, sz + 0.33]));
-  for (let i = 0; i < 11; i++) parts.push(box(0.15, 0.012, 0.012, 0x8e939b, [sx, 0.6 + i * 0.17, sz + 0.33]));
-  parts.push(cyl(0.04, 0.04, 0.8, 8, 0x8e939b, [sx - 0.26, 1.42, sz], [0, 0, 1.0]));
+  parts.push(cone(0.27, 0.3, 18, 0xd9dee2, [sx, 0.68, sz], [Math.PI, 0, 0]));
+  parts.push(cyl(0.28, 0.28, 1.45, 20, 0xeef1f3, [sx, 1.55, sz]));
+  for (let i = 0; i < 6; i++) parts.push(cyl(0.283, 0.283, 0.02, 20, i === 3 ? STEEL_ROOF : 0xc9ced3, [sx, 0.92 + i * 0.25, sz]));
+  parts.push(cone(0.29, 0.3, 20, 0xc9ced3, [sx, 2.42, sz]));
+  for (const dx of [-0.07, 0.07]) parts.push(box(0.015, 1.9, 0.015, 0x8e939b, [sx + dx, 1.45, sz + 0.3]));
+  for (let i = 0; i < 11; i++) parts.push(box(0.15, 0.012, 0.012, 0x8e939b, [sx, 0.6 + i * 0.17, sz + 0.3]));
+  parts.push(cyl(0.035, 0.035, 0.62, 8, 0x8e939b, [sx - 0.27, 0.62, sz], [0, 0, 1.0]));
 }
 
 // ============================================================ ABRIS À OIES ====
@@ -707,7 +716,7 @@ export function coopAviary(parts: Parts, windows: THREE.Mesh[]) {
  */
 export function gooseHouse(parts: Parts, windows: THREE.Mesh[], level: number) {
   const W = level === 1 ? 4 : level === 2 ? 5 : 6;
-  const D = level === 3 ? 4 : 3;
+  const D = 3;
   const x0 = 0.25;
   const x1 = W - 0.25;
   const zb = 0.3;
@@ -764,7 +773,7 @@ export function gooseHouse(parts: Parts, windows: THREE.Mesh[], level: number) {
       parts.push(prism(0.44, 0.16, 0.4, 0xa24b33, [ax, roof.ridgeY + 0.21, cz]));
     }
   } else {
-    const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.95, over: 0.18, side: 0.16, a: 0x5f6b78, b: 0x55606b, n: 9, ridge: 0x46505a, rive: 0x46505a, gable: 0xf1e8d6 });
+    const roof = gableRoof(parts, { cx, cz, y: y1, w: x1 - x0, d: zf - zb, h: 0.86, over: 0.18, side: 0.16, a: 0x5f6b78, b: 0x55606b, n: 9, ridge: 0x46505a, rive: 0x46505a, gable: 0xf1e8d6 });
     // pignon à colombages et lucarne-girouette
     for (const t of [0.3, 0.55, 0.8]) parts.push(box(0.05, 0.05, 0.05, TIMBER, [x1 + 0.02, y1 + t * 0.6, cz]));
     weathervane(parts, cx, roof.ridgeY, cz, 1);
@@ -1253,18 +1262,22 @@ function shedRoof(parts: Parts, o: { x0: number; x1: number; z0: number; z1: num
 /** Bord des compartiments (x des cloisons, de x0 à x1). */
 const nestEdges = (n: number, x0 = 0.1, x1 = 1.9) => Array.from({ length: n + 1 }, (_, i) => x0 + (i * (x1 - x0)) / n);
 
-/** Caisse des pondoirs à une face : pieds, coffre sous les nids, joues, cloisons et toit, finie des quatre côtés. */
-function nestShell(parts: Parts, n: number, back: number, front: number) {
+/**
+ * Caisse des pondoirs : pieds, coffre sous les nids, joues, cloisons et toit, finie des quatre côtés.
+ * `x0` et `x1` : bouts de la rangée de nids ; `zF` : devant de la caisse.
+ */
+function nestShell(parts: Parts, n: number, back: number, front: number, x0 = 0.1, x1 = 1.9, zF = 0.88) {
   const zB = 0.12;
-  const zF = 0.88;
+  const cx = (x0 + x1) / 2;
+  const L = x1 - x0;
   const roofY = (z: number) => back + ((z - 0.04) / (0.6 - 0.04)) * (front - back);
-  for (const x of [0.12, 1.88]) for (const z of [0.18, 0.82]) parts.push(box(0.06, 0.15, 0.06, shade(NEST_FRAME, 0.8), [x, 0.075, z]));
+  for (const x of L > 2 ? [x0 + 0.02, cx, x1 - 0.02] : [x0 + 0.02, x1 - 0.02]) for (const z of [0.18, zF - 0.06]) parts.push(box(0.06, 0.15, 0.06, shade(NEST_FRAME, 0.8), [x, 0.075, z]));
   // coffre sous les nids
-  parts.push(box(1.8, 0.24, zF - zB, NEST_FRAME, [1, 0.27, (zB + zF) / 2]));
-  for (const y of [0.21, 0.33]) parts.push(box(1.8, 0.11, 0.022, y < 0.3 ? NEST_WOOD : NEST_ALT, [1, y, zF + 0.011]));
+  parts.push(box(L, 0.24, zF - zB, NEST_FRAME, [cx, 0.27, (zB + zF) / 2]));
+  for (const y of [0.21, 0.33]) parts.push(box(L, 0.11, 0.022, y < 0.3 ? NEST_WOOD : NEST_ALT, [cx, y, zF + 0.011]));
   // fond, joues et cloisons découpées en biais (le profil suit le toit)
-  parts.push(box(1.84, roofY(zB) - 0.15, 0.05, NEST_FRAME, [1, (0.15 + roofY(zB)) / 2, zB]));
-  boardsZ(parts, 0.11, 1.89, NEST_TOP, roofY(zB + 0.03) - 0.02, zB + 0.025, NEST_ALT, NEST_WOOD, 0.15);
+  parts.push(box(L + 0.04, roofY(zB) - 0.15, 0.05, NEST_FRAME, [cx, (0.15 + roofY(zB)) / 2, zB]));
+  boardsZ(parts, x0 + 0.01, x1 - 0.01, NEST_TOP, roofY(zB + 0.03) - 0.02, zB + 0.025, NEST_ALT, NEST_WOOD, 0.15);
   const side: Array<[number, number]> = [
     [zB - 0.02, 0.15],
     [zF, 0.15],
@@ -1272,14 +1285,14 @@ function nestShell(parts: Parts, n: number, back: number, front: number) {
     [0.52, roofY(0.52) - 0.01],
     [zB - 0.02, roofY(zB - 0.02) - 0.01],
   ];
-  for (const x of [0.085, 1.915]) parts.push(extrudeX(side, 0.05, NEST_FRAME, x));
+  for (const x of [x0 - 0.015, x1 + 0.015]) parts.push(extrudeX(side, 0.05, NEST_FRAME, x));
   const top = (z: number) => Math.min(z < 0.52 ? roofY(z) - 0.02 : 0.52 + ((zF - z) / (zF - 0.52)) * (roofY(0.52) - 0.53), 0.95);
-  boardsX(parts, zB, zF, 0.15, top, 1.94, NEST_WOOD, NEST_ALT, 0.15);
+  boardsX(parts, zB, zF, 0.15, top, x1 + 0.04, NEST_WOOD, NEST_ALT, 0.15);
   // l'arrière et l'autre joue : les mêmes planches (on les voit quand le pondoir est tourné)
   const sub: Parts = [];
-  boardsZ(sub, -0.93, 0.93, 0.15, roofY(zB - 0.03) - 0.03, 0.5 - zB + 0.025, NEST_WOOD, NEST_ALT, 0.17);
-  boardsX(sub, 0.5 - zF, 0.5 - zB, 0.15, (z) => top(0.5 - z), 0.94, NEST_WOOD, NEST_ALT, 0.15);
-  place(parts, sub, 1, 0, 0.5, Math.PI);
+  boardsZ(sub, -L / 2 - 0.03, L / 2 + 0.03, 0.15, roofY(zB - 0.03) - 0.03, 0.5 - zB + 0.025, NEST_WOOD, NEST_ALT, 0.17);
+  boardsX(sub, 0.5 - zF, 0.5 - zB, 0.15, (z) => top(0.5 - z), L / 2 + 0.04, NEST_WOOD, NEST_ALT, 0.15);
+  place(parts, sub, cx, 0, 0.5, Math.PI);
   const div: Array<[number, number]> = [
     [zB + 0.04, NEST_TOP - 0.02],
     [zF - 0.04, NEST_TOP - 0.02],
@@ -1287,9 +1300,9 @@ function nestShell(parts: Parts, n: number, back: number, front: number) {
     [0.52, roofY(0.52) - 0.04],
     [zB + 0.04, roofY(zB + 0.04) - 0.03],
   ];
-  const edges = nestEdges(n);
+  const edges = nestEdges(n, x0, x1);
   for (let i = 1; i < n; i++) parts.push(extrudeX(div, 0.035, NEST_FRAME, edges[i]));
-  return shedRoof(parts, { x0: 0.02, x1: 1.98, z0: 0.0, z1: 0.62, y0: roofY(0.0) + 0.02, y1: roofY(0.62) + 0.02, a: SHINGLE_A, b: SHINGLE_B, n: 4 });
+  return shedRoof(parts, { x0: x0 - 0.08, x1: x1 + 0.08, z0: 0.0, z1: 0.62, y0: roofY(0.0) + 0.02, y1: roofY(0.62) + 0.02, a: SHINGLE_A, b: SHINGLE_B, n: 4 });
 }
 
 /** Litière de paille : tapis, creux du nid dans chaque compartiment, brins qui dépassent (nids en zc, rebord en zLip). */
@@ -1361,83 +1374,41 @@ export function nestCurtains(parts: Parts, n: number) {
 }
 
 /**
- * Niveau 3 — grand pondoir à rouleau, sur 3 × 2 cases : deux pondoirs du niveau 2 dos à dos sous un toit
- * à deux pans. Mêmes planches, mêmes bardeaux, mêmes rideaux et perchoirs des deux côtés ; les œufs
- * roulent dans une gouttière à tapis jusqu'à la table de tri, au bout.
+ * Niveau 3 — grand pondoir à rouleau : le pondoir du niveau 2, une case plus long. Mêmes planches, même toit
+ * de bardeaux, mêmes rideaux et même perchoir ; les œufs roulent dans une gouttière à tapis jusqu'à la
+ * tablette, au bout. Une seule façade : le dos se colle à un mur.
  */
 export function nestRollaway(parts: Parts, plan: { n: number; x0: number; x1: number }) {
-  const hw = (plan.x1 - plan.x0) / 2;
-  const cx = (plan.x0 + plan.x1) / 2;
-  const zF = 0.76;
-  const EAVE = 0.52;
-  const roofY = (z: number) => 0.92 + 0.27 * (1 - Math.abs(z) / EAVE);
-  // coffre sous les nids, cloison centrale
-  parts.push(box(2 * hw, 0.24, 2 * zF, NEST_FRAME, [cx, 0.27, 1]));
-  parts.push(box(2 * hw, 0.98, 0.16, NEST_FRAME, [cx, 0.64, 1]));
-  for (const x of [plan.x0 + 0.06, cx, plan.x1 - 0.06]) for (const s of [-1, 1]) parts.push(box(0.07, 0.15, 0.07, shade(NEST_FRAME, 0.8), [x, 0.075, 1 + s * 0.7]));
-  const edges = nestEdges(plan.n, -hw, hw);
-  const cheek: Array<[number, number]> = [
-    [1 - zF, 0.15],
-    [1 + zF, 0.15],
-    [1 + zF, 0.52],
-    [1 + 0.5, roofY(0.5) - 0.02],
-    [1, roofY(0) - 0.02],
-    [1 - 0.5, roofY(0.5) - 0.02],
-    [1 - zF, 0.52],
-  ];
-  for (const x of [plan.x0 - 0.015, plan.x1 + 0.015]) parts.push(extrudeX(cheek, 0.05, NEST_FRAME, x));
-  const top = (z: number) => {
-    const a = Math.abs(z) + 0.06;
-    return a < 0.5 ? roofY(a) - 0.03 : Math.max(0.5, 0.52 + ((zF - a) / (zF - 0.5)) * (roofY(0.5) - 0.54));
-  };
-  const div: Array<[number, number]> = [
-    [0.08, NEST_TOP - 0.02],
-    [zF - 0.04, NEST_TOP - 0.02],
-    [zF - 0.04, 0.52],
-    [0.5, roofY(0.5) - 0.04],
-    [0.08, roofY(0.08) - 0.03],
-  ];
-  // les deux faces, identiques : on dessine la première, puis la même tournée d'un demi-tour
-  for (const ry of [0, Math.PI]) {
-    const sub: Parts = [];
-    for (const y of [0.21, 0.33]) sub.push(box(2 * hw, 0.11, 0.022, y < 0.3 ? NEST_WOOD : NEST_ALT, [0, y, zF + 0.011]));
-    boardsZ(sub, -hw, hw, NEST_TOP, roofY(0.12) - 0.03, 0.08, NEST_ALT, NEST_WOOD, 0.15);
-    boardsX(sub, -zF, zF, 0.15, top, hw + 0.04, NEST_WOOD, NEST_ALT, 0.16);
-    for (let i = 1; i < plan.n; i++) sub.push(extrudeX(div, 0.035, NEST_FRAME, edges[i]));
-    strawBed(sub, edges, 0.47, zF + 0.02);
-    sub.push(box(2 * hw, 0.08, 0.035, C.woodLight, [0, NEST_TOP + 0.03, zF + 0.01]));
-    for (const s of [-1, 1]) sub.push(box(0.07, 0.38, 0.05, C.woodDark, [s * (hw + 0.015), 0.33, zF + 0.02]));
-    nestCurtain(sub, edges, zF + 0.02);
-    // gouttière de bois où les œufs roulent sur leur tapis, jusqu'à la table (du côté +x du bâtiment)
-    const reach = ry ? [-hw - 0.42, hw] : [-hw, hw + 0.42];
-    const gl = reach[1] - reach[0];
-    const gx = (reach[0] + reach[1]) / 2;
-    sub.push(box(gl, 0.02, 0.13, C.woodDark, [gx, 0.35, zF + 0.09]));
-    sub.push(box(gl - 0.01, 0.01, 0.1, 0x4a4f57, [gx, 0.366, zF + 0.085]));
-    for (let x = reach[0] + 0.06; x < reach[1] - 0.03; x += 0.1) sub.push(box(0.012, 0.005, 0.1, 0x6b7280, [x, 0.373, zF + 0.085]));
-    sub.push(box(gl, 0.075, 0.02, C.woodLight, [gx, 0.375, zF + 0.16]));
-    nestPerch(sub, -hw, hw, 0.27, zF + 0.215, zF);
-    place(parts, sub, cx, 0, 1, ry);
-  }
-  gableRoof(parts, { cx, cz: 1, y: 0.92, w: 2 * hw + 0.08, d: 2 * EAVE, h: 0.27, over: 0.1, side: 0.05, a: SHINGLE_A, b: SHINGLE_B, n: 4, ridge: SHINGLE_RIDGE, rive: C.woodDark });
-  // la table de tri au bout : plateau de planches, alvéoles empilées, petit moteur des tapis
-  const tx = plan.x1 + 0.25;
-  for (let i = 0; i < 8; i++) parts.push(box(0.38, 0.03, 0.2, i % 3 === 1 ? NEST_ALT : NEST_WOOD, [tx, 0.33, 0.265 + i * 0.21]));
-  for (const x of [tx - 0.14, tx + 0.14]) for (const z of [0.26, 1.74]) parts.push(box(0.05, 0.31, 0.05, C.woodDark, [x, 0.155, z]));
-  parts.push(box(0.04, 0.05, 1.5, C.woodDark, [tx + 0.14, 0.29, 1]));
-  for (const [z, k] of [
-    [0.68, 5],
-    [1.02, 3],
-  ])
-    for (let i = 0; i < k; i++) parts.push(box(0.27, 0.022, 0.27, i % 2 ? 0xc9c0ae : 0xd9d1c0, [tx + (i % 2) * 0.008, 0.358 + i * 0.026, z]));
-  parts.push(box(0.26, 0.12, 0.22, C.woodLight, [tx, 0.405, 1.36]));
-  parts.push(box(0.2, 0.02, 0.16, 0x8a5d36, [tx, 0.467, 1.36]));
-  parts.push(box(0.2, 0.18, 0.24, 0x5b6170, [tx, 0.19, 1]));
-  parts.push(box(0.012, 0.03, 0.03, 0x4ade80, [tx + 0.106, 0.22, 1.06]));
-  // l'enseigne à l'œuf sur le pignon
-  const sign: Parts = [];
-  eggSign(sign, 0, 0, 0.012, C.woodLight);
-  place(parts, sign, plan.x1 + 0.062, 0.86, 1, Math.PI / 2);
+  const { n, x0, x1 } = plan;
+  const cx = (x0 + x1) / 2;
+  const L = x1 - x0;
+  const zF = 0.77;
+  const roof = nestShell(parts, n, 1.08, 0.86, x0, x1, zF);
+  const edges = nestEdges(n, x0, x1);
+  strawBed(parts, edges, 0.47, zF + 0.02);
+  parts.push(box(L + 0.02, 0.08, 0.035, C.woodLight, [cx, NEST_TOP + 0.03, zF + 0.01]));
+  // rive sous le toit et poteaux d'angle, comme au niveau 2
+  const [ey, ez] = roof.at(roof.L, 0);
+  parts.push(box(L + 0.18, 0.06, 0.03, C.woodDark, [cx, ey - 0.02, ez]));
+  for (const x of [x0 - 0.09, x1 + 0.09]) parts.push(box(0.03, 0.07, roof.L, C.woodDark, [x, ...roof.at(roof.L / 2, 0.02)], [roof.ang, 0, 0]));
+  for (const x of [x0 - 0.015, x1 + 0.015]) parts.push(box(0.07, 0.38, 0.05, C.woodDark, [x, 0.33, zF + 0.02]));
+  nestCurtain(parts, edges, zF + 0.02);
+  // gouttière de bois où les œufs roulent sur leur tapis, jusqu'à la tablette
+  const end = x1 + 0.3;
+  const gl = end - x0;
+  const gx = (x0 + end) / 2;
+  parts.push(box(gl, 0.02, 0.13, C.woodDark, [gx, 0.35, zF + 0.09]));
+  parts.push(box(gl - 0.01, 0.01, 0.1, 0x4a4f57, [gx, 0.366, zF + 0.085]));
+  for (let x = x0 + 0.06; x < end - 0.03; x += 0.1) parts.push(box(0.012, 0.005, 0.1, 0x6b7280, [x, 0.373, zF + 0.085]));
+  parts.push(box(gl, 0.075, 0.02, C.woodLight, [gx, 0.375, zF + 0.16]));
+  nestPerch(parts, x0, x1, 0.27, zF + 0.205, zF);
+  // la tablette au bout : plateau de planches, alvéoles empilées, petit moteur du tapis
+  const tx = x1 + 0.2;
+  for (let i = 0; i < 4; i++) parts.push(box(0.24, 0.03, 0.165, i % 3 === 1 ? NEST_ALT : NEST_WOOD, [tx, 0.33, 0.2 + i * 0.17]));
+  for (const z of [0.18, 0.72]) parts.push(box(0.045, 0.31, 0.045, C.woodDark, [tx + 0.08, 0.155, z]));
+  for (let i = 0; i < 4; i++) parts.push(box(0.21, 0.022, 0.24, i % 2 ? 0xc9c0ae : 0xd9d1c0, [tx + (i % 2) * 0.006, 0.358 + i * 0.026, 0.3]));
+  parts.push(box(0.12, 0.11, 0.12, 0x5b6470, [tx + 0.02, 0.4, 0.58]));
+  parts.push(cyl(0.035, 0.035, 0.03, 10, 0xc9574a, [tx + 0.02, 0.4, 0.65], [Math.PI / 2, 0, 0]));
 }
 
 // ===================================================== BAIN DE POUSSIÈRE ====
@@ -2073,7 +2044,7 @@ export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number)
   shopWalls(parts, h.x0, h.x1, h.z0, h.z1, H, plinth);
   const roof = gableRoof(parts, { cx, cz, y: H, w: h.x1 - h.x0, d, h: rise, over: 0.2, side: 0.17, a: TILE, b: TILE_DARK, n: big ? 9 : 7, ridge: TILE_RIDGE, rive: SHOP_GREEN, gable: HONEY });
   // pignon de la trappe : médaillon au poussin, auvent rayé, lanternes
-  const gw = big ? 1.9 : 1.5;
+  const gw = big ? 1.7 : 1.5;
   const gh = big ? 0.88 : 0.68;
   const back = cz + (d / 2) * (1 - (gh + 0.12) / rise) + 0.08;
   // (il avance juste au-delà de l'égout : rien ne passe devant le médaillon)
@@ -2093,9 +2064,9 @@ export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number)
   for (const s2 of [-1, 1]) lantern(parts, windows, doorX + s2 * 0.62, ay - 0.06, h.z1 + 0.01);
   // les grandes fenêtres de la pièce chaude, une ou deux de chaque côté
   const wy = big ? 0.86 : 0.76;
-  const ww = big ? 0.72 : 0.7;
+  const ww = big ? 0.6 : 0.7;
   const wh = big ? 0.56 : 0.5;
-  for (const wx of big ? [h.x0 + 0.62, h.x0 + 1.62, h.x1 - 1.62, h.x1 - 0.62] : [h.x0 + 0.6, h.x1 - 0.6]) broodWindow(parts, windows, wx, wy, h.z1, ww, wh);
+  for (const wx of big ? [h.x0 + 0.52, h.x0 + 1.34, h.x1 - 1.34, h.x1 - 0.52] : [h.x0 + 0.6, h.x1 - 0.6]) broodWindow(parts, windows, wx, wy, h.z1, ww, wh);
   const sy = big ? 1.06 : 0.98;
   const [sw, sh] = big ? [0.52, 0.5] : [0.4, 0.42];
   sideWindow(parts, windows, h.x1, sy, cz, sw, sh);
@@ -2111,9 +2082,9 @@ export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number)
   ])
     parts.push(box(b - a, 0.05, 0.07, 0xc9ccd1, [(a + b) / 2, ey - 0.045, ez - 0.015]));
   parts.push(cyl(0.022, 0.022, ey - 0.1, 8, 0xc9ccd1, [h.x1 + 0.09, (ey + 0.05) / 2, h.z1 + 0.08]));
-  // cheminée de pierre du poêle
+  // cheminée de pierre du poêle (le conduit descend jusque sous les tuiles du pan arrière)
   const px = h.x1 - (big ? 1.0 : 0.72);
-  parts.push(box(0.3, 0.56, 0.3, 0xc9b9a0, [px, roof.ridgeY + 0.08, cz - 0.24]));
+  parts.push(box(0.3, 0.96, 0.3, 0xc9b9a0, [px, roof.ridgeY - 0.12, cz - 0.24]));
   parts.push(box(0.36, 0.05, 0.36, STONE_DARK, [px, roof.ridgeY + 0.38, cz - 0.24]));
   parts.push(cyl(0.055, 0.055, 0.13, 8, 0xa86b4a, [px, roof.ridgeY + 0.46, cz - 0.24]));
   if (big) {
@@ -2136,16 +2107,16 @@ export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number)
     paving(parts, q.x - pw / 2, q.x + pw / 2, q.z - pd / 2, q.z + pd / 2, 0.06);
   }
   // abords, de l'autre côté du bâtiment : paille, sacs de grain, bûches du poêle
-  const hx = big ? 1.1 : 0.82;
-  const sz = big ? 0.72 : 0.78;
+  const hx = big ? 1.42 : 0.82;
+  const sz = big ? 0.36 : 0.78;
   strawBale(parts, hx, sz);
   strawBale(parts, hx + 0.02, sz, 0.3, 0.29, 0.92);
-  const [bagX, bagZ] = big ? [0.42, 0.78] : [0.86, 1.34];
+  const [bagX, bagZ] = big ? [0.3, 0.3] : [0.86, 1.34];
   for (let k = 0; k < 2; k++) {
     parts.push(sph(0.2, 10, 7, k ? 0xe9dfc8 : 0xf0e6cf, [bagX, 0.09 + k * 0.15, bagZ], [0.8, 0.48, 1.15], [0, k * 0.4, 0]));
     parts.push(box(0.12, 0.004, 0.12, SHOP_GREEN_LIGHT, [bagX, 0.187 + k * 0.15, bagZ], [0, k * 0.4, 0]));
   }
-  const [logX, logZ] = big ? [1.42, 1.42] : [0.86, 1.86];
+  const [logX, logZ] = big ? [1.45, 0.82] : [0.86, 1.86];
   for (let k = 0; k < 6; k++) parts.push(cyl(0.055, 0.055, 0.42, 9, k % 2 ? 0x8b6240 : 0x7a5436, [logX + (k % 3) * 0.12 - 0.12, 0.07 + Math.floor(k / 3) * 0.1, logZ], [Math.PI / 2, 0, 0]));
 
   // la clôture : piquets crème, poteaux à chapeau vert, ouverture au portillon
@@ -2228,7 +2199,7 @@ export function nurseryHouse(parts: Parts, windows: THREE.Mesh[], level: number)
   }
   if (big) {
     // un jeune pommier derrière la clôture, pour l'ombre
-    const [tx, tz] = [fx0 + 0.75, h.z0 + 0.95];
+    const [tx, tz] = [0.72, 0.66];
     parts.push(cyl(0.05, 0.07, 0.95, 8, C.trunk, [tx, 0.46, tz]));
     parts.push(ico(0.48, 1, 0x8cc46e, [tx, 1.2, tz]));
     parts.push(ico(0.32, 1, 0x9ccf7e, [tx + 0.26, 1.44, tz + 0.14]));

@@ -2,7 +2,7 @@
 import { AUTO_DOOR, COOP_HYGIENE, GRID_H, GRID_W, GRID_Z0, NATURE, TIME, WORLD, inTruckBay } from '../config/balance';
 import { seasonIndex } from './seasons';
 import { BUILDINGS, sizeOf, solidCell } from '../config/buildings';
-import { GATE, accessCells, accessFaces, cellIndex, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType, birdOf } from './core';
+import { GATE, accessCells, cellIndex, facadeCells, cellX, cellZ, coopDoorCells, currentDay, currentHour, fenceValue, hIdx, inGrid, invalidateLayout, isNightHour, isOwnedCell, notify, rt, vIdx, isShelter, isShelterType, birdOf } from './core';
 import { coopOccupancy, lvl } from './queries';
 import { takeGrain, takeWater } from './stocks';
 import type { Building, BuildingType, GameState } from './types';
@@ -65,11 +65,7 @@ export function canPlace(s: GameState, type: BuildingType, x: number, z: number,
   // l'accès du nouveau bâtiment doit exister
   const ownAccess = accessCells({ type, x, z, level, rot }).filter(([ax, az]) => walk[cellIndex(ax, az)]);
   if (def.access !== 'none' && ownAccess.length === 0) return { ok: false, reason: 'Accès bloqué' };
-  // (le grand pondoir a deux faces : il lui en faut au moins une entièrement libre)
-  if (type === 'nest') {
-    const faces = accessFaces({ type, x, z, level, rot });
-    if (!faces.some((f) => f.every(([ax, az]) => inGrid(ax, az) && walk[cellIndex(ax, az)]))) return { ok: false, reason: faces.length > 1 ? 'Laissez libre au moins un côté du pondoir' : 'L’avant du pondoir doit rester libre' };
-  }
+  if (type === 'nest' && !facadeCells({ type, x, z, level, rot }).every(([ax, az]) => inGrid(ax, az) && walk[cellIndex(ax, az)])) return { ok: false, reason: 'L’avant du pondoir doit rester libre' };
   if ((isShelterType(type) || type === 'nursery') && coopDoorCells({ x, z, level, type, rot }).some(([cx, cz]) => inGrid(cx, cz) && !walk[cellIndex(cx, cz)])) return { ok: false, reason: 'La porte doit rester dégagée' };
 
   // connexité : toutes les installations doivent rester accessibles depuis l'entrée
@@ -191,6 +187,55 @@ export function refitStorage(s: GameState) {
     if (best) [b.x, b.z] = best;
   }
   invalidateLayout(s);
+}
+
+/** Emprises d'avant la version 14 (façade au sud), pour les niveaux qui prenaient trop de place. */
+const LARGE: Partial<Record<BuildingType, Record<number, [number, number]>>> = {
+  coop: { 5: [8, 5], 6: [10, 6] },
+  nest: { 3: [3, 2] },
+  feeder: { 4: [3, 1], 5: [4, 1], 6: [6, 1] },
+  drinker: { 4: [3, 1], 5: [4, 1], 6: [6, 1] },
+  goosehouse: { 3: [6, 4] },
+  nursery: { 2: [10, 8] },
+};
+/**
+ * Anciennes parties : les grands bâtiments prennent moins de cases. Chacun reste dans son ancienne emprise
+ * (rien à recouvrir, rien à déplacer) : la porte des abris ne bouge pas, les auges se centrent. Un grand
+ * pondoir, qui s'ouvrait des deux côtés, garde sa façade si elle est dégagée, sinon il se retourne ; son
+ * dos recule contre l'autre bord. Rend les bâtiments déplacés.
+ */
+export function refitSmaller(s: GameState, skip: BuildingType[] = []): Building[] {
+  const old = (b: Building) => (skip.includes(b.type) ? undefined : LARGE[b.type]?.[b.level]);
+  const list = s.buildings.filter((b) => old(b));
+  if (!list.length) return [];
+  invalidateLayout(s);
+  const taken = new Set<number>();
+  for (const b of s.buildings) {
+    const o = old(b);
+    const { w, d } = o ? ((b.rot ?? 0) % 2 ? { w: o[1], d: o[0] } : { w: o[0], d: o[1] }) : sizeOf(b.type, b.level, b.rot);
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) if (inGrid(b.x + i, b.z + j) && solidCell(b.type, i, j)) taken.add(cellIndex(b.x + i, b.z + j));
+  }
+  for (const b of list) {
+    const [w0, d0] = old(b)!;
+    const { w, d } = sizeOf(b.type, b.level);
+    // coin (dans le repère du modèle) où se range la nouvelle emprise
+    const lx = Math.floor((w0 - w) / 2);
+    let lz = d0 - d;
+    const q = (b.rot ?? 0) % 4;
+    if (b.type === 'nest') {
+      const [wx, wz] = q % 2 ? [d0, w0] : [w0, d0];
+      const free = q % 2 ? Array.from({ length: wz }, (_, j) => [q === 1 ? b.x + wx : b.x - 1, b.z + j]) : Array.from({ length: wx }, (_, i) => [b.x + i, q === 0 ? b.z + wz : b.z - 1]);
+      const open = free.every(([x, z]) => inGrid(x, z) && isOwnedCell(s, x, z) && !taken.has(cellIndex(x, z)));
+      if (open) lz = 0;
+      else if ((q + 2) % 4) b.rot = (q + 2) % 4;
+      else delete b.rot;
+    }
+    const [dx, dz] = q === 0 ? [lx, lz] : q === 1 ? [lz, w0 - lx - w] : q === 2 ? [w0 - lx - w, d0 - lz - d] : [d0 - lz - d, lx];
+    b.x += dx;
+    b.z += dz;
+  }
+  invalidateLayout(s);
+  return list;
 }
 
 /**

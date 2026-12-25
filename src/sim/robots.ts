@@ -5,7 +5,7 @@
 // toujours les places les plus proches du stockage. Ils restent à l'intérieur des clôtures.
 import { HOUR, ROBOT, TIME, gradeOf } from '../config/balance';
 import { FOREST_TRUNKS, sizeOf } from '../config/buildings';
-import { buildingCenter, canStand, crossesFence, emit, isWalkable, lineClear, newId, notify, planPath, currentDay, nestFronts, rt } from './core';
+import { buildingCenter, canStand, crossesFence, emit, isWalkable, lineClear, newId, notify, planPath, currentDay, nestFront, rt } from './core';
 import { stepAside } from './hens';
 import { addXp, earn, fmtMoney, spend } from './economy';
 import { addToStorage, removeWorldEgg } from './eggs';
@@ -395,8 +395,8 @@ function plan(s: GameState, r: Robot) {
       .sort((a, b) => b.eggIds.length - a.eggIds.length || dist(a.x, a.z) - dist(b.x, b.z));
     for (const b of nests) {
       // (assez loin devant le nid pour que l'œuf, en sortant, passe le perchoir avant de descendre dans la bouche)
-      const sides = nestFronts(b, 0.75).sort((p, q) => dist(p[0], p[1]) - dist(q[0], q[1]));
-      if (sides.some(([nx, nz]) => canStand(s, nx, nz, ROBOT.clearance) && go(s, r, 'nest', b.id, nx, nz))) return;
+      const [nx, nz] = nestFront(b, 0.75);
+      if (canStand(s, nx, nz, ROBOT.clearance) && go(s, r, 'nest', b.id, nx, nz)) return;
     }
   }
   if (n > 0 && storage(s)) return go(s, r, 'unload', -1, dx, dz);

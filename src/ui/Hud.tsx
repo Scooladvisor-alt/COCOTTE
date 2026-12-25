@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BOOST, GRAIN_SACKS, TIME, UNLOCKS, sackPrice, waterPrice } from '../config/balance';
+import { BOOST, GRAIN_SACKS, TIME, sackPrice, waterPrice } from '../config/balance';
 import { BREEDS } from '../config/breeds';
 import { ROLES } from '../config/staff';
 import { sound } from '../audio/sound';
@@ -10,7 +10,7 @@ import * as A from '../sim/actions';
 import { dailyDue, totalDebt } from '../sim/bank';
 import { boostHeld, chosenSpeed } from '../sim/boost';
 import { crewOf, currentDay, currentHour, fmtClock, isNightHour } from '../sim/core';
-import { farmLevel, fmtMoney, fmtSigned, levelDef, levelReached, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
+import { fmtMoney, fmtSigned, levelDef, levelReached, nextLevelDef, sumExpense, sumIncome, today } from '../sim/economy';
 import { farmGrass } from '../sim/grass';
 import { adultCount, avgOf, buildingsOf, coopCapacity, flockCapacity, landCapacity, lvl, storageCapacity, storedCount } from '../sim/queries';
 import { season, seasonDay } from '../sim/seasons';
@@ -547,44 +547,6 @@ export function TopRight() {
         </button>
       </div>
     </div>
-  );
-}
-
-export function Dock() {
-  const game = useGame();
-  const s = game.state;
-  const lvlN = farmLevel(s);
-  const orders = s.orders.filter((o) => o.status === 'offer').length + s.contracts.filter((c) => c.status === 'offer').length + s.birdOrders.filter((o) => o.status === 'offer').length;
-  const watch = s.hens.filter((h) => h.sick || h.health < 40 || h.satiety < 30 || h.hydration < 30).length;
-  const items: Array<{ id: 'shop' | 'market' | 'finance' | 'missions' | 'hens' | 'team' | 'ranking'; icon: string; label: string; badge?: number; tut?: string }> = [
-    { id: 'shop', icon: 'shop', label: 'Boutique', tut: 'shop' },
-    { id: 'market', icon: 'sell', label: 'Vente', badge: lvlN >= UNLOCKS.orders ? orders : 0, tut: 'market' },
-    { id: 'hens', icon: 'hen', label: 'Poules', badge: watch },
-    { id: 'team', icon: 'team', label: 'Équipe' },
-    { id: 'finance', icon: 'bank', label: 'Banque' },
-    { id: 'missions', icon: 'flag', label: 'Missions' },
-    { id: 'ranking', icon: 'trophy', label: 'Classement' },
-  ];
-  return (
-    <nav class="dock card">
-      {items.map((it) => (
-        <button key={it.id} class={game.panel === it.id ? 'on' : ''} data-tut={it.tut} title={it.label} onClick={() => game.openPanel(it.id)}>
-          <Icon name={it.icon} size={20} />
-          <span>{it.label}</span>
-          {!!it.badge && <i class="badge">{it.badge}</i>}
-        </button>
-      ))}
-      <div class="dock-sep" />
-      <button title="Zoom avant" onClick={() => game.renderer.setZoom(game.renderer.zoom * 1.25)}>
-        <Icon name="zoomin" size={18} />
-      </button>
-      <button title="Zoom arrière" onClick={() => game.renderer.setZoom(game.renderer.zoom / 1.25)}>
-        <Icon name="zoomout" size={18} />
-      </button>
-      <button title="Recentrer sur la ferme" onClick={() => game.goHome()}>
-        <Icon name="home" size={18} />
-      </button>
-    </nav>
   );
 }
 

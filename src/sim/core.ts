@@ -177,29 +177,23 @@ export function coopDoorCells(b: Doored): Array<[number, number]> {
     return [Math.floor(x), Math.floor(z)] as [number, number];
   });
 }
-/** Le grand pondoir a des nids des deux côtés : on y accède par devant et par derrière. */
-export const isTwoFaced = (b: Pick<Placed, 'type' | 'level'>) => b.type === 'nest' && sizeOf('nest', b.level).d > 1;
-/** Rangée(s) de cases devant chaque face utilisée d'un bâtiment à façade : la façade, puis l'arrière du grand pondoir. */
-export function accessFaces(b: Placed): Array<Array<[number, number]>> {
+/** La rangée de cases devant la façade d'un bâtiment. */
+export function facadeCells(b: Placed): Array<[number, number]> {
   const def = sizeOf(b.type, b.level, b.rot);
   // (au sud, à l'est, au nord ou à l'ouest)
-  const face = (q: number): Array<[number, number]> =>
-    q % 2 === 0 ? Array.from({ length: def.w }, (_, i) => [b.x + i, q === 0 ? b.z + def.d : b.z - 1]) : Array.from({ length: def.d }, (_, j) => [q === 1 ? b.x + def.w : b.x - 1, b.z + j]);
   const q = quarter(b);
-  return isTwoFaced(b) ? [face(q), face((q + 2) % 4)] : [face(q)];
+  return q % 2 === 0 ? Array.from({ length: def.w }, (_, i) => [b.x + i, q === 0 ? b.z + def.d : b.z - 1]) : Array.from({ length: def.d }, (_, j) => [q === 1 ? b.x + def.w : b.x - 1, b.z + j]);
 }
-/** Points devant un pondoir, au milieu de chacune de ses faces, à `out` m. */
-export function nestFronts(b: Placed, out: number): Array<[number, number]> {
+/** Point devant un pondoir, au milieu de sa façade, à `out` m. */
+export function nestFront(b: Placed, out: number): [number, number] {
   const { w, d } = sizeOf('nest', b.level);
-  const pts = [toWorld(b, w / 2, d + out)];
-  if (isTwoFaced(b)) pts.push(toWorld(b, w / 2, -out));
-  return pts;
+  return toWorld(b, w / 2, d + out);
 }
 /** Cases d'accès (où les poules se placent pour utiliser le bâtiment). */
 export function accessCells(b: Placed): Array<[number, number]> {
   const def = { ...BUILDINGS[b.type], ...sizeOf(b.type, b.level, b.rot) };
   const out: Array<[number, number]> = [];
-  if (def.access === 'front') out.push(...accessFaces(b).flat());
+  if (def.access === 'front') out.push(...facadeCells(b));
   else if (def.access === 'around') {
     for (let i = 0; i < def.w; i++) {
       out.push([b.x + i, b.z - 1]);

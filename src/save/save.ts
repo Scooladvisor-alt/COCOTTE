@@ -4,7 +4,8 @@ import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID
 import { BREEDS, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS } from '../config/buildings';
 import { MISSIONS } from '../config/missions';
-import { coopDoor, invalidateLayout, isShelterType } from '../sim/core';
+import { coopDoor, invalidateLayout, isShelterType, notify } from '../sim/core';
+import { resettle } from '../sim/hens';
 import { createNewGame, makeBuilding } from '../sim/state';
 import type { BreedId, Building, Delivery, BuildingType, EggType, GameState, Grade, Hen, HenAct, Worker, WorkerRole, WorkerSkill } from '../sim/types';
 import { ROLES } from '../config/staff';
@@ -12,7 +13,7 @@ import { createWorker } from '../sim/workers';
 import { refitNests, rehouseGeese, settleIncubators } from '../sim/actions';
 import { GATE_IN, parkWave, syncWaveLeave, truckStopX } from '../sim/deliveries';
 import { autoEnclose } from '../sim/fences';
-import { refitCoops, refitStorage } from '../sim/buildings';
+import { refitCoops, refitSmaller, refitStorage } from '../sim/buildings';
 import { decodeGenes } from '../sim/genetics';
 
 export const SAVE_KEY = 'cocotte-co.save';
@@ -339,6 +340,9 @@ export function sanitize(input: unknown): GameState | null {
     if (def.unique && s.buildings.some((o) => o.type === type)) continue;
     s.buildings.push(nb);
   }
+  // v13 -> v14 : les grands bâtiments prennent moins de cases, chacun dans son ancienne emprise (avant la
+  // version 8, les poulaillers sont reposés plus bas ; avant la 13, les pondoirs aussi)
+  const smaller = fromVersion < 14 ? refitSmaller(s, [...(fromVersion < 8 ? (['coop'] as const) : []), ...(fromVersion < 13 ? (['nest'] as const) : [])]) : [];
   const ref = createNewGame(1);
   for (const t of ['storage', 'stand', 'coop'] as BuildingType[]) {
     if (!s.buildings.some((b) => b.type === t)) {
@@ -401,6 +405,7 @@ export function sanitize(input: unknown): GameState | null {
     if (!hen.rooster && bool(h.golden, false)) hen.golden = true;
     if (!hen.rooster && bool(h.legendary, false)) hen.legendary = true;
     if (hen.rooster && bool(h.ranked, false)) hen.ranked = true;
+    if (typeof h.kept === 'number') hen.kept = int(h.kept, 0, 0);
     const skin = wasIsa ? 3 : int(h.skin, 0, 0, Math.max(0, (BREEDS[breed].skins?.length ?? 1) - 1));
     if (skin > 0) hen.skin = skin;
     const g = obj(h.genes);
@@ -434,6 +439,7 @@ export function sanitize(input: unknown): GameState | null {
     if (bool(pet.restock, false)) s.petShop.restock = true;
   }
   if (typeof pet.keep === 'number') s.petShop.keep = int(pet.keep, 30, 0, 100000);
+  if (typeof pet.keepGeese === 'number') s.petShop.keepGeese = int(pet.keepGeese, 4, 0, 100000);
   const rawPriority = obj(pet.priority);
   if (BREEDS[rawPriority.breed as BreedId]) s.petShop.priority = { breed: rawPriority.breed as BreedId, male: bool(rawPriority.male, false) };
   if (bool(pet.autoBought, false)) {
@@ -789,8 +795,13 @@ export function sanitize(input: unknown): GameState | null {
   if (fromVersion < 9) refitStorage(s);
   s.version = SAVE_VERSION;
   invalidateLayout(s);
-  // v12 -> v13 : le dernier pondoir passe à 3 × 2 cases
+  // v12 -> v13 : le dernier pondoir passe de deux à trois cases
   if (fromVersion < 13) refitNests(s);
+  if (smaller.length) {
+    resettle(s, smaller);
+    const top = smaller.reduce((a, b) => (b.type === 'coop' && a.type !== 'coop' ? b : a));
+    notify(s, 'Vos grands bâtiments prennent moins de place. Ils abritent toujours autant de poules, et les pondoirs s’ouvrent d’un seul côté : vous pouvez les adosser à un mur.', 'info', { building: top.type, level: top.level });
+  }
   // les couveuses à leur place, dans la poussinière (y compris celles d'une ancienne partie)
   settleIncubators(s);
   // les oies d'une ancienne partie quittent le poulailler s'il existe un abri à oies

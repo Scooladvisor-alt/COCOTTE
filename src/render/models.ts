@@ -416,8 +416,9 @@ function coopModel(level: number): BuildingView {
   const g = new THREE.Group();
   g.scale.setScalar(COOP_SCALE);
   outer.add(g);
-  // les grands poulaillers sont dessinés sur 4 × 2,5 (niveau 5) et 5 × 3 (niveau 6)
-  const [W, D] = level === 5 ? [4, 2.5] : level === 6 ? [5, 3] : [3, 2];
+  // (les derniers niveaux sont à peine plus longs : 3,5 × 2, puis 4 × 2)
+  const { w, d } = sizeOf('coop', level);
+  const [W, D] = [w / COOP_SCALE, d / COOP_SCALE];
   const parts: THREE.BufferGeometry[] = [slab(W, D, level >= 4 ? 0xd6d8da : 0xe2d3b5)];
   const windows: THREE.Mesh[] = [];
   if (level === 1) coopCabin(parts, windows);
@@ -439,18 +440,18 @@ function coopModel(level: number): BuildingView {
           : level === 4
             ? [0.42, 0.5, 1.5, 0.62, 1.815]
             : level === 5
-              ? [0.44, 0.5, 2, 0.62, 2.255]
-              : [0.4, 0.52, 2.5, 0.64, 2.715];
+              ? [0.44, 0.5, 1.75, 0.62, 1.815]
+              : [0.4, 0.52, 2, 0.64, 1.815];
   const door = trapDoor(...at);
   const autoKitG = autoKit(...at);
   g.add(door, autoKitG);
   return { group: outer, eggSlots: [], eggMeshes: [], key: `coop${level}`, door, autoKit: autoKitG };
 }
 
-/** Abri à oies : dessiné à l'échelle 1 (4 × 3, 5 × 3, 6 × 4) ; porte large que le commis ferme le soir. */
+/** Abri à oies : dessiné à l'échelle 1 (4 × 3, 5 × 3, 6 × 3) ; porte large que le commis ferme le soir. */
 function gooseHouseModel(level: number): BuildingView {
   const W = level === 1 ? 4 : level === 2 ? 5 : 6;
-  const D = level === 3 ? 4 : 3;
+  const D = 3;
   const parts: THREE.BufferGeometry[] = [slab(W, D, 0xe2d3b5)];
   const windows: THREE.Mesh[] = [];
   gooseHouse(parts, windows, level);
@@ -572,11 +573,7 @@ function nestModel(level: number): BuildingView {
   const slots: THREE.Vector3[] = [];
   const top = 0.42;
   for (let k = 0; k < (level === 1 ? 2 : 4); k++)
-    for (let i = 0; i < plan.n; i++)
-      for (const z of plan.rows) {
-        const out = z < plan.d / 2 && plan.d > 1 ? -1 : 1;
-        slots.push(new THREE.Vector3(plan.x(i) + ((k % 2) - 0.5) * 0.11, top + 0.02, z + out * (Math.floor(k / 2) * 0.09 - 0.07)));
-      }
+    for (let i = 0; i < plan.n; i++) slots.push(new THREE.Vector3(plan.x(i) + ((k % 2) - 0.5) * 0.11, top + 0.02, plan.z + Math.floor(k / 2) * 0.09 - 0.07));
   const g = new THREE.Group();
   g.add(mesh(merge(parts)));
   return { group: g, eggSlots: slots, eggMeshes: [], key: `nest${level}` };
@@ -753,7 +750,7 @@ function feederModel(level: number): BuildingView {
 }
 
 /**
- * Grandes mangeoires, sur 3 ou 4 cases de long : auge galvanisée sur tréteaux avec barre anti-perchoir
+ * Grandes mangeoires, sur 2 ou 3 cases de long : auge galvanisée sur tréteaux avec barre anti-perchoir
  * et séparateurs (niveau 4), puis chaîne d'alimentation au ras du sol avec sa trémie motorisée (niveau 5).
  * Les places des poules sont dans sim/feeding.ts.
  */
@@ -797,19 +794,19 @@ function basinSolid(x: number, z: number, y: number, h: number, len: number, hal
  */
 function basinModel(kind: 'grain' | 'water'): BuildingView {
   const parts: THREE.BufferGeometry[] = [];
-  wornGround(parts, kind, 0.5, 6);
+  wornGround(parts, kind, 0.5, 3);
   const grain = kind === 'grain';
   const WALL = grain ? GALVA : 0xdfe4ea;
   const DARK = grain ? GALVA_DARK : 0xb3bcc5;
   const RIM = grain ? GALVA_LIGHT : 0xf4f6f8;
-  const L = 5.76;
-  const cx = 3;
+  const L = 2.76;
+  const cx = 1.5;
   const cz = 0.5;
   const HALF = 0.3;
   const Y0 = 0.07;
   const H = 0.17;
   // patins sous la bassine
-  for (const x of [0.75, 3, 5.25]) parts.push(box(0.09, 0.05, 0.5, DARK, [x, 0.045, cz]));
+  for (const x of [0.6, 2.4]) parts.push(box(0.09, 0.05, 0.5, DARK, [x, 0.045, cz]));
   // le fond, les parois légèrement évasées, le bord roulé
   parts.push(basinSolid(cx, cz, Y0, 0.02, L - 0.03, HALF - 0.015, 0, DARK));
   parts.push(basinSolid(cx, cz, Y0, H, L - 0.02, HALF - 0.012, HALF - 0.03, WALL, 1.05));
@@ -818,17 +815,17 @@ function basinModel(kind: 'grain' | 'water'): BuildingView {
   parts.push(basinSolid(cx, cz, Y0 + 0.055, 0.012, L - 0.004, HALF - 0.004, HALF - 0.03, DARK));
   // barre anti-perchoir : trois fines potences, une seule ligne
   const barY = grain ? 0.5 : 0.46;
-  for (const x of [0.5, 3, 5.5]) parts.push(cyl(0.011, 0.011, barY - Y0 - H, 6, DARK, [x, (barY + Y0 + H) / 2, cz]));
-  parts.push(cyl(0.014, 0.014, 5.04, 8, RIM, [cx, barY, cz], [0, 0, Math.PI / 2]));
+  for (const x of [0.45, 1.5, 2.55]) parts.push(cyl(0.011, 0.011, barY - Y0 - H, 6, DARK, [x, (barY + Y0 + H) / 2, cz]));
+  parts.push(cyl(0.014, 0.014, 2.14, 8, RIM, [cx, barY, cz], [0, 0, Math.PI / 2]));
   // l'arrivée, au bout : grain par un tube incliné, eau par un flotteur sous son petit capot
   if (grain) {
-    parts.push(cyl(0.028, 0.028, 0.62, 8, DARK, [5.86, 0.3, cz], [0, 0, 0.42]));
-    parts.push(box(0.1, 0.04, 0.1, DARK, [5.98, 0.02, cz]));
+    parts.push(cyl(0.028, 0.028, 0.62, 8, DARK, [2.86, 0.3, cz], [0, 0, 0.42]));
+    parts.push(box(0.1, 0.04, 0.1, DARK, [2.96, 0.02, cz]));
   } else {
-    parts.push(basinSolid(5.52, cz, Y0 + H + 0.02, 0.05, 0.42, 0.13, 0, DARK));
-    parts.push(cyl(0.02, 0.02, 0.26, 8, 0x2f3238, [5.97, 0.13, cz]));
-    parts.push(cyl(0.02, 0.02, 0.12, 8, 0x2f3238, [5.92, 0.25, cz], [0, 0, Math.PI / 2]));
-    parts.push(cyl(0.028, 0.028, 0.04, 8, 0xd9b35a, [5.97, 0.08, cz]));
+    parts.push(basinSolid(2.52, cz, Y0 + H + 0.02, 0.05, 0.42, 0.13, 0, DARK));
+    parts.push(cyl(0.02, 0.02, 0.26, 8, 0x2f3238, [2.97, 0.13, cz]));
+    parts.push(cyl(0.02, 0.02, 0.12, 8, 0x2f3238, [2.92, 0.25, cz], [0, 0, Math.PI / 2]));
+    parts.push(cyl(0.028, 0.028, 0.04, 8, 0xd9b35a, [2.97, 0.08, cz]));
   }
   const g = groupOf(parts);
   // grain : un seul lit qui monte et descend ; eau : une nappe qui baisse
@@ -847,13 +844,13 @@ function longFeederModel(level: number): BuildingView {
   let base: number;
   let height: number;
   if (level === 4) {
-    wornGround(parts, 'grain', 0.5, 3);
+    wornGround(parts, 'grain', 0.5, 2);
     const x0 = 0.12;
-    const x1 = 2.88;
+    const x1 = 1.74;
     const L = x1 - x0;
     const cx = (x0 + x1) / 2;
     // tréteaux en A et leurs patins
-    for (const x of [0.25, 1.5, 2.75]) {
+    for (const x of [0.25, 1.61]) {
       for (const s2 of [-1, 1]) parts.push(box(0.035, 0.24, 0.035, GALVA_DARK, [x, 0.11, 0.5 + s2 * 0.1], [s2 * 0.42, 0, 0]));
       parts.push(box(0.05, 0.015, 0.3, GALVA_DARK, [x, 0.008, 0.5]));
       parts.push(box(0.03, 0.03, 0.26, GALVA_DARK, [x, 0.125, 0.5]));
@@ -868,24 +865,24 @@ function longFeederModel(level: number): BuildingView {
     // barre anti-perchoir tournante sur ses potences, séparateurs en fil
     for (const x of [x0 + 0.02, x1 - 0.02]) parts.push(box(0.02, 0.22, 0.02, GALVA_DARK, [x, 0.36, 0.5]));
     parts.push(cyl(0.02, 0.02, L, 8, GALVA_LIGHT, [cx, 0.46, 0.5], [0, 0, Math.PI / 2]));
-    for (let i = 1; i < 7; i++) {
-      const x = x0 + (i * L) / 7;
+    for (let i = 1; i < 5; i++) {
+      const x = x0 + (i * L) / 5;
       parts.push(box(0.008, 0.18, 0.008, GALVA_DARK, [x, 0.36, 0.5]));
       parts.push(box(0.008, 0.008, 0.2, GALVA_DARK, [x, 0.275, 0.5]));
     }
     // arrivée de grain automatique : tube incliné depuis une petite trémie au bout
-    parts.push(cone(0.13, 0.16, 4, GALVA, [3.0, 0.62, 0.5], [Math.PI, Math.PI / 4, 0]));
-    parts.push(box(0.2, 0.18, 0.2, GALVA, [3.0, 0.79, 0.5]));
-    parts.push(box(0.22, 0.02, 0.22, GALVA_LIGHT, [3.0, 0.89, 0.5]));
-    parts.push(cyl(0.025, 0.025, 0.35, 8, 0x5b5f66, [2.88, 0.4, 0.5], [0, 0, -0.6]));
-    for (const dz of [-0.07, 0.07]) parts.push(box(0.025, 0.55, 0.025, GALVA_DARK, [3.0, 0.27, 0.5 + dz]));
-    parts.push(box(0.12, 0.07, 0.01, 0xf0e6c8, [1.5, 0.2, 0.612]));
+    parts.push(cone(0.13, 0.16, 4, GALVA, [1.86, 0.62, 0.5], [Math.PI, Math.PI / 4, 0]));
+    parts.push(box(0.2, 0.18, 0.2, GALVA, [1.86, 0.79, 0.5]));
+    parts.push(box(0.22, 0.02, 0.22, GALVA_LIGHT, [1.86, 0.89, 0.5]));
+    parts.push(cyl(0.025, 0.025, 0.35, 8, 0x5b5f66, [1.74, 0.4, 0.5], [0, 0, -0.6]));
+    for (const dz of [-0.07, 0.07]) parts.push(box(0.025, 0.55, 0.025, GALVA_DARK, [1.86, 0.27, 0.5 + dz]));
+    parts.push(box(0.12, 0.07, 0.01, 0xf0e6c8, [cx, 0.2, 0.612]));
     fill = mesh(box(L - 0.04, 1, 0.16, C.grain, [0, 0.5, 0]), false, true);
     fill.position.set(cx, 0.15, 0.5);
     base = 0.15;
     height = 0.1;
   } else {
-    wornGround(parts, 'grain', 0.5, 4);
+    wornGround(parts, 'grain', 0.5, 3);
     // trémie motorisée en tête de ligne
     for (const [x, z] of [
       [0.12, 0.28],
@@ -902,7 +899,7 @@ function longFeederModel(level: number): BuildingView {
     parts.push(box(0.14, 0.09, 0.01, 0xf0e6c8, [0.3, 0.6, 0.737]));
     // canal au ras du sol, chaîne, roue d'angle au bout, fil anti-perchoir
     const x0 = 0.55;
-    const x1 = 3.78;
+    const x1 = 2.78;
     const L = x1 - x0;
     const cx = (x0 + x1) / 2;
     parts.push(box(L, 0.016, 0.15, GALVA_DARK, [cx, 0.035, 0.5]));
@@ -911,8 +908,8 @@ function longFeederModel(level: number): BuildingView {
       parts.push(cyl(0.011, 0.011, L, 6, GALVA_LIGHT, [cx, 0.11, 0.5 + s2 * 0.078], [0, 0, Math.PI / 2]));
     }
     for (let x = x0 + 0.06; x < x1; x += 0.11) parts.push(box(0.06, 0.012, 0.03, 0x5b5f66, [x, 0.052, 0.5]));
-    parts.push(cyl(0.14, 0.14, 0.18, 14, GALVA, [3.8, 0.11, 0.5], [Math.PI / 2, 0, 0]));
-    parts.push(cyl(0.045, 0.045, 0.2, 8, GALVA_DARK, [3.8, 0.11, 0.5], [Math.PI / 2, 0, 0]));
+    parts.push(cyl(0.14, 0.14, 0.18, 14, GALVA, [2.8, 0.11, 0.5], [Math.PI / 2, 0, 0]));
+    parts.push(cyl(0.045, 0.045, 0.2, 8, GALVA_DARK, [2.8, 0.11, 0.5], [Math.PI / 2, 0, 0]));
     for (let x = x0 + 0.25; x < x1; x += 0.65) {
       parts.push(box(0.012, 0.2, 0.012, GALVA_DARK, [x, 0.17, 0.5]));
       parts.push(box(0.04, 0.012, 0.18, GALVA_DARK, [x, 0.03, 0.5]));
@@ -930,7 +927,7 @@ function longFeederModel(level: number): BuildingView {
 }
 
 /**
- * Grands abreuvoirs, sur 3 ou 4 cases : auge longue en inox à niveau constant (niveau 4), puis grand
+ * Grands abreuvoirs, sur 2 ou 3 cases : auge longue en inox à niveau constant (niveau 4), puis grand
  * bac en béton à niveau constant (niveau 5).
  */
 function longDrinkerModel(level: number): BuildingView {
@@ -941,12 +938,12 @@ function longDrinkerModel(level: number): BuildingView {
   const INOX = 0xdfe4ea;
   const INOX_D = 0xb3bcc5;
   if (level === 4) {
-    wornGround(parts, 'water', 0.48, 3);
+    wornGround(parts, 'water', 0.48, 2);
     const x0 = 0.1;
-    const x1 = 2.75;
+    const x1 = 1.75;
     const L = x1 - x0;
     const cx = (x0 + x1) / 2;
-    for (const x of [0.22, 1.42, 2.62]) {
+    for (const x of [0.24, 1.6]) {
       for (const s2 of [-1, 1]) parts.push(box(0.035, 0.2, 0.035, INOX_D, [x, 0.09, 0.5 + s2 * 0.1], [s2 * 0.45, 0, 0]));
       parts.push(box(0.04, 0.03, 0.34, INOX_D, [x, 0.115, 0.5]));
     }
@@ -957,13 +954,13 @@ function longDrinkerModel(level: number): BuildingView {
     }
     for (const x of [x0, x1]) parts.push(box(0.016, 0.12, 0.2, INOX, [x, 0.185, 0.5]));
     // traverses anti-souillure, capot du flotteur, arrivée d'eau, vanne, bonde de vidange
-    for (let i = 1; i < 7; i++) parts.push(box(0.012, 0.012, 0.2, INOX_D, [x0 + (i * L) / 7, 0.25, 0.5]));
-    parts.push(box(0.2, 0.1, 0.24, INOX_D, [2.86, 0.27, 0.5]));
-    parts.push(box(0.21, 0.015, 0.25, 0xf4f6f8, [2.86, 0.325, 0.5]));
-    parts.push(cyl(0.022, 0.022, 0.32, 8, 0x2f3238, [2.98, 0.16, 0.5]));
-    parts.push(cyl(0.03, 0.03, 0.05, 8, 0xd9b35a, [2.98, 0.12, 0.5]));
-    parts.push(box(0.08, 0.015, 0.02, 0xd8433a, [2.98, 0.15, 0.54]));
-    parts.push(cyl(0.022, 0.022, 0.5, 8, 0x2f3238, [2.98, 0.01, 0.75], [Math.PI / 2, 0, 0]));
+    for (let i = 1; i < 5; i++) parts.push(box(0.012, 0.012, 0.2, INOX_D, [x0 + (i * L) / 5, 0.25, 0.5]));
+    parts.push(box(0.2, 0.1, 0.24, INOX_D, [1.86, 0.27, 0.5]));
+    parts.push(box(0.21, 0.015, 0.25, 0xf4f6f8, [1.86, 0.325, 0.5]));
+    parts.push(cyl(0.022, 0.022, 0.32, 8, 0x2f3238, [1.98, 0.16, 0.5]));
+    parts.push(cyl(0.03, 0.03, 0.05, 8, 0xd9b35a, [1.98, 0.12, 0.5]));
+    parts.push(box(0.08, 0.015, 0.02, 0xd8433a, [1.98, 0.15, 0.54]));
+    parts.push(cyl(0.022, 0.022, 0.5, 8, 0x2f3238, [1.98, 0.01, 0.75], [Math.PI / 2, 0, 0]));
     parts.push(cyl(0.025, 0.025, 0.03, 8, 0x3a3f4a, [0.08, 0.13, 0.5], [0, 0, Math.PI / 2]));
     fill = mesh(box(L - 0.04, 0.012, 0.16, C.water, [0, 0, 0]), false, false);
     fill.position.set(cx, 0.14, 0.5);
@@ -972,11 +969,11 @@ function longDrinkerModel(level: number): BuildingView {
   } else {
     // grand bac en béton à niveau constant : bords arrondis, traverses anti-baignade, flotteur
     // sous son capot au bout, arrivée d'eau enterrée, bonde de vidange et un peu de mousse
-    wornGround(parts, 'water', 0.5, 4);
+    wornGround(parts, 'water', 0.5, 3);
     const CONC = 0xc9c5bb;
     const CONC_D = 0xb3afa5;
     const x0 = 0.15;
-    const x1 = 3.8;
+    const x1 = 2.8;
     const L = x1 - x0;
     const cx = (x0 + x1) / 2;
     const half = 0.22;
@@ -987,11 +984,11 @@ function longDrinkerModel(level: number): BuildingView {
       parts.push(box(L, top, 0.055, CONC, [cx, top / 2, 0.5 + s2 * (half - 0.028)]));
       parts.push(cyl(0.032, 0.032, L + 0.02, 8, 0xd6d2c8, [cx, top, 0.5 + s2 * (half - 0.028)], [0, 0, Math.PI / 2]));
       // coulures et mousse au pied du bac
-      for (let i = 0; i < 6; i++) parts.push(box(0.08 + (i % 3) * 0.05, 0.05, 0.012, i % 2 ? 0x7f9a5a : CONC_D, [x0 + 0.3 + i * 0.6, 0.05, 0.5 + s2 * (half + 0.002)]));
+      for (let i = 0; i < 4; i++) parts.push(box(0.08 + (i % 3) * 0.05, 0.05, 0.012, i % 2 ? 0x7f9a5a : CONC_D, [x0 + 0.3 + i * 0.6, 0.05, 0.5 + s2 * (half + 0.002)]));
     }
     for (const x of [x0, x1]) parts.push(box(0.06, top, 2 * half, CONC, [x, top / 2, 0.5]));
     // traverses galvanisées (les poules boivent sans entrer dans le bac)
-    for (let i = 1; i < 6; i++) parts.push(cyl(0.012, 0.012, 2 * half - 0.04, 6, GALVA, [x0 + (i * L) / 6, top + 0.035, 0.5], [Math.PI / 2, 0, 0]));
+    for (let i = 1; i < 5; i++) parts.push(cyl(0.012, 0.012, 2 * half - 0.04, 6, GALVA, [x0 + (i * L) / 5, top + 0.035, 0.5], [Math.PI / 2, 0, 0]));
     // capot du flotteur, arrivée d'eau enterrée et vanne, bonde
     parts.push(box(0.26, 0.09, 0.34, GALVA_DARK, [x1 - 0.18, top + 0.03, 0.5]));
     parts.push(box(0.27, 0.015, 0.35, GALVA_LIGHT, [x1 - 0.18, top + 0.08, 0.5]));

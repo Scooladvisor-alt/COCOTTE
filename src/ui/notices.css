@@ -433,7 +433,7 @@ p.nt-text {
   }
 }
 /* (la page et la Boutique affichent déjà l'argent, en rouge s'il manque) */
-.hud:has(> .page-wrap, > .panel-wrap) > .notices > .debt {
+.hud:has(> .page-wrap) > .notices > .debt {
   display: none;
 }
 .hud:has(> .page-wrap):has(> .coach) > .notices {
@@ -461,7 +461,7 @@ p.nt-text {
   animation: greet-in 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
 }
 /* (il attend qu'on ait fini de lire une page ou de poser un bâtiment) */
-.hud:has(> .page-wrap, > .panel-wrap, > .placement) > .greet {
+.hud:has(> .page-wrap, > .placement) > .greet {
   display: none;
 }
 /* sur ordinateur : au milieu de la place qui reste entre le tableau de bord et le menu ; à droite de la
@@ -807,7 +807,7 @@ p.nt-text {
     width: min(420px, calc(100% - 24px));
   }
   /* (une page, la Boutique, la bulle du tutoriel ou une visite occupe le haut : au-dessus du menu) */
-  .hud:has(> .page-wrap, > .panel-wrap, > .coach, > .visit-bar) > .notices,
+  .hud:has(> .page-wrap, > .coach, > .visit-bar) > .notices,
   .hud:has(> .page-wrap):has(> .coach) > .notices {
     top: auto;
     right: 12px;
@@ -831,7 +831,7 @@ p.nt-text {
 /* un téléphone : plus petit, et toujours au-dessus du menu, pour laisser voir l'horloge et les chiffres */
 @media (orientation: portrait) and (max-width: 600px) {
   .notices,
-  .hud:has(> .page-wrap, > .panel-wrap, > .coach, > .visit-bar) > .notices,
+  .hud:has(> .page-wrap, > .coach, > .visit-bar) > .notices,
   .hud:has(> .page-wrap):has(> .coach) > .notices {
     --nh: 70px;
     --pic: 74px;
@@ -1133,12 +1133,12 @@ p.nt-text {
     display: none;
   }
   /* (une page ou la Boutique est ouverte : tout en bas, pour laisser lire son titre et ses onglets) */
-  .hud:has(> .page-wrap, > .panel-wrap) .nt-card.attack {
+  .hud:has(> .page-wrap) .nt-card.attack {
     top: auto;
     bottom: max(8px, env(safe-area-inset-bottom));
     left: var(--side);
   }
-  .hud:has(> .page-wrap, > .panel-wrap):has(> .notices > .attack) .nt-slot {
+  .hud:has(> .page-wrap):has(> .notices > .attack) .nt-slot {
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
   }
   .nt-card.debt .nt-view > img {

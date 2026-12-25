@@ -2,6 +2,7 @@
 // ainsi lisible tout de suite, sans attendre ce code. Les polices sont déclarées dans landing.css.
 import './ui/styles.css';
 import './ui/pages.css';
+import './ui/shop.css';
 import './ui/notices.css';
 import './ui/dock.css';
 import { h, render } from 'preact';

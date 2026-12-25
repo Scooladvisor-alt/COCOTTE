@@ -288,3 +288,69 @@
     transition: none;
   }
 }
+
+/* l'épingle de la ferme, vue du ciel : une pastille blanche comme le reste, sa pointe sur la ferme */
+.farm-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.farm-pin.on {
+  opacity: 1;
+}
+.farm-pin button {
+  position: absolute;
+  bottom: 13px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 240px;
+  padding: 5px 15px 5px 5px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(12, 26, 60, 0.28);
+  color: var(--ink);
+  cursor: pointer;
+  translate: -50% 0;
+  transition: scale 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: 50% calc(100% + 13px);
+}
+.farm-pin.on button {
+  pointer-events: auto;
+}
+.farm-pin button:hover {
+  scale: 1.05;
+}
+.farm-pin button:active {
+  scale: 0.97;
+}
+.farm-pin button::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #fff;
+  translate: -50% 0;
+  rotate: 45deg;
+}
+.farm-pin b {
+  overflow: hidden;
+  font-family: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-labels.off {
+  visibility: hidden;
+}

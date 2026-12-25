@@ -1,8 +1,10 @@
 // Lecture des messages du jeu par les notifications : titre, détail, somme gagnée.
 import { describe, expect, it } from 'vitest';
-import { ofName, toName } from '../src/sim/core';
+import { drainEvents, ofName, toName } from '../src/sim/core';
 import { fmtMoney } from '../src/sim/economy';
-import { readNotice } from '../src/ui/notice';
+import { step } from '../src/sim/simulation';
+import { newFarm } from '../src/sim/starter';
+import { henOfNotice, readNotice } from '../src/ui/notice';
 
 describe('notifications', () => {
   it('le titre est ce qui précède les deux-points, le détail commence par une majuscule', () => {
@@ -35,5 +37,35 @@ describe('notifications', () => {
   it('le nom des clients s’accorde : d’Auberge…, des Amis…, aux Amis…', () => {
     expect(['Boulangerie Martin', 'Auberge des Tilleuls', 'École des Tilleuls', 'Les Amis du Poulailler'].map(ofName)).toEqual(['de Boulangerie Martin', 'd’Auberge des Tilleuls', 'd’École des Tilleuls', 'des Amis du Poulailler']);
     expect(['Boulangerie Martin', 'Les Amis du Poulailler'].map(toName)).toEqual(['à Boulangerie Martin', 'aux Amis du Poulailler']);
+  });
+});
+
+describe('une alerte mène à sa poule', () => {
+  /** Une ferme où une poule va mal, et l'alerte que le jeu envoie. */
+  const alert = () => {
+    const s = newFarm(7);
+    const h = s.hens.find((x) => !x.young && !x.rooster)!;
+    drainEvents(s);
+    let found;
+    for (let i = 0; i < 4000 && !found; i++) {
+      h.health = 20;
+      step(s, 0.1);
+      found = drainEvents(s).find((e) => e.kind === 'notify' && e.text === `${h.name} est en mauvaise santé.`);
+    }
+    return { s, h, found: found as { tone: string; about?: never; text: string } };
+  };
+
+  it('« en mauvaise santé » : l’alerte sait de quelle poule elle parle', () => {
+    const { s, h, found } = alert();
+    expect(found.tone).toBe('bad');
+    expect(henOfNotice(found, s.hens)).toBe(h);
+  });
+
+  it('plus rien à montrer si la poule est partie, ni pour une bonne nouvelle', () => {
+    const { s, h, found } = alert();
+    expect(henOfNotice({ ...found, tone: 'good' }, s.hens)).toBeUndefined();
+    expect(henOfNotice(found, s.hens.filter((x) => x !== h))).toBeUndefined();
+    expect(henOfNotice({ tone: 'bad', about: 'grain' }, s.hens)).toBeUndefined();
+    expect(henOfNotice({ tone: 'warn', about: { bird: { breed: 'rousse' } } }, s.hens)).toBeUndefined();
   });
 });

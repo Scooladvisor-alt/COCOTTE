@@ -77,7 +77,7 @@ export function notify(s: GameState, text: string, tone: 'info' | 'good' | 'warn
 export const ofName = (n: string) => (n.startsWith('Les ') ? `des ${n.slice(4)}` : /^[aâeéèêiîoôuhy]/i.test(n) ? `d’${n}` : `de ${n}`);
 export const toName = (n: string) => (n.startsWith('Les ') ? `aux ${n.slice(4)}` : `à ${n}`);
 /** Sujet d'un message : cette volaille, ce salarié, ce bâtiment, tels qu'ils sont en ce moment. */
-export const birdOf = ({ breed, rooster, young, skin, black, golden, legendary }: Hen): Subject => ({ bird: { breed, rooster, young, skin, black, golden, legendary } });
+export const birdOf = ({ id, breed, rooster, young, skin, black, golden, legendary }: Hen): Subject => ({ bird: { breed, rooster, young, skin, black, golden, legendary }, id });
 export const crewOf = ({ role, look, name }: Worker): Subject => ({ worker: { role, look, name } });
 export const houseOf = ({ type, level }: Building): Subject => ({ building: type, level });
 

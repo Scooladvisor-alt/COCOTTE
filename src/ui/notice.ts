@@ -1,5 +1,6 @@
 // Lecture d'un message du jeu : son titre, son détail et la somme qu'il rapporte, pour que la
 // notification les présente à part. (Aucun affichage ici : voir Notices.tsx.)
+import type { Hen, Subject } from '../sim/types';
 
 export interface Notice {
   title: string;
@@ -48,4 +49,14 @@ function split(text: string): [string, string] {
   const aside = /^(.+?) \(([^()]+)\)\.?$/.exec(text);
   if (aside) return [aside[1], aside[2]];
   return [text.replace(/([^.])\.$/, '$1'), ''];
+}
+
+/**
+ * La poule dont parle une alerte (malade, en mauvaise santé, restée dehors, qui s'éloigne) : un clic y mène.
+ * Rien pour une bonne nouvelle, ni pour une poule qui n'est plus là.
+ */
+export function henOfNotice(t: { tone: string; about?: Subject }, hens: Hen[]): Hen | undefined {
+  if ((t.tone !== 'bad' && t.tone !== 'warn') || !t.about || typeof t.about === 'string' || !('bird' in t.about)) return undefined;
+  const { id } = t.about;
+  return id === undefined ? undefined : hens.find((h) => h.id === id);
 }

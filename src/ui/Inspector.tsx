@@ -660,6 +660,12 @@ function HenCard({ h }: { h: Hen }) {
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState(false);
   const coop = getBuilding(s, h.coopId);
+  const ill = h.sick || h.health < HEALTH.warnAt;
+  const heal = (
+    <Btn kind={ill ? 'primary' : 'soft'} block={ill} onClick={() => game.act(() => A.healHen(s, h.id), 'buy')}>
+      Soigner · {fmtMoney(HEALTH.vetCost)}
+    </Btn>
+  );
   return (
     <div class="insp">
       <div class="insp-head">
@@ -694,6 +700,8 @@ function HenCard({ h }: { h: Hen }) {
         <span>{actLabel(h)}</span>
         <FollowBtn />
       </div>
+      {/* une poule qui va mal : la soigner est la première chose à faire, le bouton passe tout en haut */}
+      {ill && heal}
       <Need label="Santé" value={h.health} />
       <Need label="Satiété" value={h.satiety} hint="Inverse de la faim : 100 = repue" />
       <Need label="Hydratation" value={h.hydration} hint="Inverse de la soif : 100 = désaltérée" />
@@ -772,11 +780,7 @@ function HenCard({ h }: { h: Hen }) {
               <Icon name="trophy" size={15} /> Inscrire au concours
             </Btn>
           ))}
-        {(h.health < 95 || h.sick) && (
-          <Btn kind={h.sick || h.health < HEALTH.warnAt ? 'primary' : 'soft'} onClick={() => game.act(() => A.healHen(s, h.id), 'buy')}>
-            Soigner · {fmtMoney(HEALTH.vetCost)}
-          </Btn>
-        )}
+        {!ill && h.health < 95 && heal}
         {!h.young && h.age >= LAYING.declineStart && (
           <Btn kind="soft" title="Elle pond moins : une association ou des particuliers seront heureux de l'accueillir" onClick={() => game.act(() => A.rehomeHen(s, h.id), 'pop')}>
             Confier à une association

@@ -29,16 +29,19 @@ function Entry({ id, label, badge, tut }: { id: Section; label: string; badge?: 
   );
 }
 
-/** Zoom et retour à la ferme : de simples gestes sur la vue, plus discrets que les pages. */
+/** Un appui sur un bouton de zoom (en altitude, chaque appui compte davantage). */
+const STEP = Math.log(1.32);
+
+/** Zoom, de la ferme jusqu'à l'espace, et retour à la ferme : de simples gestes sur la vue, plus discrets que les pages. */
 function ViewTools() {
   const game = useGame();
   const R = game.renderer;
   return (
     <div class="dk-tools">
-      <button class="dk-zoom" title="Zoom avant" aria-label="Zoom avant" onClick={() => R.setZoom(R.zoom * 1.25)}>
+      <button class="dk-zoom" title="Zoom avant" aria-label="Zoom avant" onClick={() => R.zoomBy(STEP)}>
         <Icon name="zoomin" size={17} />
       </button>
-      <button class="dk-zoom" title="Zoom arrière" aria-label="Zoom arrière" onClick={() => R.setZoom(R.zoom / 1.25)}>
+      <button class="dk-zoom" title="Zoom arrière" aria-label="Zoom arrière" onClick={() => R.zoomBy(-STEP)}>
         <Icon name="zoomout" size={17} />
       </button>
       <button title="Recentrer sur la ferme" aria-label="Recentrer sur la ferme" onClick={() => game.goHome()}>

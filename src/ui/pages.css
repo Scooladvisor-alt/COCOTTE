@@ -1,7 +1,7 @@
 /* ======================================================================
-   Les pages du menu (Vente, Poules, Équipe, Banque, Missions, Classement, Réglages) : elles prolongent
-   le tableau de bord. Même feuille blanche sur toute la hauteur, même ciel, mêmes gros chiffres et
-   mêmes boutons. La boutique garde sa fenêtre : tout ce qui suit ne concerne que .page.
+   Les pages du menu (Boutique, Vente, Poules, Équipe, Banque, Missions, Classement, Réglages) : elles
+   prolongent le tableau de bord. Même feuille blanche sur toute la hauteur, même ciel, mêmes gros
+   chiffres et mêmes boutons. (Les cartes propres à la boutique sont dans shop.css.)
    ====================================================================== */
 .page-wrap {
   position: absolute;

@@ -1,0 +1,563 @@
+/* ======================================================================
+   La boutique. Chaque article : une carte basse, sa photo dans un coin de pré sous un ciel clair
+   (comme les notifications), l'essentiel, le prix et un bouton.
+   ====================================================================== */
+.sh-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sh-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  border-radius: 20px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.sh-pic {
+  position: relative;
+  grid-row: 1 / -1;
+  display: grid;
+  place-items: end center;
+  padding: 12px 7px 14px;
+  background: radial-gradient(130% 46% at 74% 100%, #8fc75f 98%, transparent) no-repeat, radial-gradient(120% 54% at 18% 100%, #a9d87c 98%, transparent) no-repeat, linear-gradient(#bfe0f8, #e8f5fd 78%);
+}
+.sh-pic > img,
+.sh-pic > .fp-nopic {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 122px;
+  min-height: 0;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+/* l'œuf de la race, posé dans l'herbe */
+.sh-pic > i {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  width: 19px;
+  height: 24px;
+}
+.sh-pic > i img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+.sh-body {
+  min-width: 0;
+  padding: 13px 15px 0;
+}
+.sh-body h4 {
+  margin: 0;
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.sh-body p {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink2);
+}
+.sh-owned {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ok);
+}
+.sh-why {
+  display: block;
+  margin-top: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--care);
+}
+.sh-body dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 9px 0 0;
+}
+.sh-body dt {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text2);
+}
+.sh-body dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.sh-buy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 15px 13px;
+}
+.sh-buy > b {
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.sh-buy > b.short {
+  color: var(--ko);
+}
+.sh-buy .btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.sh-item.locked .sh-pic {
+  filter: saturate(0.25);
+}
+.sh-item.locked .sh-pic > img {
+  opacity: 0.6;
+}
+.sh-item.locked .sh-body {
+  opacity: 0.72;
+}
+
+/* une volaille : les étoiles au milieu, le prix et le bouton à droite */
+.sh-item.bird {
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: center;
+}
+.bird .sh-pic {
+  align-self: stretch;
+  min-height: 118px;
+  padding: 10px 6px 12px;
+}
+.bird .sh-pic > img {
+  max-height: 96px;
+}
+.bird .sh-body {
+  padding: 10px 0 10px 13px;
+}
+.bird .sh-buy {
+  align-self: stretch;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 13px 13px 8px;
+}
+.bird .sh-buy .btn {
+  min-width: 92px;
+  padding-inline: 13px;
+}
+.sh-stars {
+  display: grid;
+  gap: 3px;
+  margin-top: 7px;
+}
+.sh-stars > div {
+  display: grid;
+  grid-template-columns: 74px auto;
+  align-items: center;
+  justify-content: start;
+}
+.sh-stars span {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink2);
+}
+.sh-stars svg {
+  width: 82px;
+  height: 15px;
+}
+.sh-stars path {
+  fill: rgba(60, 45, 15, 0.13);
+}
+.sh-stars .sure {
+  fill: #f2a713;
+}
+.sh-stars .maybe {
+  fill: #fbdc91;
+}
+
+/* combien en commander : un seul choix pour toutes les races */
+.sh-order {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: #eaf5fd;
+}
+.sh-orderpic {
+  flex: none;
+  width: 78px;
+  height: 52px;
+}
+.sh-orderpic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sh-orderq {
+  flex: 1;
+  min-width: 0;
+}
+.sh-orderq b {
+  display: block;
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.15;
+}
+.sh-orderq small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #4d6272;
+}
+.sh-picks {
+  flex: none;
+  display: grid;
+  gap: 7px;
+  justify-items: end;
+}
+.page .sh-picks .seg {
+  display: flex;
+  align-items: center;
+}
+.page .sh-picks .seg button {
+  min-width: 52px;
+  min-height: 40px;
+  background: #fff;
+  box-shadow: inset 0 -3px 0 #cfe1ee;
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 17px;
+}
+.page .sh-picks .seg button.on {
+  background: var(--blue);
+  box-shadow: inset 0 -3px 0 #1b49c4;
+}
+.page .sh-picks .sh-trucks button {
+  min-width: 38px;
+  min-height: 32px;
+  font-size: 15px;
+}
+.sh-trucks > span {
+  margin-right: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4d6272;
+}
+/* un renvoi vers un autre rayon */
+.sh-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  background: #fdf1df;
+  color: #7d4700;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.sh-hint .btn {
+  flex: none;
+}
+
+/* ---------------------------------------------------------- Grain et eau ---- */
+.sh-reserves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.sh-reserve {
+  display: grid;
+  gap: 8px;
+  padding: 15px;
+  border-radius: 20px;
+  background: #fdf5e2;
+}
+.sh-reserve.water {
+  background: #eaf5fd;
+}
+.sh-reserve header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.sh-reserve header img,
+.sh-reserve header .fp-nopic {
+  flex: none;
+  width: 66px;
+  height: 62px;
+  object-fit: contain;
+}
+.sh-reserve header span {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink2);
+}
+.sh-reserve header b {
+  display: block;
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 27px;
+  line-height: 1.1;
+}
+.sh-reserve header em {
+  font-style: normal;
+  font-size: 15px;
+  color: #5d6170;
+}
+.sh-reserve header small {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5d6170;
+}
+.sh-level {
+  display: block;
+  height: 11px;
+  margin: 2px 0 5px;
+  border-radius: 99px;
+  background: rgba(60, 45, 15, 0.12);
+  overflow: hidden;
+}
+.sh-level u {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #e2a72b;
+  transition: width 0.3s;
+}
+.water .sh-level u {
+  background: #3d93d6;
+}
+.sh-line {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 58px;
+  padding: 7px 10px;
+  border-radius: 15px;
+  background: #fff;
+}
+.sh-line > img,
+.sh-line > .fp-nopic {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.sh-line > div {
+  flex: 1;
+  min-width: 0;
+}
+.sh-line b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.sh-line small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text2);
+}
+.sh-line .btn {
+  flex: none;
+  min-width: 88px;
+}
+.sh-line.locked > img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.sh-line.up {
+  padding-left: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.sh-autos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sh-auto {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 15px;
+  border-radius: 18px;
+  background: var(--soft);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.9;
+  color: var(--ink2);
+}
+.sh-auto b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.sh-auto.locked {
+  opacity: 0.65;
+}
+.page .sh-auto input[type='number'],
+.page .sh-auto select {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background-color: #fff;
+}
+.page .sh-auto input[type='number'] {
+  width: 68px;
+}
+
+/* --------------------------------------------------------------- Terrain ---- */
+.sh-plots {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 7px;
+  padding: 12px;
+  border-radius: 20px;
+  background: #dcebc6;
+}
+.sh-plot {
+  display: grid;
+  place-content: center;
+  gap: 1px;
+  height: 84px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.38);
+  color: #6b7a58;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.08s, filter 0.15s;
+}
+.sh-plot b {
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.1;
+}
+.sh-plot small {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.sh-plot:disabled {
+  cursor: default;
+}
+.sh-plot.owned {
+  background: #86bd57;
+  color: #1f4410;
+}
+.sh-plot.buyable {
+  background: var(--blue);
+  box-shadow: inset 0 -4px 0 #1b49c4;
+  color: #fff;
+}
+.sh-plot.adj {
+  background: #fff;
+  color: var(--ink2);
+}
+.sh-plot:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+.sh-plot:not(:disabled):active {
+  transform: translateY(2px);
+}
+.sh-road {
+  grid-column: 1 / -1;
+  padding: 6px;
+  border-radius: 10px;
+  background: #b9bcc2;
+  color: #33373f;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* ------------------------------------------- Quand la page est étroite ---- */
+/* deux colonnes serrées, ou un téléphone tenu droit : le prix et le bouton passent sous les étoiles */
+@container page (min-width: 641px) and (max-width: 820px) {
+  .sh-item {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}
+@container page (max-width: 460px) {
+  .sh-item {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}
+@container page ((min-width: 641px) and (max-width: 820px)) or (max-width: 460px) {
+  .sh-item.bird {
+    grid-template-columns: 94px minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+  }
+  .bird .sh-body {
+    align-self: start;
+    padding: 11px 12px 0 13px;
+  }
+  .bird .sh-buy {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 11px 11px 13px;
+  }
+}
+@container page (max-width: 640px) {
+  .sh-list,
+  .sh-reserves,
+  .sh-autos {
+    grid-template-columns: 1fr;
+  }
+  .sh-order {
+    flex-wrap: wrap;
+  }
+  .sh-picks {
+    width: 100%;
+    justify-items: stretch;
+  }
+  .page .sh-picks .seg button {
+    flex: 1;
+  }
+}
+@container page (max-width: 460px) {
+  .sh-hint {
+    flex-wrap: wrap;
+  }
+  .sh-plot {
+    height: 64px;
+  }
+  .sh-plot small {
+    font-size: 11.5px;
+  }
+}

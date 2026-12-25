@@ -1,6 +1,6 @@
-// La coquille commune à toutes les pages du menu (Vente, Poules, Équipe, Banque, Missions, Classement,
-// Réglages) : une feuille blanche collée au tableau de bord, sur toute la hauteur de l'écran, sous le même
-// ciel que lui. La boutique garde sa propre fenêtre.
+// La coquille commune à toutes les pages du menu (Boutique, Vente, Poules, Équipe, Banque, Missions,
+// Classement, Réglages) : une feuille blanche collée au tableau de bord, sur toute la hauteur de l'écran,
+// sous le même ciel que lui.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentHour, isNightHour } from '../sim/core';

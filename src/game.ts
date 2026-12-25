@@ -5,6 +5,7 @@ import { BUILDINGS, COOP_SCALE, STORAGE_SCALE, sizeOf, standLayout } from './con
 import { sound } from './audio/sound';
 import { music } from './audio/music';
 import { FarmRenderer, type PickResult } from './render/farmRenderer';
+import { FARM_ZOOM } from './render/space';
 import { Vector3 as THREE_V } from 'three';
 import { deserialize, saveGame } from './save/save';
 import { fetchFarm, pushFarm, readGreetings } from './online/farms';
@@ -26,6 +27,7 @@ import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
 import { REWARDED_ADS, loadAds, showRewardedAd } from './ads';
 import { startMarketWatch } from './markets';
+import { henOfNotice } from './ui/notice';
 import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
 import type { ActionResult, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
@@ -310,13 +312,17 @@ export class Game {
    */
   goHome(resetZoom = false) {
     const short = window.innerHeight <= 540 && window.innerWidth > window.innerHeight;
-    if (resetZoom) this.renderer.zoom = short ? 1.15 : 1.35;
     const R = this.renderer;
+    const near = short ? 1.15 : 1.35;
+    // (parti dans le ciel ou dans l'espace : on revient en vol, sinon la vue se recentre d'un coup)
+    const high = !resetZoom && R.zoom < FARM_ZOOM;
+    if (resetZoom) R.setZoom(near, true);
     R.focusOn(short ? 13 : 15, short ? 23 : 25.5);
-    if (window.innerWidth <= 820 || short) return;
-    const right = new THREE_V(1, 0, 0).applyQuaternion(R.camera.quaternion).setY(0).normalize();
-    const shift = (100 / window.innerHeight) * (R.viewHeight / R.zoom);
-    R.focusOn(R.target.x - right.x * shift, R.target.z - right.z * shift);
+    if (window.innerWidth > 820 && !short) {
+      const shift = ((100 / window.innerHeight) * (R.viewHeight / (high ? near : R.zoom))) / Math.SQRT2;
+      R.focusOn(R.target.x - shift, R.target.z + shift);
+    }
+    if (high) R.fly(near);
   }
 
   start() {
@@ -343,6 +349,9 @@ export class Game {
       window.setInterval(() => void this.checkGreetings(), GREET_EVERY_MS);
     }
   }
+
+  /** Temps passé depuis le début de la partie (secondes réelles). */
+  private playT = 0;
 
   /** Va voir si d'autres fermes nous ont passé le coucou (silencieux si le réseau ou le serveur manque). */
   async checkGreetings() {
@@ -380,6 +389,10 @@ export class Game {
       if (gap > 0.3) advanceRealtime(this.state, Math.min(gap, 2));
       else advance(this.state, dt);
     }
+    // la Terre se peint en coulisses, quelques millisecondes par image, une fois la partie lancée
+    this.playT += dt;
+    if (this.playT > 4) this.renderer.preparePlanet();
+    this.renderer.grounded = this.placing !== null;
     if (this.night) this.nightFrame();
     this.wall = performance.now();
     for (const e of drainEvents(this.state)) this.onEvent(e);
@@ -429,6 +442,7 @@ export class Game {
     this.uiTimer += dt;
     if (this.uiTimer > 0.2) {
       this.uiTimer = 0;
+      this.renderer.wantInset = freeMiddle();
       this.changed();
     }
     this.saveTimer += dt;
@@ -556,6 +570,7 @@ export class Game {
       // déjà affiché : on le remonte avec un compteur plutôt que de l'empiler
       dup.born = now;
       dup.count++;
+      dup.about = about;
       this.toasts = [...this.toasts.filter((t) => t !== dup), dup];
       this.changed();
       return;
@@ -921,7 +936,7 @@ export class Game {
   private ambT = 3;
   private ambience(dt: number) {
     const s = this.state;
-    if (!this.started || s.clock.speed === 0 || !s.settings.sound) return;
+    if (!this.started || s.clock.speed === 0 || !s.settings.sound || this.renderer.aloft) return;
     this.ambT -= dt;
     if (this.ambT > 0) return;
     const awake = s.hens.filter((h) => h.act !== 'sleep').length;
@@ -1018,6 +1033,35 @@ export class Game {
     this.changed();
   }
 
+  /** Amène la vue sur un point de la ferme, d'assez près pour le voir (en vol si l'on est dans le ciel). */
+  look(x: number, z: number, zoom = 0) {
+    const R = this.renderer;
+    R.focusOn(x, z);
+    R.setZoom(Math.max(R.zoom, zoom, FARM_ZOOM));
+  }
+
+  /** La volaille dont parle un message, si elle demande qu'on s'occupe d'elle et qu'elle est toujours là. */
+  henOf(t: Pick<Toast, 'tone' | 'about'>) {
+    return this.visiting ? undefined : henOfNotice(t, this.state.hens);
+  }
+
+  /** Un clic sur ce message : la page ouverte se ferme, la vue rejoint la poule et sa fiche s'ouvre, prête à la soigner. */
+  seeHen(id: number) {
+    const h = this.state.hens.find((x) => x.id === id);
+    if (!h) return;
+    if (this.placing) this.cancelPlacing();
+    this.panel = null;
+    this.panelTab = null;
+    // (rentrée au poulailler ou à la poussinière, elle ne se voit pas : on va devant sa maison)
+    const home = getBuilding(this.state, h.coopId ?? -1);
+    const p = this.renderer.henPosition(id) ?? (home && buildingCenter(home)) ?? h;
+    this.look(p.x, p.z, 2.4);
+    this.select({ kind: 'hen', id });
+    this.follow = true;
+    this.toasts = this.toasts.filter((t) => this.henOf(t)?.id !== id);
+    this.changed();
+  }
+
   // ------------------------------------------------------------ Sélection ----
   select(sel: Selection) {
     if (!sel || sel.kind !== this.selection?.kind || (sel as { id?: number }).id !== (this.selection as { id?: number }).id) this.follow = false;
@@ -1050,6 +1094,7 @@ export class Game {
   startPlacing(type: BuildingType, moveId?: number) {
     const rot = moveId !== undefined ? getBuilding(this.state, moveId)?.rot ?? 0 : 0;
     this.placing = { type, moveId, rot };
+    if (this.renderer.zoom < FARM_ZOOM) this.goHome();
     this.panel = null;
     this.ghost = null;
     this.ghostAt = null;
@@ -1181,7 +1226,7 @@ export class Game {
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const [a, b] = [...this.pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (this.pinchDist > 0) this.renderer.setZoom(this.renderer.zoom * (d / this.pinchDist));
+        if (this.pinchDist > 0) this.renderer.pinchBy(d / this.pinchDist);
         this.pinchDist = d;
         return;
       }
@@ -1189,13 +1234,7 @@ export class Game {
         if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6) this.down.moved = true;
         if (this.down.moved) {
           this.follow = false;
-          const g0 = this.renderer.groundAt(prev.x, prev.y);
-          const g1 = this.renderer.groundAt(e.clientX, e.clientY);
-          if (g0 && g1) {
-            this.renderer.target.x += g0.x - g1.x;
-            this.renderer.target.z += g0.z - g1.z;
-            this.renderer.updateCamera();
-          }
+          this.renderer.dragBy(prev.x, prev.y, e.clientX, e.clientY);
         }
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
@@ -1227,14 +1266,7 @@ export class Game {
       'wheel',
       (e) => {
         e.preventDefault();
-        const before = this.renderer.groundAt(e.clientX, e.clientY);
-        this.renderer.setZoom(this.renderer.zoom * Math.exp(-e.deltaY * 0.0015));
-        const after = this.renderer.groundAt(e.clientX, e.clientY);
-        if (before && after) {
-          this.renderer.target.x += before.x - after.x;
-          this.renderer.target.z += before.z - after.z;
-          this.renderer.updateCamera();
-        }
+        this.renderer.zoomBy(-e.deltaY * 0.0015, e.clientX, e.clientY);
       },
       { passive: false },
     );
@@ -1328,6 +1360,16 @@ export class Game {
   }
 }
 
+
+/** Écart (en points) entre le milieu de l'écran et celui de ce que le tableau de bord et le menu laissent voir. */
+function freeMiddle() {
+  const W = window.innerWidth;
+  const left = document.querySelector('.left-panel:not(.collapsed)')?.getBoundingClientRect().right ?? 0;
+  const dock = document.querySelector('.dock')?.getBoundingClientRect();
+  const right = dock && dock.height > dock.width ? dock.left : W;
+  // (sur un téléphone debout, le tableau de bord ouvert couvre tout : rien à recentrer)
+  return left > W * 0.6 ? 0 : (left + right - W) / 2;
+}
 
 function candidateParcels(s: GameState) {
   const set = new Set<string>();

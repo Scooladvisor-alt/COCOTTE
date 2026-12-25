@@ -267,11 +267,12 @@ TREE_MAT.onBeforeCompile = (shader) => {
   );
 };
 
-const GROUND_U = { uTint: { value: new THREE.Color(0x9fcd62) }, uAmt: { value: 0 }, uGSnow: { value: 0 } };
+/** Teinte du sol selon la saison, et neige (partagées avec la planète vue du ciel). */
+export const GROUND_SEASON = { uTint: { value: new THREE.Color(0x9fcd62) }, uAmt: { value: 0 }, uGSnow: { value: 0 } };
 /** Sol de la campagne : ses marbrures suivent la couleur de la saison, puis la neige. */
 export const GROUND_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 GROUND_MAT.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, GROUND_U);
+  Object.assign(shader.uniforms, GROUND_SEASON);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint;\nuniform float uAmt;\nuniform float uGSnow;').replace(
     '#include <color_fragment>',
     `#include <color_fragment>
@@ -451,9 +452,9 @@ export function setNatureSeason(a: number, b: number, k: number, tint: THREE.Col
   TREE_U.uSpring.value = SEASON.spring;
   TREE_U.uAutumn.value = SEASON.autumn;
   TREE_U.uWinter.value = SEASON.winter;
-  GROUND_U.uTint.value.copy(tint);
-  GROUND_U.uAmt.value = amt;
-  GROUND_U.uGSnow.value = snow * 0.88;
+  GROUND_SEASON.uTint.value.copy(tint);
+  GROUND_SEASON.uAmt.value = amt;
+  GROUND_SEASON.uGSnow.value = snow * 0.88;
   SOIL_U.uSoilSnow.value = snow * 0.72;
   CROP_SHARED.uCropSnow.value = snow * 0.72;
   WATER_U.uFrozen.value = clamp01((snow - 0.08) * 3.2);

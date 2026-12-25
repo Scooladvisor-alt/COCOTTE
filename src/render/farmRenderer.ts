@@ -41,6 +41,8 @@ import { townHall, type TownHall } from './farmBuildings';
 import { buildDecor, inDecorZone, type Decor } from './decor';
 import { SHADOW_RADIUS, contactShadows, plant, setNatureSeason, setVegetationQuality, setVegetationZoom, speciesGeometry, type Plant, type Species } from './nature';
 import { LabelLayer } from './labels';
+import { Planet } from './planet';
+import { FARM_ZOOM, PLANET, VIEW_UNITS, limitRoam, minZoom, onView, spaceView, stage, sunAt, tiltAt, turnAt, type SpaceView } from './space';
 import {
   EGG_MAT,
   GOLD_EGG_MAT,
@@ -295,7 +297,20 @@ export class FarmRenderer {
   camera: THREE.OrthographicCamera;
   target = new THREE.Vector3(15, 0, 25);
   zoom = 1.35;
-  viewHeight = 22;
+  viewHeight = VIEW_UNITS;
+  /** La Terre vue du ciel : elle prend le relais quand on s'éloigne de la ferme (voir space.ts). */
+  private planet: Planet | null = null;
+  /** La vue du moment, quand on a quitté la ferme (null au ras du sol). */
+  private space: SpaceView | null = null;
+  /** Écart avec la ferme sur le globe (radians) : nul près du sol. */
+  private roamLon = 0;
+  private roamLat = 0;
+  /** Zoom vers lequel la vue glisse (molette et boutons, en altitude). */
+  private goal: number | null = null;
+  /** Vol en cours, d'une altitude à l'autre. */
+  private flight: { from: number; to: number; t: number; dur: number; lon: number; lat: number } | null = null;
+  /** L'épingle de la ferme (posée par l'interface) : elle suit la ferme à l'écran une fois en altitude. */
+  pin: HTMLElement | null = null;
   labels: LabelLayer;
   particles: Particles;
   shots: Shots;
@@ -625,25 +640,190 @@ export class FarmRenderer {
 
   updateCamera() {
     const aspect = this.width / this.height;
-    const halfH = this.viewHeight / 2 / this.zoom;
-    this.camera.left = -halfH * aspect;
-    this.camera.right = halfH * aspect;
-    this.camera.top = halfH;
-    this.camera.bottom = -halfH;
+    const view = this.viewHeight / this.zoom;
+    const halfH = view / 2;
+    const cam = this.camera;
     this.target.x = clamp(this.target.x, -16, GRID_W + 6);
     this.target.z = clamp(this.target.z, GRID_Z0 - 4, GRID_Z1 + 23);
-    this.camera.position.copy(this.target).addScaledVector(CAM_DIR, 80);
-    this.camera.lookAt(this.target);
-    this.camera.updateProjectionMatrix();
-    this.camera.updateMatrixWorld();
+    const high = this.zoom < FARM_ZOOM;
+    // en altitude, le globe se place au milieu de ce que le tableau de bord et le menu laissent voir
+    const shift = high ? this.frameShift(view) : 0;
+    cam.left = -halfH * aspect + shift;
+    cam.right = halfH * aspect + shift;
+    cam.top = halfH;
+    cam.bottom = -halfH;
+    if (high) {
+      [this.roamLon, this.roamLat] = limitRoam(this.roamLon, this.roamLat, view);
+      const v = (this.space = spaceView(view, this.target.x, this.target.z, this.roamLon, this.roamLat));
+      tmpV.set(PLANET.x + v.at.x, v.at.y, PLANET.z + v.at.z);
+      cam.up.set(v.up.x, v.up.y, v.up.z);
+      cam.position.set(tmpV.x + v.dir.x * 900, tmpV.y + v.dir.y * 900, tmpV.z + v.dir.z * 900);
+      cam.far = 2400;
+      cam.lookAt(tmpV);
+    } else {
+      this.roamLon = this.roamLat = 0;
+      this.space = null;
+      cam.up.set(0, 1, 0);
+      cam.position.copy(this.target).addScaledVector(CAM_DIR, 80);
+      cam.far = 300;
+      cam.lookAt(this.target);
+    }
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
   }
 
-  static readonly MIN_ZOOM = 0.28;
-  static readonly MAX_ZOOM = 8;
+  private frameShift(view: number) {
+    return -(this.inset / this.height) * view * stage(view, 160, 2600);
+  }
 
-  setZoom(z: number) {
-    this.zoom = clamp(z, FarmRenderer.MIN_ZOOM, FarmRenderer.MAX_ZOOM);
+  /** Décalage (en points) du milieu libre de l'écran, entre le tableau de bord et le menu. */
+  inset = 0;
+  wantInset = 0;
+
+  static readonly MAX_ZOOM = 8;
+  /** Pendant le placement d'un bâtiment, on reste au-dessus de la ferme. */
+  grounded = false;
+
+  /** Jusqu'où l'on peut s'éloigner : la Terre entière (dès qu'elle est peinte). */
+  private lowest() {
+    return this.planet?.ready && !this.grounded ? minZoom(this.width / this.height) : FARM_ZOOM;
+  }
+
+  /** On a quitté la ferme : ses étiquettes, ses bruits et ses clics n'ont plus cours. */
+  get aloft() {
+    return this.zoom < FARM_ZOOM * 0.6;
+  }
+
+  /** Change le zoom. Depuis l'espace, rejoindre la ferme se fait en vol plutôt que d'un coup. */
+  setZoom(z: number, cut = false) {
+    const to = clamp(z, this.lowest(), FarmRenderer.MAX_ZOOM);
+    this.goal = null;
+    if (!cut && this.aloft && to >= FARM_ZOOM) return this.fly(to);
+    this.flight = null;
+    this.zoom = to;
     this.updateCamera();
+  }
+
+  /** Vole jusqu'à un autre zoom, en revenant au-dessus de la ferme si l'on descend. */
+  fly(to: number) {
+    this.goal = null;
+    const span = Math.abs(Math.log(to / this.zoom));
+    if (span < 0.02 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.flight = null;
+      this.zoom = to;
+      return this.updateCamera();
+    }
+    this.flight = { from: this.zoom, to, t: 0, dur: clamp(span * 0.32, 0.35, 2.6), lon: this.roamLon, lat: this.roamLat };
+  }
+
+  /**
+   * Un cran de zoom (en logarithme). Au-dessus de la ferme, il s'applique d'un coup, autour du point
+   * indiqué ; en altitude, chaque cran compte davantage et la vue glisse jusqu'au bon niveau.
+   */
+  zoomBy(k: number, x?: number, y?: number) {
+    const from = this.goal ?? this.flight?.to ?? this.zoom;
+    const high = Math.min(from, this.zoom) < FARM_ZOOM || from * Math.exp(k) < FARM_ZOOM;
+    if (!high) {
+      const before = x === undefined ? null : this.groundAt(x, y!);
+      this.setZoom(from * Math.exp(k));
+      const after = before && this.groundAt(x!, y!);
+      if (before && after) {
+        this.target.x += before.x - after.x;
+        this.target.z += before.z - after.z;
+        this.updateCamera();
+      }
+      return;
+    }
+    this.flight = null;
+    this.wantPlanet = true;
+    this.goal = clamp(from * Math.exp(k * (from < FARM_ZOOM ? 2.4 : 1)), this.planet?.ready || this.grounded ? this.lowest() : FARM_ZOOM * 0.5, FarmRenderer.MAX_ZOOM);
+  }
+
+  /** Deux doigts qui s'écartent ou se rapprochent : la vue les suit, plus vite en altitude. */
+  pinchBy(ratio: number) {
+    this.flight = null;
+    if (this.zoom < 0.5 && ratio < 1) this.wantPlanet = true;
+    this.goal = null;
+    this.zoom = clamp(this.zoom * ratio ** (this.zoom < FARM_ZOOM ? 2.2 : 1), this.lowest(), FarmRenderer.MAX_ZOOM);
+    this.updateCamera();
+  }
+
+  /** Fait glisser la vue (déplacement du doigt ou de la souris, en points d'écran). */
+  dragBy(x0: number, y0: number, x1: number, y1: number) {
+    this.flight = null;
+    if (!this.space) {
+      const g0 = this.groundAt(x0, y0);
+      const g1 = this.groundAt(x1, y1);
+      if (!g0 || !g1) return;
+      this.target.x += g0.x - g1.x;
+      this.target.z += g0.z - g1.z;
+      return this.updateCamera();
+    }
+    const { view } = this.space;
+    const px = view / this.height;
+    const mx = (x1 - x0) * px;
+    const my = ((y0 - y1) * px) / Math.sin(tiltAt(view));
+    const a = turnAt(view);
+    let east = mx * Math.cos(a) - my * Math.sin(a);
+    let south = -(mx * Math.sin(a) + my * Math.cos(a));
+    // à basse altitude, on glisse d'abord le long de la ferme ; le reste fait tourner le globe
+    if (view < 900 && !this.roamLon && !this.roamLat) {
+      const { x, z } = this.target;
+      this.target.x = clamp(x - east, -16, GRID_W + 6);
+      this.target.z = clamp(z - south, GRID_Z0 - 4, GRID_Z1 + 23);
+      east += this.target.x - x;
+      south += this.target.z - z;
+    }
+    const lat = (PLANET.lat * Math.PI) / 180 + this.roamLat;
+    this.roamLon -= east / (PLANET.R * Math.max(0.3, Math.cos(lat)));
+    this.roamLat += south / PLANET.R;
+    this.updateCamera();
+  }
+
+  /** On s'apprête à prendre de la hauteur : la planète se prépare plus vite. */
+  private wantPlanet = false;
+
+  /** Prépare la planète au compte-gouttes, bien avant qu'on en ait besoin. */
+  preparePlanet() {
+    this.planet ??= new Planet(this.renderer, Math.min(window.screen.width, window.screen.height) < 600 || this.renderer.capabilities.maxTextureSize < 4096);
+    if (!this.planet.ready) this.planet.prepare(this.wantPlanet ? 30 : 3);
+  }
+
+  /** Avance le glissement ou le vol en cours. */
+  private glide(dt: number) {
+    if (this.wantPlanet || this.zoom < 0.6) this.preparePlanet();
+    if (Math.abs(this.wantInset - this.inset) > 0.5) {
+      this.inset += (this.wantInset - this.inset) * (1 - Math.exp(-dt * 9));
+      if (this.space) this.updateCamera();
+    }
+    const f = this.flight;
+    if (f) {
+      f.t = Math.min(1, f.t + dt / f.dur);
+      const k = f.t < 0.5 ? 2 * f.t * f.t : 1 - 2 * (1 - f.t) * (1 - f.t);
+      this.zoom = f.from * Math.exp(Math.log(f.to / f.from) * k);
+      if (f.to > f.from) {
+        this.roamLon = f.lon * (1 - k);
+        this.roamLat = f.lat * (1 - k);
+      }
+      if (f.t >= 1) {
+        this.zoom = f.to;
+        this.flight = null;
+      }
+      this.updateCamera();
+    } else if (this.goal !== null) {
+      const to = Math.max(this.goal, this.lowest());
+      const gap = Math.log(to / this.zoom);
+      if (Math.abs(gap) < 0.004) {
+        this.zoom = to;
+        if (this.goal >= to || this.grounded) this.goal = null;
+      } else this.zoom *= Math.exp(gap * (1 - Math.exp(-dt * 9)));
+      this.updateCamera();
+    }
+  }
+
+  /** Quel poids garde la ferme en 3D (1 au ras du sol, 0 quand elle n'est plus qu'un point). */
+  private farmWeight() {
+    return this.space ? 1 - stage(this.space.view, 900, 2500) : 1;
   }
 
   /** Changement de partie (ferme vitrine de l'accueil → vraie partie) : scène vierge, sans effets. */
@@ -687,13 +867,14 @@ export class FarmRenderer {
 
   /** Le clic tombe-t-il sur l'hôtel de ville ? */
   pickTownHall(clientX: number, clientY: number) {
-    if (!this.hall) return false;
+    if (!this.hall || this.aloft) return false;
     ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
     return ray.intersectObject(this.hall.group, true).length > 0;
   }
 
   /** Sélection : prédateurs (tir) > œufs > personnel > poules > bâtiments > parcelle. */
   pick(clientX: number, clientY: number): PickResult | null {
+    if (this.aloft) return null;
     ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
     {
       // tolérance large : on vise vite quand un renard détale
@@ -1275,7 +1456,7 @@ export class FarmRenderer {
     const uz = e[6];
     const tx = this.target.x;
     const tz = this.target.z;
-    const hw = this.camera.right / this.camera.zoom + 1.2;
+    const hw = (this.camera.right - this.camera.left) / 2 + 1.2;
     const hh = this.camera.top / this.camera.zoom + 1.2;
     for (const b of this.batches.values()) b.begin();
     for (const b of this.farBatches.values()) b.begin();
@@ -2812,6 +2993,8 @@ export class FarmRenderer {
   // ------------------------------------------------------------ Images ----
   update(s: GameState, dt: number) {
     this.checkSize();
+    this.glide(dt);
+    this.hour = currentHour(s);
     LEGEND_TIME.value = this.time;
     this.hall?.tick(((s.clock.t % TIME.DAY) / TIME.DAY) * 24, this.time);
     this.time += dt;
@@ -2886,12 +3069,13 @@ export class FarmRenderer {
     this.particles.update(dt);
     // neige en hiver, feuilles mortes en automne (intensité variable d'un jour à l'autre)
     const wx = weatherOf(s);
-    this.weather.update(dt, this.time, this.target, wx.snow, GRASS_TOP, this.zoom);
-    this.leaves.update(dt, this.time, this.target, wx.leaves, GRASS_TOP);
+    // (vus du ciel, flocons et feuilles ne se distinguent plus)
+    this.weather.update(dt, this.time, this.target, this.space ? 0 : wx.snow, GRASS_TOP, this.zoom);
+    this.leaves.update(dt, this.time, this.target, this.space ? 0 : wx.leaves, GRASS_TOP);
     this.shots.update(dt);
     if (this.shakeT > 0) {
       this.shakeT = Math.max(0, this.shakeT - dt);
-      if (this.shakeT > 0) {
+      if (this.shakeT > 0 && !this.space) {
         const a = (this.shakeT / this.zoom) * 0.9;
         this.camera.position.copy(this.target).addScaledVector(CAM_DIR, 80);
         this.camera.position.x += (Math.random() - 0.5) * a;
@@ -2943,6 +3127,7 @@ export class FarmRenderer {
 
   /** Point visible à l'écran (pour ne pas faire entendre ce qui se passe hors champ). */
   onScreen(p: THREE.Vector3) {
+    if (this.aloft) return false;
     tmpV.copy(p).project(this.camera);
     return Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05;
   }
@@ -2954,8 +3139,44 @@ export class FarmRenderer {
   }
 
   render(dt: number) {
-    this.labels.update(this.camera, this.width, this.height, dt);
-    this.renderer.render(this.scene, this.camera);
+    this.labels.root.classList.toggle('off', this.aloft);
+    if (!this.aloft) this.labels.update(this.camera, this.width, this.height, dt);
+    const v = this.space;
+    const farm = this.farmWeight();
+    // (vues d'aussi haut, les ombres ne bougent plus à l'œil : inutile de les refaire à chaque image)
+    this.renderer.shadowMap.autoUpdate = !v || v.view < 260;
+    if (farm > 0) this.renderer.render(this.scene, this.camera);
+    if (v && this.planet) {
+      const { left, right, top } = this.camera;
+      this.groundLight.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
+      tmpV.copy(this.sun.position).sub(this.target).normalize();
+      this.groundLight.r += this.sun.color.r * this.sun.intensity * tmpV.y;
+      this.groundLight.g += this.sun.color.g * this.sun.intensity * tmpV.y;
+      this.groundLight.b += this.sun.color.b * this.sun.intensity * tmpV.y;
+      this.groundLight.multiplyScalar(1 / Math.PI);
+      this.planet.render(
+        { view: v, halfW: (right - left) / 2, halfH: top, shift: (left + right) / 2, px: v.view / this.renderer.domElement.height, ground: this.groundLight, sun: sunAt(this.hour), time: this.time },
+        farm,
+      );
+    }
+    this.placePin();
+  }
+  private groundLight = new THREE.Color();
+  private hour = 12;
+
+  /** L'épingle de la ferme : visible en altitude, du bon côté du globe. */
+  private placePin() {
+    if (!this.pin) return;
+    const v = this.space;
+    const show = !!v && v.view > 1100;
+    let seen = false;
+    if (show) {
+      const p = onView(v, 14, 23);
+      const { left, right, top } = this.camera;
+      this.pin.style.transform = `translate(${(((p.x - left) / (right - left)) * this.width).toFixed(1)}px, ${((0.5 - p.y / top / 2) * this.height).toFixed(1)}px)`;
+      seen = p.seen;
+    }
+    this.pin.classList.toggle('on', seen);
   }
 
   /**

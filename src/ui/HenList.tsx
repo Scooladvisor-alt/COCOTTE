@@ -233,12 +233,7 @@ export function HenListPanel() {
               <button
                 class={`hcard ${sel ? 'sel' : ''} ${st.tone}`}
                 onClick={() => {
-                  game.select({ kind: 'hen', id: h.id });
-                  game.follow = true;
-                  game.renderer.setZoom(Math.max(game.renderer.zoom, 2));
-                  const p = game.renderer.henPosition(h.id);
-                  if (p) game.renderer.focusOn(p.x, p.z);
-                  game.openPanel(null);
+                  game.seeHen(h.id);
                 }}
               >
                 <span class={`hc-photo ${h.young ? 'young' : ''}`}>

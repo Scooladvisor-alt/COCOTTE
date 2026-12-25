@@ -27,24 +27,26 @@ export function GeneStars({ h, compact = false }: { h: Pick<Hen, 'genes'>; compa
   );
 }
 
+const STAR = 'M8 .9l2.2 4.5 4.9.7-3.55 3.45.85 4.9L8 12.15 3.6 14.45l.85-4.9L.9 6.1l4.9-.7z';
 /**
- * Étoiles qu'on peut espérer à l'achat pour une race : sûres (dorées), possibles (pâles),
- * hors d'atteinte (grises). Chaque race a son profil ; les 4 et 5 étoiles viennent de l'élevage.
+ * Étoiles d'une race à l'achat, sur cinq : les dorées sont sûres, les pâles possibles (chaque animal est
+ * tiré au hasard), les creuses ne viennent que de l'élevage.
  */
-export function GeneRange({ breed }: { breed: BreedId }) {
+export function BreedStars({ breed }: { breed: BreedId }) {
   const R = BREEDS[breed].genes;
   return (
-    <div class="genes range" title="Étoiles à l’achat : chaque animal est tiré au hasard dans la fourchette de sa race. Les 4★ et 5★ s’obtiennent par l’élevage.">
+    <div class="sh-stars">
       {GENE_KEYS.map((k) => {
         const [lo, hi] = R[k];
+        const label = GENE_INFO[k].label;
         return (
-          <div key={k} class="gene">
-            <span>{GENE_INFO[k].label}</span>
-            <b>
-              {'★'.repeat(lo)}
-              {hi > lo && <u>{'★'.repeat(hi - lo)}</u>}
-              <i>{'★'.repeat(5 - hi)}</i>
-            </b>
+          <div key={k} role="img" aria-label={`${label} : ${lo === hi ? lo : `${lo} à ${hi}`} étoile${hi > 1 ? 's' : ''} sur 5`} title={`${label} : ${lo === hi ? lo : `${lo} à ${hi}`} étoile${hi > 1 ? 's' : ''} à l’achat, jusqu’à 5 par l’élevage`}>
+            <span>{label}</span>
+            <svg viewBox="0 0 88 16" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <path key={i} d={STAR} transform={`translate(${i * 18} 0)`} class={i < lo ? 'sure' : i < hi ? 'maybe' : ''} />
+              ))}
+            </svg>
           </div>
         );
       })}

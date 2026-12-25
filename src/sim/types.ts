@@ -468,7 +468,8 @@ export interface Delivery {
 export type BirdLook = Pick<Hen, 'breed'> & Partial<Pick<Hen, 'rooster' | 'young' | 'skin' | 'black' | 'golden' | 'legendary'>>;
 /** Ce dont parle un message : la notification en montre la photo (la vraie poule, le vrai salarié, le bon œuf…). */
 export type Subject =
-  | { bird: BirdLook }
+  /** (avec son numéro, le message mène à elle) */
+  | { bird: BirdLook; id?: number }
   | { worker: Pick<Worker, 'role' | 'look' | 'name'> }
   | { egg: EggType }
   | { building: BuildingType; level: number }

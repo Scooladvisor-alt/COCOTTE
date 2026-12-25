@@ -1,10 +1,9 @@
-// La boutique : un vrai magasin de ferme, sur une seule page qui défile. Sommaire à gauche, fiches article
-// illustrées par les modèles 3D du jeu, l'essentiel en deux ou trois chiffres, le prix bien visible.
+// La boutique : la même page que les autres, un onglet par rayon. Chaque article tient sur une carte
+// basse : sa photo (le vrai modèle 3D du jeu), l'essentiel, son prix et un seul bouton.
 import { REWARDED_ADS } from '../ads';
-import { eggRefNow } from '../sim/realMarkets';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { AD_REWARD, BREEDING, COSTS, DELIVERY, HEN_PACKS, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, parcelPrice, sackPrice, waterPrice, type StoreLevel, COMPOST, NATURE } from '../config/balance';
+import { useState } from 'preact/hooks';
+import { AD_REWARD, BREEDING, COMPOST, COSTS, DELIVERY, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, HEN_PACKS, NATURE, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, sackPrice, waterPrice, type StoreLevel } from '../config/balance';
 import { grainBinDef, grainPerDay, waterPerDay, waterTankDef } from '../sim/stocks';
 import { BREEDS, BREED_ORDER, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, BUILD_ORDER, DECO_ORDER } from '../config/buildings';
@@ -16,118 +15,83 @@ import { adultCount, buildingsOf, coopCapacity, flockCapacity, landCapacity } fr
 import { fertility } from '../sim/breeding';
 import { buyRobot, checkBuyRobot } from '../sim/robots';
 import { buyDog, checkBuyDog } from '../sim/dog';
-import { buildingThumb, dogThumb, henThumb, parcelThumb, robotThumb, roosterThumb, sackThumb, waterThumb } from '../render/thumbs';
-import type { BreedId, BuildingType } from '../sim/types';
+import { birdPortrait, coinsThumb, duoThumb, eggPortrait, flockScene, ledgerThumb, lookOf, shopfrontThumb, truckThumb } from '../render/pageThumbs';
+import { buildingThumb, dogThumb, parcelThumb, robotThumb, sackThumb, waterThumb } from '../render/thumbs';
+import type { BreedId, BuildingType, GameState } from '../sim/types';
 import { Btn, Icon, useGame } from './common';
-import { ShopStaff } from './Team';
-import { GeneRange } from './Show';
+import { Fig, Figs, Page, Pic, euros, int, rate, type PageTab } from './Page';
+import { TeamBody } from './Team';
+import { BreedStars } from './Show';
 
 type Cat = 'hens' | 'buildings' | 'deco' | 'gear' | 'grain' | 'land' | 'staff';
-const CATS: Array<{ id: Cat; label: string; icon: string; tint: string }> = [
-  { id: 'hens', label: 'Poules', icon: 'hen', tint: '#fff1dc' },
-  { id: 'buildings', label: 'Bâtiments', icon: 'hammer', tint: '#e9f0ff' },
-  { id: 'deco', label: 'Déco & biomes', icon: 'sprout', tint: '#e6f6e4' },
-  { id: 'gear', label: 'Équipement', icon: 'bot', tint: '#eef4fb' },
-  { id: 'grain', label: 'Grain & eau', icon: 'wheat', tint: '#fff6df' },
-  { id: 'land', label: 'Terrain', icon: 'map', tint: '#eaf6e3' },
-  { id: 'staff', label: 'Personnel', icon: 'team', tint: '#f3eefc' },
+const CATS: Array<PageTab & { id: Cat }> = [
+  { id: 'hens', label: 'Poules', pic: () => birdPortrait({ breed: 'rousse' }) },
+  { id: 'buildings', label: 'Bâtiments', pic: () => buildingThumb('coop', 1, true) },
+  { id: 'deco', label: 'Déco', pic: () => buildingThumb('flowerbed', 1, true) },
+  { id: 'gear', label: 'Équipement', pic: () => robotThumb(true) },
+  { id: 'grain', label: 'Grain et eau', pic: () => sackThumb('small', true) },
+  { id: 'land', label: 'Terrain', pic: () => parcelThumb(true) },
+  { id: 'staff', label: 'Personnel', pic: duoThumb },
 ];
 
-/**
- * Toute la boutique sur une seule page qui défile : Poules, Bâtiments, Équipement… Le rail sert de
- * sommaire (un clic y saute, la rubrique en cours s'allume pendant le défilement).
- */
-/** Position d'une rubrique dans la zone qui défile. */
-function posIn(box: HTMLElement, el: HTMLElement) {
-  return el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-}
+/** Places encore libres pour des poules, celles qui sont en route comprises. */
+const freePlaces = (s: GameState) => Math.max(0, flockCapacity(s) - adultCount(s) - A.pendingHens(s));
+const several = (n: number, one: string, many = `${one}s`) => `${int(n)} ${n > 1 ? many : one}`;
 
 export function ShopPanel() {
   const game = useGame();
-  const main = useRef<HTMLDivElement>(null);
-  const rail = useRef<HTMLElement>(null);
-  const jumped = useRef<string | null>(null);
-  const [active, setActive] = useState<Cat>('hens');
-  const cat = CATS.find((c) => c.id === active)!;
-
-  const jump = (id: Cat, smooth: boolean) => {
-    const box = main.current;
-    const el = box?.querySelector<HTMLElement>(`[data-cat="${id}"]`);
-    if (!box || !el) return;
-    box.scrollTo({ top: posIn(box, el) - 4, behavior: smooth ? 'smooth' : 'auto' });
-    setActive(id);
+  const s = game.state;
+  // l'onglet vit dans game.panelTab : un raccourci (« Voir les poulaillers », la réserve de grain…) y mène
+  const tab = CATS.find((c) => c.id === game.panelTab)?.id ?? 'hens';
+  const free = freePlaces(s);
+  const sub: Record<Cat, string> = {
+    hens: free ? `Il vous reste ${several(free, 'place')} pour de nouvelles poules` : 'Plus une place libre pour l’instant',
+    buildings: 'Choisissez, puis cliquez sur votre terrain',
+    deco: 'Jolie, et vraiment utile aux poules',
+    gear: 'Des aides qui travaillent jour et nuit',
+    grain: 'De quoi remplir mangeoires et abreuvoirs',
+    land: 'De la place, de l’herbe et plus de poules',
+    staff: 'Ils s’occupent de la ferme avec vous',
   };
-
-  // ouverture sur une rubrique précise (raccourci, bouton « Voir les poulaillers »…)
-  useEffect(() => {
-    const want = game.panelTab;
-    if (want === jumped.current) return;
-    const first = jumped.current === null;
-    jumped.current = want;
-    if (want && CATS.some((c) => c.id === want)) {
-      jump(want as Cat, !first);
-      // à l'ouverture, le panneau s'anime (et les vignettes se chargent) : on recale une fois posé
-      if (first) window.setTimeout(() => jump(want as Cat, false), 420);
-    }
-  });
-
-  // rail horizontal (téléphone) : la rubrique en cours reste visible
-  useEffect(() => {
-    const on = rail.current?.querySelector<HTMLElement>('.on');
-    const r = rail.current;
-    if (on && r && r.scrollWidth > r.clientWidth) r.scrollTo({ left: on.offsetLeft - 8, behavior: 'smooth' });
-  }, [active]);
-
-  const onScroll = () => {
-    const box = main.current;
-    if (!box) return;
-    let cur: Cat = 'hens';
-    for (const c of CATS) {
-      const el = box.querySelector<HTMLElement>(`[data-cat="${c.id}"]`);
-      if (el && posIn(box, el) - box.scrollTop <= 80) cur = c.id;
-    }
-    // tout en bas : la dernière rubrique, même courte
-    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) cur = CATS[CATS.length - 1].id;
-    if (cur !== active) setActive(cur);
-  };
-
   return (
-    <div class="shop" style={{ '--tint': cat.tint } as never}>
-      <nav class="rail" ref={rail}>
-        {CATS.map((c) => (
-          <button key={c.id} class={active === c.id ? 'on' : ''} onClick={() => jump(c.id, true)}>
-            <span class="ri" style={{ background: c.tint }}>
-              <Icon name={c.icon} size={17} />
-            </span>
-            <span>{c.label}</span>
-          </button>
-        ))}
-      </nav>
-      <div class="shop-main" ref={main} onScroll={onScroll}>
-        <section class="shop-sect" data-cat="hens">
-          {REWARDED_ADS && <AdOffer />}
-          <HensTab />
-        </section>
-        <section class="shop-sect" data-cat="buildings">
-          <BuildTab />
-        </section>
-        <section class="shop-sect" data-cat="deco">
-          <BuildTab deco />
-        </section>
-        <section class="shop-sect" data-cat="gear">
-          <GearTab />
-        </section>
-        <section class="shop-sect" data-cat="grain">
-          <GrainTab />
-        </section>
-        <section class="shop-sect" data-cat="land">
-          <LandTab />
-        </section>
-        <section class="shop-sect" data-cat="staff">
-          <Head title="Personnel" sub="Embauchez des salariés : ils s’occupent de la ferme pendant que vous gérez." />
-          <ShopStaff />
-        </section>
-      </div>
+    <Page
+      id="shop"
+      title="Boutique"
+      sub={sub[tab]}
+      art={{ id: 'shopfront', of: shopfrontThumb }}
+      tabs={CATS}
+      tab={tab}
+      onTab={(t) => {
+        game.panelTab = t;
+        game.changed();
+      }}
+    >
+      {tab === 'hens' && <HensTab />}
+      {tab === 'buildings' && <BuildTab />}
+      {tab === 'deco' && <BuildTab deco />}
+      {tab === 'gear' && <GearTab />}
+      {tab === 'grain' && <GrainTab />}
+      {tab === 'land' && <LandTab />}
+      {tab === 'staff' && <TeamBody />}
+    </Page>
+  );
+}
+
+/** Un renvoi vers un autre rayon, avec la raison d'y aller. */
+function Hint({ to, cta, children }: { to: Cat; cta: string; children: ComponentChildren }) {
+  const game = useGame();
+  return (
+    <div class="sh-hint">
+      <span>{children}</span>
+      <Btn
+        small
+        onClick={() => {
+          game.panelTab = to;
+          game.changed();
+        }}
+      >
+        {cta}
+      </Btn>
     </div>
   );
 }
@@ -152,43 +116,50 @@ function AdOffer() {
 }
 
 // ---------------------------------------------------------- Fiche article ----
-function Tile(props: {
-  pic: string;
+interface ItemProps {
+  pic: { id: string; of: () => string };
+  /** Une petite photo posée au pied de la grande (l'œuf de la race). */
+  extra?: { id: string; of: () => string; title: string };
   title: string;
-  tag?: string;
-  desc?: string;
-  stats?: Array<[string, ComponentChildren]>;
+  /** Ce qu'on en a déjà (« 2 à la ferme »). */
+  owned?: string;
+  text?: string;
+  facts?: Array<[string, ComponentChildren]>;
+  children?: ComponentChildren;
   price?: number;
-  priceNote?: string;
   cta: string;
-  onBuy: () => void;
   ok: boolean;
+  /** Pourquoi on ne peut pas l'acheter (le manque d'argent se lit déjà au prix, en rouge). */
   why?: string;
+  /** Niveau de la ferme qu'il faut atteindre. */
   locked?: number;
-  count?: string;
+  /** Une fiche de volaille : le prix et le bouton à droite des étoiles. */
+  bird?: boolean;
   tut?: string;
-  /** Bloc sous les caractéristiques (étoiles de la race…). */
-  extra?: ComponentChildren;
-}) {
+  hint?: string;
+  onBuy: () => void;
+}
+
+function Item(p: ItemProps) {
+  const poor = p.why?.startsWith('Fonds insuffisants');
   return (
-    <article class={`tile ${props.locked ? 'locked' : ''}`} data-tut={props.tut}>
-      <div class="tile-pic">
-        {props.pic ? <img src={props.pic} alt="" draggable={false} /> : <span class="no-pic" />}
-        {props.locked ? (
-          <span class="tb lock">
-            <Icon name="lock" size={12} /> Niveau {props.locked}
-          </span>
-        ) : (
-          props.tag && <span class="tb">{props.tag}</span>
+    <article class={`sh-item ${p.bird ? 'bird' : ''} ${p.locked ? 'locked' : ''}`} data-tut={p.tut} title={p.hint}>
+      <div class="sh-pic">
+        <Pic id={p.pic.id} of={p.pic.of} />
+        {p.extra && (
+          <i title={p.extra.title}>
+            <Pic id={p.extra.id} of={p.extra.of} />
+          </i>
         )}
-        {props.count && <span class="tc">{props.count}</span>}
       </div>
-      <div class="tile-body">
-        <h4>{props.title}</h4>
-        {props.desc && <p>{props.desc}</p>}
-        {props.stats && props.stats.length > 0 && (
+      <div class="sh-body">
+        <h4>{p.title}</h4>
+        {p.owned && <small class="sh-owned">{p.owned}</small>}
+        {p.text && <p>{p.text}</p>}
+        {p.children}
+        {p.facts && p.facts.length > 0 && (
           <dl>
-            {props.stats.map(([k, v]) => (
+            {p.facts.map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{v}</dd>
@@ -196,335 +167,241 @@ function Tile(props: {
             ))}
           </dl>
         )}
-        {props.extra}
+        {p.why && !poor && !p.locked && <small class="sh-why">{p.why}</small>}
       </div>
-      <footer class="tile-foot">
-        <div class="tp">
-          {props.price !== undefined && <b>{fmtMoney(props.price)}</b>}
-          {props.priceNote && <small>{props.priceNote}</small>}
-        </div>
-        <button class="btn primary small" disabled={!props.ok} onClick={props.onBuy}>
-          {props.cta}
-        </button>
-      </footer>
-      {props.why && !props.locked && <div class="why">{props.why}</div>}
+      <div class="sh-buy">
+        {p.price !== undefined && <b class={poor && !p.locked ? 'short' : ''}>{euros(p.price)}</b>}
+        <Btn kind="primary" disabled={!p.ok || !!p.locked} title={p.locked ? `Il faut atteindre le niveau ${p.locked}` : p.ok ? undefined : p.why} onClick={p.onBuy}>
+          {p.locked ? (
+            <>
+              <Icon name="lock" size={14} /> Niveau {p.locked}
+            </>
+          ) : (
+            p.cta
+          )}
+        </Btn>
+      </div>
     </article>
   );
 }
 
-function Head({ title, sub, children }: { title: string; sub?: string; children?: ComponentChildren }) {
-  return (
-    <header class="sect-head">
-      <div>
-        <h3>{title}</h3>
-        {sub && <p>{sub}</p>}
-      </div>
-      {children && <div class="sh-side">{children}</div>}
-    </header>
-  );
-}
-
-/** Raison courte d'un refus (le bouton dit l'essentiel, sans phrase à rallonge). */
+// ------------------------------------------------------------------ Poules ----
+/** Raison courte d'un refus, quand le bandeau du haut ne la donne pas déjà. */
 function short(reason?: string) {
-  if (!reason) return '';
-  if (reason.startsWith('Poulailler plein')) return 'Poulailler plein : améliorez-le ou construisez-en un';
-  if (reason.startsWith('Terrain plein')) return 'Terrain plein : achetez une parcelle';
-  if (reason.startsWith('Il faut une place')) return reason.replace('Il faut une place dans un poulailler', 'Exige un poulailler');
+  if (!reason || /^(Poulaillers? pleins?|Terrain plein|Terrain :|Poulaillers :)/.test(reason)) return undefined;
+  if (reason.startsWith('Il faut une place') || reason.startsWith('Il faut des places')) return `Poulailler ${/niv\. \d+/.exec(reason)?.[0].replace('niv.', 'niveau') ?? 'plus grand'} exigé`;
   return reason;
 }
 
-// ------------------------------------------------------------------ Poules ----
 function HensTab() {
   const game = useGame();
   const s = game.state;
-  const cap = flockCapacity(s);
-  const full = adultCount(s) >= cap;
+  // un seul choix de quantité pour toutes les races : les cartes restent courtes
+  const [count, setCount] = useState(1);
+  const [trucks, setTrucks] = useState(1);
+  const free = freePlaces(s);
+  const inCoops = coopCapacity(s) <= landCapacity(s);
+  const total = count === 1 ? 1 : count * trucks;
+  const goose = s.hens.some((h) => isGoose(h.breed));
+  const pct = (g: boolean) => `${Math.round(fertility(s, g) * 100)} %`;
   return (
     <>
-      <Head title="Poules" sub="Chaque race a son caractère, son œuf et son rythme de ponte.">
-        <div class={`meter-pill ${full ? 'full' : ''}`}>
-          <span>Troupeau</span>
-          <b>
-            {adultCount(s)} / {cap}
-          </b>
-          <i style={{ width: `${Math.min(100, (adultCount(s) / Math.max(1, cap)) * 100)}%` }} />
+      {REWARDED_ADS && <AdOffer />}
+      <div class="sh-order">
+        <span class="sh-orderpic">
+          <Pic id="nt:truck" of={truckThumb} />
+        </span>
+        <div class="sh-orderq">
+          <b>Combien de poules ?</b>
+          <small>{count === 1 ? 'Par lot, elles coûtent moins cher.' : `${several(trucks, 'camion')} de ${count} : prix réduit, livraison dans le pré.`}</small>
         </div>
-      </Head>
-      {full && (
-        <div class="notice">
-          <span>
-            Plus de place : poulaillers <b>{coopCapacity(s)}</b> places, terrain <b>{landCapacity(s)}</b> poules.
-          </span>
-          <button
-            class="btn soft small"
-            onClick={() => {
-              game.panelTab = coopCapacity(s) <= landCapacity(s) ? 'buildings' : 'land';
-              game.changed();
-            }}
-          >
-            {coopCapacity(s) <= landCapacity(s) ? 'Voir les poulaillers' : 'Voir les parcelles'}
-          </button>
+        <div class="sh-picks">
+          <div class="seg" role="group" aria-label="Nombre de poules">
+            {[1, ...HEN_PACKS.map((p) => p.count)].map((n) => (
+              <button key={n} class={count === n ? 'on' : ''} aria-pressed={count === n} onClick={() => setCount(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+          {count > 1 && (
+            <div class="seg sh-trucks" role="group" aria-label="Nombre de camions">
+              <span>Camions</span>
+              {Array.from({ length: DELIVERY.slots }, (_, i) => i + 1).map((n) => (
+                <button key={n} class={trucks === n ? 'on' : ''} aria-pressed={trucks === n} onClick={() => setTrucks(n)}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+      </div>
+      {free < total && (
+        <Hint to={inCoops ? 'buildings' : 'land'} cta={inCoops ? 'Voir les poulaillers' : 'Voir les parcelles'}>
+          {free ? `Il reste ${several(free, 'place')} : pas assez pour ${total} poules.` : inCoops ? 'Vos poulaillers sont pleins.' : 'Votre terrain est plein.'}
+        </Hint>
       )}
       {s.deliveries.length > 0 && (
-        <div class="notice">
-          <span>
-            {s.deliveries.length > 1 ? `${s.deliveries.length} camions` : 'Un camion'} en route : <b>{s.deliveries.map((d) => `${d.count - (d.out ?? 0)} ${BREEDS[d.breed].name}`).join(', ')}</b> — le grand tuyau du camion les dépose dans le pré.
-          </span>
-        </div>
+        <p class="hint">
+          En route : <b>{s.deliveries.map((d) => `${d.count - (d.out ?? 0)} ${BREEDS[d.breed].name}`).join(', ')}</b>. Le camion les dépose dans le pré avec son grand tuyau.
+        </p>
       )}
-      <div class="tiles">
+      <div class="sh-list">
         {BREED_ORDER.map((id) => (
-          <BreedTile key={id} id={id} />
+          <BreedItem key={id} id={id} count={count} trucks={trucks} />
         ))}
       </div>
-      <Head
-        title="Coqs et jars"
-        sub={`Un coq féconde les œufs d’une dizaine de poules, un jars ceux d’une dizaine d’oies (dans leur couveuse à oies, d’où les oisons sortent directement). Mis en couveuse, ces œufs éclosent en ${BREEDING.incubationDays} jours ; les poussins pondent à ${BREEDING.growthDays} jours.`}
-      >
-        <div class="meter-pill">
-          <span>Œufs fécondés</span>
-          <b>{Math.round(fertility(s) * 100)} %</b>
-          <i style={{ width: `${fertility(s) * 100}%` }} />
-        </div>
-        {s.hens.some((h) => isGoose(h.breed)) && (
-          <div class="meter-pill">
-            <span>Œufs d’oie fécondés</span>
-            <b>{Math.round(fertility(s, true) * 100)} %</b>
-            <i style={{ width: `${fertility(s, true) * 100}%` }} />
-          </div>
-        )}
-      </Head>
+      <h5>
+        Coqs et jars
+        <small>
+          Œufs fécondés : {pct(false)}
+          {goose && `, œufs d’oie : ${pct(true)}`}
+        </small>
+      </h5>
+      <p class="hint">Un mâle féconde les œufs d’une dizaine de femelles. En couveuse, ces œufs donnent des poussins qui héritent des étoiles de leurs parents.</p>
       {!buildingsOf(s, 'incubator').length && (
-        <div class="notice">
-          <span>
-            Sans <b>couveuse</b> (elle s’installe dans une poussinière), les œufs fécondés sont simplement vendus comme les autres.
-          </span>
-          <button
-            class="btn soft small"
-            onClick={() => {
-              game.panelTab = 'buildings';
-              game.changed();
-            }}
-          >
-            Voir la couveuse
-          </button>
-        </div>
+        <Hint to="buildings" cta="Voir la couveuse">
+          Sans couveuse, les œufs fécondés se vendent comme les autres.
+        </Hint>
       )}
-      <div class="tiles">
+      <div class="sh-list">
         {BREED_ORDER.map((id) => (
-          <RoosterTile key={id} id={id} />
+          <RoosterItem key={id} id={id} />
         ))}
       </div>
     </>
   );
 }
 
-function RoosterTile({ id }: { id: BreedId }) {
-  const game = useGame();
-  const s = game.state;
-  const chk = A.checkBuyRooster(s, id);
-  const locked = breedLockedAt(s, id);
-  const owned = s.hens.filter((h) => h.rooster && h.breed === id).length;
-  return (
-    <Tile
-      pic={roosterThumb(id)}
-      title={ROOSTER_TITLES[id]}
-      tag={owned ? `${owned} à la ferme` : 'Reproducteur'}
-      stats={[['Féconde', `~${BREEDING.hensPerRooster} ${isGoose(id) ? 'oies' : 'poules'}`]]}
-      extra={<GeneRange breed={id} />}
-      price={A.roosterPrice(id)}
-      cta="Acheter"
-      ok={chk.ok}
-      why={chk.ok ? undefined : /^(Poulailler plein|Terrain plein)/.test(chk.reason ?? '') ? undefined : short(chk.reason)}
-      locked={locked}
-      onBuy={() => game.act(() => A.buyRooster(s, id), 'buy')}
-    />
-  );
-}
-
-function BreedTile({ id }: { id: BreedId }) {
+function BreedItem({ id, count, trucks }: { id: BreedId; count: number; trucks: number }) {
   const game = useGame();
   const s = game.state;
   const b = BREEDS[id];
-  const chk = A.checkBuyHen(s, id);
-  const locked = breedLockedAt(s, id);
-  const egg = EGG_TYPES[b.egg];
+  const one = count === 1;
+  const chk = one ? A.checkBuyHen(s, id) : A.checkBuyHenPack(s, id, count, trucks);
   return (
-    <Tile
-      pic={henThumb(id)}
+    <Item
+      bird
+      pic={{ id: lookOf({ breed: id }), of: () => birdPortrait({ breed: id }) }}
+      extra={{ id: `egg:${b.egg}`, of: () => eggPortrait(b.egg), title: `Pond des œufs ${EGG_TYPES[b.egg].many}` }}
       title={b.name}
-      tag={b.trait}
-      stats={[
-        ['Œufs / jour', b.eggsPerDay.toLocaleString('fr-FR')],
-        [
-          'Œuf',
-          <>
-            <i class="egg-sw" style={{ background: '#' + egg.color.toString(16).padStart(6, '0') }} />
-            {egg.short} · {fmtMoney(eggRefNow(egg.id))}
-          </>,
-        ],
-      ]}
-      extra={
-        <>
-          <SkinRow id={id} />
-          <GeneRange breed={id} />
-          <PackRow id={id} />
-        </>
-      }
-      price={b.price}
-      cta="Acheter"
+      price={one ? b.price : A.henPackPrice(id, count) * trucks}
+      cta={one ? 'Acheter' : `Acheter ${count * trucks}`}
       ok={chk.ok}
-      why={chk.ok ? undefined : /^(Poulailler plein|Terrain plein)/.test(chk.reason ?? '') ? undefined : short(chk.reason)}
-      locked={locked}
-      onBuy={() => game.act(() => A.buyHen(s, id), 'buy')}
+      why={chk.ok ? undefined : short(chk.reason)}
+      locked={breedLockedAt(s, id)}
+      onBuy={() => game.act(() => (one ? A.buyHen(s, id) : A.buyHenPack(s, id, count, trucks)), 'buy')}
       tut={id === 'rousse' ? 'buy-rousse' : undefined}
-    />
+    >
+      <BreedStars breed={id} />
+    </Item>
   );
 }
 
-/** Plumages possibles d'une race, tirés au hasard à l'achat (l'oie : grise ou blanche). */
-function SkinRow({ id }: { id: BreedId }) {
-  const skins = BREEDS[id].skins;
-  if (!skins || skins.length < 2) return null;
-  const total = skins.reduce((a, k) => a + k.weight, 0);
-  return (
-    <div class="skins">
-      <small>Plumage au hasard :</small>
-      <div class="skin-list">
-        {skins.map((k, i) => (
-          <span key={k.name} class="skin" title={k.name}>
-            <img src={henThumb(id, i)} alt="" />
-            <em>
-              {k.name}
-              <b>{Math.round((k.weight / total) * 100)} %</b>
-            </em>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Lots de 6, 12 ou 24 poules : moins chers à l'unité, livrés dans le pré par le tuyau du camion. On peut en
- * commander plusieurs d'un coup : un camion par lot, ils arrivent en convoi.
- */
-function PackRow({ id }: { id: BreedId }) {
+function RoosterItem({ id }: { id: BreedId }) {
   const game = useGame();
   const s = game.state;
-  const [trucks, setTrucks] = useState(1);
+  const chk = A.checkBuyRooster(s, id);
   return (
-    <div class="packs">
-      <div class="packs-head">
-        <small>Par lot, en camion</small>
-        <div class="truck-seg" role="group" aria-label="Nombre de camions">
-          <span aria-hidden="true">🚚</span>
-          {Array.from({ length: DELIVERY.slots }, (_, i) => i + 1).map((n) => (
-            <button key={n} class={trucks === n ? 'on' : ''} title={n > 1 ? `${n} camions en convoi (un lot chacun)` : 'Un camion'} onClick={() => setTrucks(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div class="pack-btns">
-        {HEN_PACKS.map((p) => {
-          const chk = A.checkBuyHenPack(s, id, p.count, trucks);
-          const price = A.henPackPrice(id, p.count) * trucks;
-          return (
-            <button
-              key={p.count}
-              class="pack"
-              disabled={!chk.ok}
-              title={chk.ok ? `${p.count * trucks} poules (${trucks > 1 ? `${trucks} camions de ${p.count}` : 'un camion'}) pour ${fmtMoney(price)} (−${Math.round(p.discount * 100)} %)` : chk.reason}
-              onClick={() => game.act(() => A.buyHenPack(s, id, p.count, trucks), 'buy')}
-            >
-              <b>×{p.count * trucks}</b>
-              <span>{fmtMoney(price)}</span>
-              <em>−{Math.round(p.discount * 100)} %</em>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <Item
+      bird
+      pic={{ id: lookOf({ breed: id, rooster: true }), of: () => birdPortrait({ breed: id, rooster: true }) }}
+      title={ROOSTER_TITLES[id]}
+      price={A.roosterPrice(id)}
+      cta="Acheter"
+      ok={chk.ok}
+      why={chk.ok ? undefined : short(chk.reason)}
+      locked={breedLockedAt(s, id)}
+      onBuy={() => game.act(() => A.buyRooster(s, id), 'buy')}
+    >
+      <BreedStars breed={id} />
+    </Item>
   );
 }
 
 // --------------------------------------------------------------- Bâtiments ----
+/** À quoi il sert, en une phrase (l'explication complète est dans sa fiche, une fois construit). */
+const PITCH: Partial<Record<BuildingType, string>> = {
+  coop: 'Les poules y dorment à l’abri. Sa taille limite celle du troupeau.',
+  goosehouse: 'Les oies y dorment. Il en faut un avant d’en acheter.',
+  nest: 'Des œufs propres, faciles à ramasser.',
+  feeder: 'Distribue le grain de la réserve.',
+  drinker: 'Distribue l’eau de la cuve.',
+  pond: 'La pluie la remplit : de l’eau gratuite et un coin de fraîcheur.',
+  tree: 'De l’ombre l’été, un abri contre les buses.',
+  dustbath: 'Des poules plus heureuses, bien moins souvent malades.',
+  compost: 'Plein de vers : les poules pondent plus et mangent moins de grain.',
+  nursery: 'Les poussins y grandissent, loin des prédateurs.',
+  incubator: 'Fait éclore les œufs fécondés. Elle s’installe dans la poussinière.',
+  gooseincubator: 'Fait éclore les œufs d’oie. Les oisons sortent tout seuls.',
+  flowerbed: 'Des fleurs qui apaisent les poules de la parcelle.',
+  scarecrow: 'Les buses n’osent plus s’approcher.',
+  garden: 'Fleurs, ruche et papillons : on parle de votre ferme.',
+  meadow: 'Les poules y chassent les insectes et pondent davantage.',
+  forest: 'Quatre grands arbres : de l’ombre et un refuge contre les buses.',
+  fountain: 'De l’eau courante gratuite, des poules sereines et du prestige.',
+};
+
+/** Les un ou deux chiffres qui comptent. */
 function keyStat(type: BuildingType): Array<[string, ComponentChildren]> {
   const L = BUILDINGS[type].levels[0];
+  const less = (k: number) => `−${Math.round(k * 100)} %`;
   switch (type) {
     case 'coop':
-      return [['Capacité', `${L.capacity} poules`]];
+      return [['Places', `${L.capacity} poules`]];
+    case 'goosehouse':
+      return [['Places', `${L.capacity} oies`]];
     case 'nest':
-      return [['Capacité', `${L.capacity} œufs`]];
+    case 'storage':
+      return [['Contient', `${L.capacity} œufs`]];
     case 'feeder':
-      return [['Contenance', `${L.capacity} rations · ${L.slots} places`]];
+      return [['Contient', `${L.capacity} rations`]];
     case 'drinker':
-      return [['Contenance', `${L.capacity} L · ${L.slots} places`]];
+      return [['Contient', `${L.capacity} L`]];
     case 'dustbath':
       return [
         ['Bien-être', `+${L.wellbeing}`],
-        ['Maladies', `−${Math.round((1 - NATURE.dustSick[1]) * 100)} %`],
+        ['Maladies', less(1 - NATURE.dustSick[1])],
       ];
     case 'pond':
       return [
-        ['Eau gratuite', `${L.capacity} L · +${L.regen} L / jour`],
-        ['Soif · bien-être', `−${Math.round(NATURE.pondThirst[1] * 100)} % · +${L.wellbeing}`],
+        ['Bien-être', `+${L.wellbeing}`],
+        ['Soif', less(NATURE.pondThirst[1])],
       ];
     case 'tree':
       return [
-        ['Bien-être · soif', `+${L.wellbeing} · −${Math.round(NATURE.treeThirst * 100)} %`],
-        ['Buses', 'abri sous les branches'],
+        ['Bien-être', `+${L.wellbeing}`],
+        ['Soif', less(NATURE.treeThirst)],
       ];
     case 'compost':
+    case 'meadow':
       return [
-        ['Ponte', `jusqu’à +${Math.round(COMPOST.laying * 100)} %`],
-        ['Grain', `jusqu’à −${Math.round(COMPOST.grainSaving * 100)} %`],
+        ['Ponte', `+${Math.round(COMPOST.laying * 100)} % au mieux`],
+        ['Grain mangé', less(COMPOST.grainSaving)],
       ];
     case 'gooseincubator':
-      return [
-        ['Capacité', `${L.capacity} œufs d’oie`],
-        ['Oisons', 'sortent directement'],
-      ];
     case 'incubator':
       return [
-        ['Capacité', `${L.capacity} œufs`],
+        ['Contient', `${L.capacity} œufs`],
         ['Éclosion', `${BREEDING.incubationDays} jours`],
-        ['Se pose', 'dans la poussinière'],
       ];
     case 'nursery':
       return [
-        ['Couveuses', '1 emplacement (2 au niveau 2)'],
-        ['Capacité', `${L.capacity} poussins`],
-        ['Croissance', `+${Math.round(((L.growth ?? 1) - 1) * 100)} %`],
+        ['Places', `${L.capacity} poussins`],
+        ['Couveuses', '1'],
       ];
     case 'fountain':
-      return [
-        ['Eau courante', `gratuite · ${L.slots} places`],
-        ['Bien-être · soif', `+${L.wellbeing} · −${Math.round(NATURE.fountainThirst * 100)} %`],
-        ['Réputation', `+${String(NATURE.fountainPrestige).replace('.', ',')} / jour`],
-      ];
-    case 'flowerbed':
-      return [['Bien-être', `+${L.wellbeing} sur la parcelle (${NATURE.flowerbedMax} massifs au plus)`]];
-    case 'scarecrow':
-      return [['Buses', `aucune attaque à moins de ${NATURE.scarecrowRadius} cases`]];
-    case 'forest':
-      return [
-        ['Ombre', '4 grands arbres : moins de soif'],
-        ['Buses', 'abri sous les branches'],
-        ['Bien-être', `+${L.wellbeing} et l’ombre`],
-      ];
-    case 'meadow':
-      return [
-        ['Insectes', `${L.slots} poules à la fois · ${L.regen} portions / jour`],
-        ['Ponte · grain', `jusqu’à +${Math.round(COMPOST.laying * 100)} % · −${Math.round(COMPOST.grainSaving * 100)} %`],
-      ];
+      return [['Réputation', `+${rate(NATURE.fountainPrestige)} / jour`]];
     case 'garden':
       return [
-        ['Bien-être', `+${L.wellbeing} sur la parcelle`],
-        ['Réputation', `+${String(NATURE.gardenPrestige).replace('.', ',')} / jour`],
+        ['Bien-être', `+${L.wellbeing}`],
+        ['Réputation', `+${rate(NATURE.gardenPrestige)} / jour`],
       ];
+    case 'flowerbed':
+      return [['Bien-être', `+${L.wellbeing} par massif`]];
+    case 'scarecrow':
+      return [['Protège', `${NATURE.scarecrowRadius} cases autour`]];
+    case 'forest':
+      return [['Bien-être', `+${L.wellbeing}`]];
     default:
       return [];
   }
@@ -535,27 +412,29 @@ function BuildTab({ deco = false }: { deco?: boolean }) {
   const s = game.state;
   return (
     <>
-      {deco ? (
-        <Head title="Déco & biomes" sub="Embellissez la ferme, et pas seulement pour la vue : chaque décoration et chaque biome a un vrai effet sur les poules ou sur la réputation. Les poules se promènent dans les biomes." />
-      ) : (
-        <Head title="Bâtiments" sub="Choisissez, puis cliquez sur votre terrain pour placer. Pour améliorer un bâtiment existant, cliquez dessus dans la ferme." />
-      )}
-      <div class="tiles">
+      {!deco && <p class="hint">Pour améliorer un bâtiment que vous avez déjà, cliquez dessus dans la ferme.</p>}
+      <div class="sh-list">
         {(deco ? DECO_ORDER : BUILD_ORDER).map((type) => {
           const def = BUILDINGS[type];
           const L = def.levels[0];
           const chk = A.checkBuild(s, type);
+          const n = countOfType(s, type);
+          const max = A.maxCount(s, type);
           // l'abri à oies exige vraiment le niveau 10, comme les oies
           const locked = def.strictLevel ? (farmLevel(s) < L.reqLevel ? L.reqLevel : undefined) : lockedAt(s, L.reqLevel);
+          const facts = [...keyStat(type)];
+          if (type !== 'incubator' && def.w) facts.push(['Taille', def.w * def.d > 1 ? `${def.w} × ${def.d} cases` : '1 case']);
+          if (L.upkeep) facts.push(['Entretien', `${fmtMoney(L.upkeep)} / jour`]);
           return (
-            <Tile
+            <Item
               key={type}
-              pic={buildingThumb(type, 1)}
+              pic={{ id: `shop:${type}`, of: () => buildingThumb(type, 1, true) }}
               title={def.name}
-              desc={def.description}
-              stats={[...keyStat(type), ...(def.w ? ([['Emprise', `${def.w} × ${def.d} cases`]] as Array<[string, string]>) : []), ['Entretien', `${fmtMoney(L.upkeep)} / jour`]]}
+              hint={def.description}
+              text={PITCH[type] ?? def.description}
+              owned={Number.isFinite(max) ? `${n} sur ${max}` : n ? `${n} à la ferme` : undefined}
+              facts={facts}
               price={L.cost}
-              count={Number.isFinite(A.maxCount(s, type)) ? `${countOfType(s, type)} / ${A.maxCount(s, type)}` : countOfType(s, type) ? `${countOfType(s, type)} construit${countOfType(s, type) > 1 ? 's' : ''}` : undefined}
               cta={type === 'incubator' ? 'Installer' : 'Construire'}
               ok={chk.ok}
               why={chk.ok ? undefined : chk.reason}
@@ -576,53 +455,110 @@ function BuildTab({ deco = false }: { deco?: boolean }) {
 function GearTab() {
   const game = useGame();
   const s = game.state;
-  const level = buyLevel(s);
   const robot = checkBuyRobot(s);
   const dog = checkBuyDog(s);
   return (
-    <>
-      <Head title="Équipement" sub="Des aides qui travaillent pour vous, de jour comme de nuit." />
-      <div class="tiles wide">
-        <Tile
-          pic={dogThumb()}
-          title="Chien de garde"
-          tag="Protection"
-          desc={s.dog ? `${s.dog.name} fait sa ronde autour de l’enclos et fait fuir renards et buses.` : 'Le chien de la maison (couché devant le perron) : adoptez-le, il fera sa ronde autour de l’enclos et chassera renards et buses.'}
-          stats={[
-            ['Attaques', 'Presque plus de renards ni de buses'],
-            ['Croquettes', `${fmtMoney(DOG.upkeepPerDay)} / jour`],
-          ]}
-          price={DOG.price}
-          count={s.dog ? 'Adopté' : undefined}
-          cta={s.dog ? 'Déjà adopté' : 'Adopter'}
-          ok={dog.ok}
-          why={s.dog ? undefined : dog.ok ? undefined : dog.reason}
-          locked={level < DOG.reqLevel ? DOG.reqLevel : undefined}
-          onBuy={() => game.act(() => buyDog(s), 'buy')}
-        />
-        <Tile
-          pic={robotThumb()}
-          title="Robot ramasseur"
-          tag="Autonome"
-          desc="Comme un aspirateur robot : il ramasse les œufs au sol puis vide les pondoirs, décharge au stockage et se recharge seul. Améliorable dans sa fiche : niveau 2 (5 000 €, rapide), puis niveau 3 (80 000 €, il fonce et avale les œufs au vol, plusieurs à la fois)."
-          stats={[
-            ['Bac', `${ROBOT.capacity} œufs`],
-            ['Électricité', `${fmtMoney(ROBOT.upkeepPerDay)} / jour`],
-          ]}
-          price={ROBOT.price}
-          count={s.robots.length ? `${s.robots.length} en service` : undefined}
-          cta="Acheter"
-          ok={robot.ok}
-          why={robot.ok ? undefined : robot.reason}
-          locked={undefined}
-          onBuy={() => game.act(() => buyRobot(s), 'buy')}
-        />
-      </div>
-    </>
+    <div class="sh-list">
+      <Item
+        pic={{ id: 'nt:dog', of: () => dogThumb(true) }}
+        title="Chien de garde"
+        text={s.dog ? `${s.dog.name} fait sa ronde autour de l’enclos.` : 'Il fait sa ronde autour de l’enclos et chasse renards et buses.'}
+        facts={[['Croquettes', `${fmtMoney(DOG.upkeepPerDay)} / jour`]]}
+        price={s.dog ? undefined : DOG.price}
+        cta={s.dog ? 'Déjà adopté' : 'Adopter'}
+        ok={dog.ok}
+        why={s.dog || dog.ok ? undefined : dog.reason}
+        locked={buyLevel(s) < DOG.reqLevel ? DOG.reqLevel : undefined}
+        onBuy={() => game.act(() => buyDog(s), 'buy')}
+      />
+      <Item
+        pic={{ id: 'nt:robot', of: () => robotThumb(true) }}
+        title="Robot ramasseur"
+        text="Il ramasse les œufs, vide les pondoirs et se recharge tout seul."
+        owned={s.robots.length ? `${s.robots.length} en service` : undefined}
+        facts={[
+          ['Bac', `${ROBOT.capacity} œufs`],
+          ['Électricité', `${fmtMoney(ROBOT.upkeepPerDay)} / jour`],
+        ]}
+        price={ROBOT.price}
+        cta="Acheter"
+        ok={robot.ok}
+        why={robot.ok ? undefined : robot.reason}
+        onBuy={() => game.act(() => buyRobot(s), 'buy')}
+      />
+    </div>
   );
 }
 
 // ------------------------------------------------------------- Grain & eau ----
+/** Une réserve et tout ce qui la remplit : le niveau en grand, les achats, la commande automatique. */
+function Reserve(p: { kind: 'grain' | 'water'; name: string; value: number; cap: number; unit: string; use: string; next?: StoreLevel; onUpgrade: () => void; children: ComponentChildren }) {
+  const s = useGame().state;
+  const next = p.next;
+  const locked = next ? !levelReached(s, next.reqLevel) : true;
+  return (
+    <section class={`sh-reserve ${p.kind}`}>
+      <header>
+        <Pic id={p.kind === 'grain' ? 'nt:grain' : 'nt:water'} of={() => (p.kind === 'grain' ? sackThumb('medium', true) : waterThumb('fill', true))} />
+        <div>
+          <span>{p.name}</span>
+          <b>
+            {int(p.value)} <em>/ {int(p.cap)} {p.unit}</em>
+          </b>
+          <small>{p.use}</small>
+        </div>
+      </header>
+      <i class="sh-level">
+        <u style={{ width: `${Math.min(1, p.value / Math.max(1, p.cap)) * 100}%` }} />
+      </i>
+      {p.children}
+      {next && (
+        <div class="sh-line up">
+          <div>
+            <b>{next.name}</b>
+            <small>
+              {int(next.capacity)} {p.unit} au lieu de {int(p.cap)}
+            </small>
+          </div>
+          <Btn small disabled={locked || s.money < next.cost} title={locked ? undefined : s.money < next.cost ? 'Fonds insuffisants' : undefined} onClick={p.onUpgrade}>
+            {locked ? (
+              <>
+                <Icon name="lock" size={13} /> Niveau {next.reqLevel}
+              </>
+            ) : (
+              euros(next.cost)
+            )}
+          </Btn>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Un achat en une ligne : la photo, la quantité, le prix sur le bouton. */
+function Line(p: { pic: { id: string; of: () => string }; name: string; sub: string; price?: number; cta?: string; ok: boolean; why?: string; locked?: number; onBuy: () => void }) {
+  return (
+    <div class={`sh-line ${p.locked ? 'locked' : ''}`}>
+      <Pic id={p.pic.id} of={p.pic.of} />
+      <div>
+        <b>{p.name}</b>
+        <small>{p.why && !p.locked ? p.why : p.sub}</small>
+      </div>
+      <Btn kind="primary" small disabled={!p.ok || !!p.locked} onClick={p.onBuy}>
+        {p.locked ? (
+          <>
+            <Icon name="lock" size={13} /> Niveau {p.locked}
+          </>
+        ) : p.price !== undefined ? (
+          euros(p.price)
+        ) : (
+          p.cta
+        )}
+      </Btn>
+    </div>
+  );
+}
+
 function GrainTab() {
   const game = useGame();
   const s = game.state;
@@ -633,87 +569,68 @@ function GrainTab() {
   const missing = Math.floor(tank.capacity - s.water);
   return (
     <>
-      <Head title="Grain & eau" sub="La réserve de grain alimente les mangeoires, la cuve alimente les abreuvoirs.">
-        <span class={`trend ${idx > 1.03 ? 'up' : idx < 0.97 ? 'down' : ''}`}>
-          Cours du grain {idx > 1.03 ? '▲' : idx < 0.97 ? '▼' : '='} {Math.round(idx * 100)} %
-        </span>
-      </Head>
-      <div class="reserves">
-        <Reserve kind="grain" name={bin.name} value={s.grain} cap={bin.capacity} unit="rations" use={`≈ ${grainPerDay(s).toFixed(1)} rations / jour`} next={GRAIN_BINS[s.grainBin]} onUpgrade={() => game.act(() => A.upgradeGrainBin(s), 'build')} />
-        <Reserve kind="water" name={tank.name} value={s.water} cap={tank.capacity} unit="L" use={`≈ ${Math.round(waterPerDay(s))} L / jour`} next={WATER_TANKS[s.waterTank]} onUpgrade={() => game.act(() => A.upgradeWaterTank(s), 'build')} />
+      <div class="sh-reserves">
+        <Reserve kind="grain" name={bin.name} value={s.grain} cap={bin.capacity} unit="rations" use={`${rate(grainPerDay(s))} mangées par jour`} next={GRAIN_BINS[s.grainBin]} onUpgrade={() => game.act(() => A.upgradeGrainBin(s), 'build')}>
+          {GRAIN_SACKS.map((g) => {
+            const price = sackPrice(g, idx);
+            const noRoom = s.grain + g.rations > bin.capacity;
+            return (
+              <Line
+                key={g.id}
+                pic={{ id: `sack:${g.id}`, of: () => sackThumb(g.id as 'small' | 'medium' | 'bigbag', true) }}
+                name={g.name}
+                sub={`${int(g.rations)} rations`}
+                price={price}
+                ok={!noRoom && s.money >= price}
+                why={noRoom ? 'Plus assez de place' : undefined}
+                locked={lvl < g.reqLevel ? g.reqLevel : undefined}
+                onBuy={() => game.act(() => A.buyGrain(s, g.id), 'grain')}
+              />
+            );
+          })}
+        </Reserve>
+        <Reserve kind="water" name={tank.name} value={s.water} cap={tank.capacity} unit="L" use={`${rate(waterPerDay(s))} L bus par jour`} next={WATER_TANKS[s.waterTank]} onUpgrade={() => game.act(() => A.upgradeWaterTank(s), 'build')}>
+          {WATER_PACKS.map((p) => {
+            const price = waterPrice(p.liters);
+            const noRoom = s.water + p.liters > tank.capacity;
+            return (
+              <Line
+                key={p.id}
+                pic={{ id: `water:${p.id}`, of: () => waterThumb(p.id as 'w50' | 'w250' | 'w1000', true) }}
+                name={p.name}
+                sub={`${int(p.liters)} L`}
+                price={price}
+                ok={!noRoom && s.money >= price}
+                why={noRoom ? 'Plus assez de place' : undefined}
+                locked={lvl < p.reqLevel ? p.reqLevel : undefined}
+                onBuy={() => game.act(() => A.buyWaterPack(s, p.id), 'water')}
+              />
+            );
+          })}
+          <Line pic={{ id: 'nt:water', of: () => waterThumb('fill', true) }} name="Faire le plein" sub={missing >= 1 ? `${int(missing)} L, au meilleur prix` : 'La cuve est pleine'} price={missing >= 1 ? waterPrice(missing) : undefined} cta="Plein" ok={missing >= 1} onBuy={() => game.act(() => A.fillTank(s), 'water')} />
+        </Reserve>
       </div>
-      <h5 class="sub-h">Grain</h5>
-      <div class="tiles compact">
-        {GRAIN_SACKS.map((g) => {
-          const price = sackPrice(g, idx);
-          const noRoom = s.grain + g.rations > bin.capacity;
-          return (
-            <Tile
-              key={g.id}
-              pic={sackThumb(g.id as 'small' | 'medium' | 'bigbag')}
-              title={g.name}
-              desc={`${g.rations} rations · ${fmtMoney(Math.round(price / g.rations))} la ration`}
-              price={price}
-              cta="Acheter"
-              ok={!noRoom && s.money >= price && lvl >= g.reqLevel}
-              why={noRoom ? 'Pas assez de place dans la réserve' : s.money < price ? 'Fonds insuffisants' : undefined}
-              locked={lvl < g.reqLevel ? g.reqLevel : undefined}
-              onBuy={() => game.act(() => A.buyGrain(s, g.id), 'grain')}
-            />
-          );
-        })}
-      </div>
-      <h5 class="sub-h">Eau</h5>
-      <div class="tiles compact">
-        {WATER_PACKS.map((p) => {
-          const price = waterPrice(p.liters);
-          const noRoom = s.water + p.liters > tank.capacity;
-          return (
-            <Tile
-              key={p.id}
-              pic={waterThumb(p.id as 'w50' | 'w250' | 'w1000')}
-              title={p.name}
-              desc={`${p.liters} L · ${(price / p.liters / 100).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} € le litre`}
-              price={price}
-              cta="Acheter"
-              ok={!noRoom && s.money >= price && lvl >= p.reqLevel}
-              why={noRoom ? 'Pas assez de place dans la cuve' : s.money < price ? 'Fonds insuffisants' : undefined}
-              locked={lvl < p.reqLevel ? p.reqLevel : undefined}
-              onBuy={() => game.act(() => A.buyWaterPack(s, p.id), 'water')}
-            />
-          );
-        })}
-        <Tile
-          pic={waterThumb('fill')}
-          title="Remplir la cuve"
-          desc={missing >= 1 ? `${missing} L manquants, au meilleur tarif` : 'La cuve est pleine'}
-          price={missing >= 1 ? waterPrice(missing) : undefined}
-          cta="Remplir"
-          ok={missing >= 1}
-          onBuy={() => game.act(() => A.fillTank(s), 'water')}
-        />
-      </div>
-      <h5 class="sub-h">Automatique</h5>
-      <div class="autos">
-        <AutoRow
-          on={s.settings.autoGrain}
-          locked={lvl < UNLOCKS.autoGrain ? UNLOCKS.autoGrain : 0}
-          title="Commande automatique de grain"
-          onToggle={(v) => (s.settings.autoGrain = v)}
-        >
+      <p class="hint">
+        Le grain est {idx > 1.03 ? 'plus cher que d’habitude' : idx < 0.97 ? 'moins cher que d’habitude' : 'à son prix habituel'} en ce moment.
+      </p>
+      <h5>Commandes automatiques</h5>
+      <div class="sh-autos">
+        <AutoRow on={s.settings.autoGrain} locked={lvl < UNLOCKS.autoGrain ? UNLOCKS.autoGrain : 0} title="Commander le grain" onToggle={(v) => (s.settings.autoGrain = v)}>
           Sous{' '}
           <input
             type="number"
             min={0}
             max={2000}
+            aria-label="Seuil de rations"
             value={s.settings.autoGrainThreshold}
             onChange={(e) => {
               s.settings.autoGrainThreshold = Math.max(0, Math.min(2000, Number((e.target as HTMLInputElement).value) || 0));
               game.changed();
             }}
           />{' '}
-          rations, commander un{' '}
+          rations, un{' '}
           <select
+            aria-label="Sac à commander"
             value={s.settings.autoGrainSack}
             onChange={(e) => {
               s.settings.autoGrainSack = (e.target as HTMLSelectElement).value;
@@ -727,12 +644,13 @@ function GrainTab() {
             ))}
           </select>
         </AutoRow>
-        <AutoRow on={s.settings.autoWater} locked={lvl < WATER.autoUnlock ? WATER.autoUnlock : 0} title="Raccordement au réseau d’eau" onToggle={(v) => (s.settings.autoWater = v)}>
-          Remplir la cuve sous{' '}
+        <AutoRow on={s.settings.autoWater} locked={lvl < WATER.autoUnlock ? WATER.autoUnlock : 0} title="Raccorder la cuve au réseau d’eau" onToggle={(v) => (s.settings.autoWater = v)}>
+          La remplir sous{' '}
           <input
             type="number"
             min={0}
             max={100}
+            aria-label="Seuil de la cuve, en pour cent"
             value={s.settings.autoWaterThreshold}
             onChange={(e) => {
               s.settings.autoWaterThreshold = Math.max(0, Math.min(100, Number((e.target as HTMLInputElement).value) || 0));
@@ -749,55 +667,24 @@ function GrainTab() {
 function AutoRow(props: { on: boolean; locked: number; title: string; onToggle: (v: boolean) => void; children: ComponentChildren }) {
   const game = useGame();
   return (
-    <div class={`auto-row2 ${props.locked ? 'locked' : ''}`}>
-      <label class="switch">
-        <input
-          type="checkbox"
-          disabled={!!props.locked}
-          checked={props.on}
-          onChange={(e) => {
-            props.onToggle((e.target as HTMLInputElement).checked);
-            game.changed();
-          }}
-        />
-        <i />
-      </label>
+    <div class={`sh-auto ${props.locked ? 'locked' : ''}`}>
+      <input
+        type="checkbox"
+        aria-label={props.title}
+        disabled={!!props.locked}
+        checked={props.on}
+        onChange={(e) => {
+          props.onToggle((e.target as HTMLInputElement).checked);
+          game.changed();
+        }}
+      />
       <div>
         <b>
           {props.title}
-          {props.locked ? <small> · niveau {props.locked}</small> : null}
+          {props.locked ? `, au niveau ${props.locked}` : ''}
         </b>
         <span>{props.children}</span>
       </div>
-    </div>
-  );
-}
-
-function Reserve(props: { kind: 'grain' | 'water'; name: string; value: number; cap: number; unit: string; use: string; next?: StoreLevel; onUpgrade: () => void }) {
-  const game = useGame();
-  const s = game.state;
-  const ratio = Math.min(1, props.value / Math.max(1, props.cap));
-  const next = props.next;
-  const locked = next ? !levelReached(s, next.reqLevel) : true;
-  return (
-    <div class={`reserve ${props.kind}`}>
-      <div class={`vessel ${props.kind === 'grain' ? 'silo' : 'tank'}`}>
-        <i style={{ height: `${ratio * 100}%` }} />
-      </div>
-      <div class="rv-info">
-        <small>{props.name}</small>
-        <b>
-          {Math.floor(props.value)} <em>/ {props.cap} {props.unit}</em>
-        </b>
-        <span>{props.use}</span>
-      </div>
-      {next ? (
-        <Btn kind="soft" small disabled={locked || s.money < next.cost} title={locked ? `Niveau ${next.reqLevel} requis` : undefined} onClick={props.onUpgrade}>
-          {locked ? `Niv. ${next.reqLevel} : ${next.capacity} ${props.unit}` : `${next.capacity} ${props.unit} · ${fmtMoney(next.cost)}`}
-        </Btn>
-      ) : (
-        <span class="chip good">Maximum</span>
-      )}
     </div>
   );
 }
@@ -807,63 +694,45 @@ function LandTab() {
   const game = useGame();
   const s = game.state;
   const total = parcelCost(s.parcels.length);
-  const rows = [];
-  for (let r = 0; r < WORLD.ROWS; r++) {
-    const cells = [];
-    for (let c = 0; c < WORLD.COLS; c++) {
-      const key = `${c},${r}`;
-      const owned = s.parcels.includes(key);
-      const chk = A.checkBuyParcel(s, key);
-      const adj = A.parcelNeighbours(key).some((k) => s.parcels.includes(k));
-      cells.push(
-        <button
-          key={key}
-          class={`plot ${owned ? 'owned' : chk.ok ? 'buyable' : adj ? 'adj' : ''}`}
-          disabled={owned || !adj}
-          title={owned ? 'Votre parcelle' : chk.reason ?? `Acheter pour ${fmtMoney(total)}, frais de notaire compris`}
-          onClick={() => {
-            game.select({ kind: 'parcel', key });
-            game.renderer.focusOn(...parcelCenter(c, r));
-            game.openPanel(null);
-          }}
-        >
-          <span>
-            {String.fromCharCode(65 + c)}
-            {r + 1}
-          </span>
-          <small>{owned ? 'à vous' : adj ? fmtMoney(total) : ''}</small>
-        </button>,
-      );
-    }
-    rows.push(
-      <div class="plot-row" key={r}>
-        {cells}
-      </div>,
-    );
-  }
   return (
     <>
-      <Head title="Terrain" sub="Chaque parcelle ajoute de l’herbe fraîche, de la place pour construire et de la capacité pour le troupeau.">
-        <div class="meter-pill">
-          <span>Parcelles</span>
-          <b>
-            {s.parcels.length} / {maxParcelsOf(s)}
-          </b>
-          <i style={{ width: `${(s.parcels.length / maxParcelsOf(s)) * 100}%` }} />
-        </div>
-      </Head>
-      <section class="hero ok land">
-        <img src={parcelThumb()} alt="" />
-        <div>
-          <b>Prochaine parcelle : {fmtMoney(total)}</b>
-          <span>
-            {fmtMoney(parcelPrice(s.parcels.length))} de terrain et {fmtMoney(notaryFee(s.parcels.length))} de frais de notaire. +{PARCELS.hensPerParcel} poules de capacité · taxe foncière {fmtMoney(COSTS.landTaxPerParcel)} / jour. Elle doit toucher votre terrain ; la clôture s’agrandit d’elle-même.
-          </span>
-        </div>
-      </section>
-      <div class="plots">
-        {rows}
-        <div class="road-strip">Route du village</div>
+      <Figs>
+        <Fig pic={{ id: 'nt:parcel', of: () => parcelThumb(true) }} label="Vos parcelles" value={`${s.parcels.length} / ${maxParcelsOf(s)}`} />
+        <Fig pic={{ id: 'coins', of: coinsThumb }} label="La prochaine" value={euros(total)} sub={`dont ${fmtMoney(notaryFee(s.parcels.length))} de notaire`} />
+        <Fig pic={{ id: 'shop:flock', of: () => flockScene([{ breed: 'rousse' }, { breed: 'leghorn' }]) }} label="Ce qu’elle apporte" value={`+${PARCELS.hensPerParcel} poules`} sub="de place sur le terrain" />
+        <Fig pic={{ id: 'nt:ledger', of: ledgerThumb }} label="Taxe foncière" value={`${fmtMoney(COSTS.landTaxPerParcel)}/j`} sub="par parcelle" />
+      </Figs>
+      <h5>Choisissez votre prochaine parcelle</h5>
+      <p class="hint">Elle doit toucher votre terrain. La clôture s’agrandit d’elle-même.</p>
+      <div class="sh-plots" style={{ '--cols': WORLD.COLS } as never}>
+        {Array.from({ length: WORLD.ROWS * WORLD.COLS }, (_, i) => {
+          const c = i % WORLD.COLS;
+          const r = Math.floor(i / WORLD.COLS);
+          const key = `${c},${r}`;
+          const owned = s.parcels.includes(key);
+          const chk = A.checkBuyParcel(s, key);
+          const adj = !owned && A.parcelNeighbours(key).some((k) => s.parcels.includes(k));
+          return (
+            <button
+              key={key}
+              class={`sh-plot ${owned ? 'owned' : chk.ok ? 'buyable' : adj ? 'adj' : ''}`}
+              disabled={owned || !adj}
+              title={owned ? 'Votre parcelle' : chk.ok ? `Acheter pour ${fmtMoney(total)}, frais de notaire compris` : chk.reason}
+              onClick={() => {
+                game.look(...parcelCenter(c, r), 0.7);
+                game.select({ kind: 'parcel', key });
+                game.openPanel(null);
+              }}
+            >
+              <b>
+                {String.fromCharCode(65 + c)}
+                {r + 1}
+              </b>
+              <small>{owned ? 'à vous' : adj ? euros(total) : ''}</small>
+            </button>
+          );
+        })}
+        <div class="sh-road">Route du village</div>
       </div>
     </>
   );

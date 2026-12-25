@@ -107,18 +107,20 @@ function Scene({ pic, children }: { pic: Picture; children?: ComponentChildren }
 function Message({ t, behind }: { t: Toast; behind: number }) {
   const game = useGame();
   const { title, detail, gain, gainFrom } = readNotice(t.text);
+  const hen = game.henOf(t);
   const left = toastLife(t) - (performance.now() - t.born);
   const text = useRef<HTMLParagraphElement>(null);
   const [whole, setWhole] = useState(false);
   // un texte coupé (la pastille d'une ligne des téléphones) : un premier appui la déplie, le suivant la ferme
   const press = () => {
+    if (hen) return game.seeHen(hen.id);
     const p = text.current;
     if (whole || !p || (p.scrollWidth <= p.clientWidth + 1 && p.scrollHeight <= p.clientHeight + 2)) return game.dismissToast(t.id);
     setWhole(true);
     game.holdToast(t.id);
   };
   return (
-    <div class={`nt-card ${t.tone} ${left < 400 ? 'out' : ''} ${whole ? 'whole' : ''}`} title={`${t.text}\n(cliquer pour fermer)`} onClick={press}>
+    <div class={`nt-card ${t.tone} ${left < 400 ? 'out' : ''} ${whole ? 'whole' : ''}`} title={`${t.text}\n(${hen ? `cliquer pour voir ${hen.name}` : 'cliquer pour fermer'})`} onClick={press}>
       <Scene pic={pictureOf(t.about, t.tone)}>
         <i class="nt-tone">
           <Icon name={t.tone === 'good' ? 'check' : t.tone === 'info' ? 'info' : 'alert'} size={13} />
@@ -143,6 +145,11 @@ function Message({ t, behind }: { t: Toast; behind: number }) {
       {t.action && (
         <Btn kind="primary" small onClick={() => game.runToastAction(t)}>
           {t.action.label}
+        </Btn>
+      )}
+      {hen && !t.action && (
+        <Btn kind="primary" small onClick={() => game.seeHen(hen.id)}>
+          Voir
         </Btn>
       )}
       <button

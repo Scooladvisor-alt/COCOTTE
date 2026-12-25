@@ -7,7 +7,7 @@ import { MISSIONS, type MissionDef } from '../config/missions';
 import { cupThumb, flagThumb, gearsThumb, missionScene, starThumb } from '../render/pageThumbs';
 import { deleteSave, saveGame } from '../save/save';
 import { currentDay } from '../sim/core';
-import { farmLevel, fmtMoney } from '../sim/economy';
+import { farmLevel } from '../sim/economy';
 import { unlocksAt } from '../sim/progression';
 import { SHOW_TIERS, showCountdown } from '../sim/show';
 import { newFarm } from '../sim/starter';
@@ -21,30 +21,16 @@ import { CrestPicker } from './FarmLogo';
 import { Page, Slider, euros, int } from './Page';
 import { identity, pushFarm } from '../online/farms';
 
-/** La page ouverte depuis le menu. La boutique a sa fenêtre à elle ; les autres pages prolongent le tableau de bord. */
+/** La page ouverte depuis le menu : elle prolonge le tableau de bord. */
 export function PanelHost() {
   const game = useGame();
   const p = game.panel;
   if (!p) return null;
   // un clic à côté, sur la ferme, referme la page
   const aside = (e: PointerEvent) => e.target === e.currentTarget && game.openPanel(null);
-  if (p === 'shop')
-    return (
-      <div class="panel-wrap" onPointerDown={aside}>
-        <div class="panel card panel-shop">
-          <header>
-            <h2>Boutique</h2>
-            <span class="money-pill">{fmtMoney(game.state.money)}</span>
-            <button class="close" onClick={() => game.openPanel(null)}>
-              <Icon name="close" />
-            </button>
-          </header>
-          <ShopPanel />
-        </div>
-      </div>
-    );
   return (
     <div class="page-wrap" onPointerDown={aside}>
+      {p === 'shop' && <ShopPanel />}
       {p === 'market' && <MarketPanel />}
       {p === 'finance' && <BankPanel />}
       {p === 'missions' && <MissionsPanel />}

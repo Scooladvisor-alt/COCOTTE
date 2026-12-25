@@ -808,9 +808,9 @@ export function buildDecor(scene: THREE.Scene): Decor {
     parts.push(lump(0.7, 1, 0xdcc99a, [cx + 3.2, 0.06, cz + 1.25], [1.3, 0.5, 1], 4, 0.1));
     const m = mesh(merge(parts), true, true);
     petPlot.add(m);
-    const big = textPanel('VENTE DE POULES\nPONDEUSES', 2.9, 0.78, 0x2f6f4e, '#fbf6e8');
+    const big = textPanel('VENTE DE POULES\nPONDEUSES', 2.9, 0.78, 0xfbf2dc, '#8f3226');
     big.position.set(sx, 1.46, sz + 0.02);
-    const small = textPanel('Emplacement à construire', 2.9, 0.3, 0xf3efe6, '#2f6f4e');
+    const small = textPanel('Emplacement à construire', 2.9, 0.3, 0x8f3226, '#fbf2dc');
     small.position.set(sx, 0.9, sz + 0.02);
     petPlot.add(big, small);
     scene.add(petPlot);

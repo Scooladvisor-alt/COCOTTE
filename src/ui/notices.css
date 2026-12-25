@@ -418,27 +418,72 @@ p.nt-text {
   top: 84px;
   left: 300px;
 }
-/* une page est ouverte : en bas, pour laisser lire son titre et ses onglets */
+/* une page est ouverte (la Boutique, la Vente…) : toujours en haut à gauche, posée sur le ciel de son
+   en-tête. Elle y passe devant le titre, jamais devant les onglets, l'argent ou la croix */
 .hud:has(> .page-wrap) > .notices {
-  top: auto;
-  bottom: 20px;
-  left: calc(var(--lp-w) + 20px);
-  flex-direction: column-reverse;
-  width: min(436px, calc(100% - var(--lp-w) - 140px));
+  --nh: 58px;
+  --pic: 66px;
+  top: 8px;
+  left: calc(var(--lp-w) + 10px);
+  width: min(436px, calc(100% - var(--lp-w) - 356px));
 }
-/* (en visite, la page part du bord : pas de tableau de bord à côté) */
+/* (tableau de bord replié, ou visite : la page part du bord, elle aussi) */
 @media (min-width: 821px) {
-  .hud:has(> .visit-bar):has(> .page-wrap) > .notices {
-    left: 20px;
+  .hud:has(> .page-wrap):has(> .left-panel.collapsed) > .notices,
+  .hud:has(> .page-wrap):not(:has(> .left-panel)) > .notices {
+    left: 10px;
+    width: min(436px, calc(100% - 356px));
   }
+}
+.hud:has(> .page-wrap) p.nt-text {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  margin-left: 18px;
+  font-size: 12px;
+  line-height: 14.5px;
+}
+.hud:has(> .page-wrap) p.nt-text b {
+  font-size: 14.5px;
+  line-height: 17px;
+}
+/* (carte plus basse : le bouton et la somme se tiennent à gauche de la croix) */
+.hud:has(> .page-wrap) .nt-slot > .nt-card:has(> .btn, > .nt-gain) {
+  padding-right: 30px;
+}
+.hud:has(> .page-wrap) .nt-gain b {
+  font-size: 18px;
+}
+.hud:has(> .page-wrap) .nt-view > img {
+  bottom: 6px;
+}
+.hud:has(> .page-wrap) .bust > .nt-view > img {
+  bottom: 0;
+}
+.hud:has(> .page-wrap) .nt-under {
+  inset: 14px 12px -5px;
+}
+.hud:has(> .page-wrap) .nt-more {
+  bottom: -8px;
 }
 /* (la page et la Boutique affichent déjà l'argent, en rouge s'il manque) */
 .hud:has(> .page-wrap) > .notices > .debt {
   display: none;
 }
-.hud:has(> .page-wrap):has(> .coach) > .notices {
-  left: calc(var(--lp-w) + 392px);
-  width: min(436px, calc(100% - var(--lp-w) - 508px));
+/* l'attaque : juste en dessous, sous les onglets, « Viser » toujours à portée de clic */
+.hud:has(> .page-wrap) .nt-card.attack {
+  --nh: 78px;
+  --pic: 88px;
+  position: absolute;
+  top: calc(max(var(--fp-head-h, 146px), 116px) + 4px);
+  left: 0;
+  width: min(436px, 100% + 100px);
+}
+@media (min-width: 821px) and (min-height: 541px) and (max-height: 760px) {
+  .hud:has(> .page-wrap) > .notices {
+    --nh: 50px;
+    --pic: 58px;
+    top: 6px;
+  }
 }
 
 /* ------------------------------------------------- Le bonjour d'un voisin ---- */
@@ -806,15 +851,26 @@ p.nt-text {
     left: auto;
     width: min(420px, calc(100% - 24px));
   }
-  /* (une page, la Boutique, la bulle du tutoriel ou une visite occupe le haut : au-dessus du menu) */
-  .hud:has(> .page-wrap, > .coach, > .visit-bar) > .notices,
-  .hud:has(> .page-wrap):has(> .coach) > .notices {
+  /* (la bulle du tutoriel ou une visite occupe le haut : au-dessus du menu) */
+  .hud:has(> .coach, > .visit-bar) > .notices {
     top: auto;
     right: 12px;
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 84px);
     left: auto;
     flex-direction: column-reverse;
     width: min(420px, calc(100% - 24px));
+  }
+  /* (une page prend tout l'écran : en haut à gauche, comme ailleurs) */
+  .hud:has(> .page-wrap):has(> .page-wrap) > .notices {
+    top: calc(max(8px, env(safe-area-inset-top)));
+    right: auto;
+    bottom: auto;
+    left: 10px;
+    flex-direction: column;
+    width: min(420px, calc(100% - 250px));
+  }
+  .hud:has(> .page-wrap) .nt-card.attack {
+    top: 146px;
   }
   .greet {
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 84px);
@@ -831,14 +887,26 @@ p.nt-text {
 /* un téléphone : plus petit, et toujours au-dessus du menu, pour laisser voir l'horloge et les chiffres */
 @media (orientation: portrait) and (max-width: 600px) {
   .notices,
-  .hud:has(> .page-wrap, > .coach, > .visit-bar) > .notices,
-  .hud:has(> .page-wrap):has(> .coach) > .notices {
+  .hud:has(> .coach, > .visit-bar) > .notices {
     --nh: 70px;
     --pic: 74px;
     top: auto;
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px);
     flex-direction: column-reverse;
     gap: 11px;
+  }
+  /* (dans une page : en haut à gauche, jusqu'à la croix) */
+  .hud:has(> .page-wrap):has(> .page-wrap) > .notices {
+    --nh: 58px;
+    --pic: 62px;
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+    flex-direction: column;
+    width: calc(100% - 74px);
+  }
+  .hud:has(> .page-wrap) .nt-card.attack {
+    top: 150px;
+    width: calc(100% + 54px);
   }
   .nt-text {
     margin-left: 17px;
@@ -1132,14 +1200,20 @@ p.nt-text {
   .hud:has(> .inspector) .nt-card.attack ~ .nt-card.debt {
     display: none;
   }
-  /* (une page ou la Boutique est ouverte : tout en bas, pour laisser lire son titre et ses onglets) */
-  .hud:has(> .page-wrap) .nt-card.attack {
-    top: auto;
-    bottom: max(8px, env(safe-area-inset-bottom));
+  /* (une page ou la Boutique est ouverte : en haut à gauche, sur son titre ; l'attaque sous les onglets) */
+  .hud:has(> .page-wrap):has(> .page-wrap) .nt-slot {
+    top: 5px;
+    right: calc(var(--menu) + 176px);
+    bottom: auto;
     left: var(--side);
+    justify-content: flex-start;
   }
-  .hud:has(> .page-wrap):has(> .notices > .attack) .nt-slot {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+  .hud:has(> .page-wrap):has(> .page-wrap) .nt-card.attack {
+    --nh: 50px;
+    --pic: 58px;
+    top: 84px;
+    left: var(--side);
+    margin: 0;
   }
   .nt-card.debt .nt-view > img {
     bottom: 4px;

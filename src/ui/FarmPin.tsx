@@ -17,7 +17,7 @@ export function FarmPin() {
   return (
     <div ref={el} class="farm-pin">
       <button title="Revenir à la ferme" onClick={() => game.goHome()}>
-        <FarmLogo id={game.state.logo} size={34} />
+        <FarmLogo id={game.state.logo} size={38} />
         <b>{name}</b>
       </button>
     </div>

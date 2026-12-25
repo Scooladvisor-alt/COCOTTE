@@ -5,7 +5,7 @@ import { EGG_TYPES } from '../config/balance';
 import { BREEDS } from '../config/breeds';
 import { COOP_SCALE, PET_POS, STORAGE_SCALE, nestPlan, petLayout, sizeOf, FIRST_HATCH_X, penHatch, petLane } from '../config/buildings';
 import { GROUND_MAT, TREE_MAT, WATER_MAT, pondGeometry, reed, speciesGeometry, MEADOW_GRASS, plant, type Plant } from './nature';
-import { HEN_MAT, HEN_PIVOT, type HenGeo } from './henModel';
+import { HEN_MAT, HEN_PIVOT, henGeometry, type HenGeo } from './henModel';
 import type { BreedId, BuildingType, EggType } from '../sim/types';
 import { C, CREATURE_MAT, MAT, box, cone, cyl, finalizeExport, ico, merge, mesh, prism, sph } from './geo';
 import { wireTexture } from './fences';
@@ -1547,6 +1547,14 @@ function lawnGeometry(x0: number, x1: number, z0: number, z1: number, y: number)
   return g;
 }
 
+/** Une poule d'un seul tenant, avec tous ses détails (pour une grande poule qui ne bouge pas). */
+function wholeHen(breed: BreedId) {
+  const f = henGeometry(breed);
+  const at = (geo: THREE.BufferGeometry, p: readonly [number, number, number]) => geo.clone().translate(p[0], p[1], p[2]);
+  const { neck, wing, hip, body } = HEN_PIVOT;
+  return merge([at(f.body, [0, body, 0]), at(f.head, neck), at(f.eyes, neck), at(f.wingL, wing), at(f.wingR, [-wing[0], wing[1], wing[2]]), at(f.leg, hip), at(f.leg, [-hip[0], hip[1], hip[2]])]);
+}
+
 /**
  * La vente de poules pondeuses : la boutique et son dallage à l'ouest, puis de vrais parcs en herbe ; plus
  * elle grandit, plus ils s'allongent le long du trottoir. Les poules ont leurs cabanes, leur paille, leur
@@ -1562,12 +1570,14 @@ function petShopModel(level: number): BuildingView {
   parts.push(box(fx, 0.06, 6.7, 0xeadfc6, [fx / 2, 0.03, 3.35]));
   for (let x = 0.8; x < fx - 0.2; x += 0.8) parts.push(box(0.03, 0.006, 6.6, 0xdacdb2, [x, 0.063, 3.35]));
   for (let z = 0.8; z < 6.6; z += 0.8) parts.push(box(fx - 0.1, 0.006, 0.03, 0xdacdb2, [fx / 2, 0.063, z]));
-  const y1 = petShopHouse(parts, windows, level, bw, L.counters);
+  const barn = petShopHouse(parts, windows, level, bw, L.counters);
   // deux grands bacs de fleurs de chaque côté de la cour
+  // (au dernier niveau, celui de droite recule : un lampadaire du trottoir passerait devant)
+  const tz = level === 5 ? 5.5 : 6.15;
   for (const x of [0.5, fx - 0.5]) {
-    parts.push(box(0.56, 0.3, 0.56, 0xb7a08a, [x, 0.21, 6.15]), box(0.62, 0.04, 0.62, 0x9d8a74, [x, 0.37, 6.15]));
-    parts.push(ico(0.3, 1, 0x6ea84f, [x, 0.52, 6.15], [1, 0.75, 1]));
-    for (let k = 0; k < 7; k++) parts.push(ico(0.05, 0, [0xe85d75, 0xf5c542, 0xfaf6ee][k % 3], [x + Math.cos(k * 2.4) * 0.22, 0.56 + Math.sin(k * 1.7) * 0.1, 6.15 + Math.sin(k * 2.4) * 0.22]));
+    parts.push(box(0.56, 0.3, 0.56, 0xb7a08a, [x, 0.21, tz]), box(0.62, 0.04, 0.62, 0x9d8a74, [x, 0.37, tz]));
+    parts.push(ico(0.3, 1, 0x6ea84f, [x, 0.52, tz], [1, 0.75, 1]));
+    for (let k = 0; k < 7; k++) parts.push(ico(0.05, 0, [0xe85d75, 0xf5c542, 0xfaf6ee][k % 3], [x + Math.cos(k * 2.4) * 0.22, 0.56 + Math.sin(k * 1.7) * 0.1, tz + Math.sin(k * 2.4) * 0.22]));
   }
   // l'ardoise des prix
   parts.push(box(0.06, 0.6, 0.04, C.woodDark, [fx - 0.42, 0.36, 4.8], [0.14, 0, 0]), box(0.5, 0.5, 0.03, 0x2f3b34, [fx - 0.42, 0.44, 4.84], [0.14, 0, 0]), box(0.56, 0.56, 0.02, C.wood, [fx - 0.42, 0.44, 4.82], [0.14, 0, 0]));
@@ -1726,14 +1736,18 @@ function petShopModel(level: number): BuildingView {
     m.userData.noGlow = true;
     g.add(m);
   }
-  // l'enseigne de la boutique, en grand, sur le bas du toit
-  const sw = level >= 5 ? 3.5 : Math.min(bw * 0.84, 5.4);
-  const sh = level >= 5 ? 0.74 : level >= 3 ? 0.62 : 0.52;
-  const sign = textPanel(level === 5 ? 'MAISON DES POULES\nPONDEUSES' : 'VENTE DE POULES PONDEUSES', sw, sh, 0x2f6f4e, '#fbf6e8');
-  const sy = y1 + sh / 2 + 0.04;
-  const sz = level === 5 ? 3.26 : 3.22;
-  sign.position.set(0.3 + bw / 2, sy, sz);
-  g.add(sign, mesh(merge([box(sw + 0.14, sh + 0.12, 0.05, C.woodDark, [0.3 + bw / 2, sy, sz - 0.04]), box(0.06, sy, 0.06, C.woodDark, [0.3 + bw / 2 - sw / 2 + 0.2, sy / 2, sz - 0.06]), box(0.06, sy, 0.06, C.woodDark, [0.3 + bw / 2 + sw / 2 - 0.2, sy / 2, sz - 0.06])])));
+  // l'enseigne, sur le pignon de la grange
+  const { sign: S, nest: N } = barn;
+  const sign = textPanel(level === 5 ? 'MAISON DES POULES PONDEUSES' : 'VENTE DE POULES PONDEUSES', S.w, S.h, 0xfbf2dc, '#8f3226');
+  sign.position.set(S.x, S.y, S.z + 0.03);
+  g.add(sign, mesh(merge([box(S.w + 0.14, S.h + 0.12, 0.05, C.woodDark, [S.x, S.y, S.z])])));
+  // la grande poule qui couve sur le toit : la même que dans les prés, tournée vers la rue
+  const hen = new THREE.Mesh(wholeHen('rousse'), HEN_MAT);
+  hen.scale.setScalar(N.hen);
+  hen.position.set(N.x, N.y - 0.155 * N.hen, N.z - 0.03 * N.hen);
+  hen.rotation.y = 0.45;
+  hen.castShadow = true;
+  g.add(hen);
   // l'écriteau de chaque parc, sur la clôture côté trottoir
   const label = (text: string, a: { x0: number; x1: number; z1: number }, bg: number) => {
     let x = a.x0 + Math.min(1, (a.x1 - a.x0) / 2);

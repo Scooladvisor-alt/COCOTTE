@@ -715,7 +715,7 @@ export interface Settings {
 export interface GameState {
   version: number;
   farmName: string;
-  /** Blason choisi par le joueur (voir ui/FarmLogo). */
+  /** Blason choisi par le joueur (voir config/crests). */
   logo?: string;
   seed: number;
   rng: number;

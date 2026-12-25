@@ -1,4 +1,5 @@
-import { CrestPicker, crestOf } from './FarmLogo';
+import { crestOf } from '../config/crests';
+import { CrestPicker } from './FarmLogo';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { birdPortrait, coinsThumb, eggPairThumb, parcelBoxThumb, starThumb } from '../render/pageThumbs';
 import { buildingThumb } from '../render/thumbs';

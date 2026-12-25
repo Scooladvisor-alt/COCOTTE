@@ -270,14 +270,22 @@ textarea {
 
 /* ------------------------------------------------------ Blason, journal ---- */
 .logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #fff3d6, #ffe0a3);
   display: grid;
-  place-items: center;
-  font-size: 22px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  filter: drop-shadow(0 2px 3px rgba(20, 45, 70, 0.32));
+  animation: crest-in 0.42s cubic-bezier(0.25, 1.5, 0.45, 1);
+}
+.logo img,
+.crest-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+@keyframes crest-in {
+  from {
+    transform: scale(0.7) rotate(-8deg);
+  }
 }
 .journal {
   display: flex;
@@ -6496,22 +6504,129 @@ body {
   .ld-stack { gap: 8px; width: min(340px, 100%); }
 }
 
-/* Blasons de ferme */
-.crest-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.crest-pick button { padding: 4px; border: 2px solid transparent; border-radius: 16px; background: none; cursor: pointer; display: grid; place-items: center; transition: border-color 0.15s ease, transform 0.15s ease; }
-.crest-pick button:hover { transform: translateY(-1px); }
-.crest-pick button.on { border-color: #22252e; }
-.crest-pick .logo { border-radius: 12px; }
-.crest-label { font-size: 13px; font-weight: 800; color: #4a4f5c; margin: 2px 0 -4px; }
-
-.crest-block { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.settings .crest-pick { max-width: 330px; }
+/* Blasons de ferme : quatre grandes cartes, le blason choisi en blanc cerclé de bleu */
+.crest-block {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+}
+.crest-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink2);
+}
+.crest-pick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.crest-pick button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 16px 6px 13px;
+  border: none;
+  border-radius: 20px;
+  background: linear-gradient(#dcedfb, #f2f8fd 72%);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.crest-pic {
+  display: block;
+  width: 100%;
+  height: 116px;
+  filter: drop-shadow(0 5px 7px rgba(20, 45, 70, 0.24));
+  transition: transform 0.22s cubic-bezier(0.25, 1.5, 0.45, 1);
+}
+.crest-pick button:hover .crest-pic {
+  transform: translateY(-3px) scale(1.04);
+}
+.crest-pick button:active .crest-pic {
+  transform: scale(0.96);
+}
+.crest-pick b {
+  font-family: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+.crest-pick button.on {
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--blue), 0 8px 20px rgba(63, 107, 245, 0.2);
+}
+.crest-pick button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.crest-ok {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #fff;
+}
+@media (max-width: 560px) {
+  .crest-pick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .crest-pic {
+    height: 84px;
+  }
+}
 @media (orientation: landscape) and (max-height: 540px) {
-  .ld-form .crest-pick { grid-template-columns: repeat(12, 1fr); gap: 3px; }
-  .ld-form .crest-pick button { padding: 2px; border-radius: 10px; }
-  .ld-form .crest-pick .logo { width: 26px !important; height: 26px !important; border-radius: 8px; }
-  .ld-form .crest-pick .logo svg { width: 14px; height: 14px; }
-  .crest-block { gap: 4px; }
+  .crest-block {
+    gap: 5px;
+  }
+  .crest-pick {
+    gap: 7px;
+  }
+  .crest-pick button {
+    gap: 5px;
+    padding: 8px 4px 7px;
+    border-radius: 14px;
+  }
+  .crest-pic {
+    height: 58px;
+  }
+  .crest-pick b {
+    font-size: 12px;
+  }
+  .crest-ok {
+    top: 5px;
+    right: 5px;
+    width: 19px;
+    height: 19px;
+  }
+  /* (à la création, tout doit tenir sur un écran de téléphone : l'image seule) */
+  .ld-form .crest-pick button {
+    padding: 5px 4px;
+  }
+  .ld-form .crest-pic {
+    height: 42px;
+  }
+  .ld-form .crest-pick b {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo {
+    animation: none;
+  }
+  .crest-pic {
+    transition: none;
+  }
 }
 
 /* Vente : valeur de l'œuf (indexée sur l'inflation réelle) et marché du jour, sous le prix */
@@ -6725,8 +6840,7 @@ body {
 }
 .fp-head .logo {
   flex: none;
-  border-radius: 13px;
-  box-shadow: 0 0 0 2.5px #fff, 0 4px 10px rgba(20, 45, 70, 0.26);
+  margin: -3px -4px -3px -3px;
 }
 .fp-name {
   flex: 1;
@@ -7468,8 +7582,8 @@ body {
     padding-top: 8px;
   }
   .fp-head .logo {
-    width: 38px !important;
-    height: 38px !important;
+    width: 44px !important;
+    height: 44px !important;
   }
   .fp-way {
     margin-top: 14px;
@@ -7599,14 +7713,8 @@ body {
     padding-right: 7px;
   }
   .fp-head .logo {
-    width: 28px !important;
-    height: 28px !important;
-    border-radius: 9px;
-    box-shadow: 0 0 0 2px #fff;
-  }
-  .fp-head .logo svg {
-    width: 16px;
-    height: 16px;
+    width: 34px !important;
+    height: 34px !important;
   }
   .fp-id {
     gap: 8px;
@@ -7773,14 +7881,8 @@ body {
   }
   .collapsed .fp-head .logo {
     position: relative;
-    width: 30px !important;
-    height: 30px !important;
-    border-radius: 9px;
-    box-shadow: 0 0 0 2px #fff;
-  }
-  .collapsed .fp-head .logo svg {
-    width: 17px;
-    height: 17px;
+    width: 36px !important;
+    height: 36px !important;
   }
   .collapsed .fp-land {
     height: 22px;

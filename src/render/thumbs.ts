@@ -144,7 +144,7 @@ export const buildingThumb = (type: BuildingType, level = 1, tight = false) =>
         else if (v.fillMode === 'heap') v.fill.scale.set(1, v.fillHeight ?? 0.5, 1);
         else v.fill.position.y = (v.fillBase ?? 0) + (v.fillHeight ?? 0.1);
       }
-      // l'animalerie s'allonge beaucoup : la photo se cadre sur la boutique
+      // la vente de poules s'allonge beaucoup : la photo se cadre sur sa grange
       if (type === 'petshop') v.group.position.set(-(0.3 + petLayout(level).bw / 2), 0, -3);
       return v.group;
     },

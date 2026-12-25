@@ -104,6 +104,7 @@ import { farmStats } from '../src/online/farms';
 import { crowdedChicks, dadCount, eggHatchIn, fertileStock, fertility, fertilize, incubatable, incubateAll, loadIncubator, nurseryRoom } from '../src/sim/breeding';
 import { ageFactor, baseLaying, createHen, eggsPerDayOf, henValue, productivity, refreshVitals, slotSpots, wellbeingTarget } from '../src/sim/hens';
 import { BOOST, COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
+import { CRESTS, crestOf } from '../src/config/crests';
 import { decoPrestige, parcelPerks, shelteredByTree } from '../src/sim/perks';
 import { inherit, shopGenes } from '../src/sim/genetics';
 import { season } from '../src/sim/seasons';
@@ -6317,6 +6318,13 @@ describe('Blason de la ferme', () => {
     const raw = JSON.parse(serialize(s));
     raw.logo = '<script>';
     expect(deserialize(JSON.stringify(raw))!.logo).toBeUndefined();
+  });
+  it('quatre blasons, et chacun des douze anciens en retrouve un', () => {
+    expect(CRESTS.map((c) => c.id)).toEqual(['poule', 'oeuf', 'coq', 'renard']);
+    for (const c of CRESTS) expect(crestOf(c.id)).toBe(c);
+    expect(crestOf(undefined).id).toBe('poule');
+    const before = { poule: 'poule', coeur: 'poule', trophee: 'poule', oeuf: 'oeuf', lune: 'oeuf', source: 'oeuf', panier: 'oeuf', soleil: 'coq', etoile: 'coq', ble: 'coq', grange: 'coq', pousse: 'renard' };
+    for (const [old, now] of Object.entries(before)) expect(crestOf(old).id).toBe(now);
   });
 });
 

@@ -2176,20 +2176,8 @@
 .page-settings .pg-slider {
   max-width: 320px;
 }
-.page-settings .crest-pick {
-  grid-template-columns: repeat(12, 1fr);
-  gap: 6px;
-}
-.page-settings .crest-pick button {
-  border-width: 3px;
-}
-.page-settings .crest-pick button.on {
-  border-color: var(--blue);
-}
-.page-settings .crest-label {
-  margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--ink2);
+.page-settings .crest-block {
+  margin-top: 4px;
 }
 .page-settings details.legal {
   font-size: 13.5px;
@@ -2399,9 +2387,6 @@
     grid-auto-columns: 1fr;
     margin-top: 10px;
   }
-  .page-settings .crest-pick {
-    grid-template-columns: repeat(6, minmax(0, 72px));
-  }
   .page .stand-card {
     flex-wrap: wrap;
     gap: 12px 14px;
@@ -2569,9 +2554,6 @@
   .page .rank-list li > :last-child:not(.rk-val) {
     grid-column: 3;
     grid-row: 2;
-  }
-  .page-settings .crest-pick {
-    grid-template-columns: repeat(6, 1fr);
   }
 }
 

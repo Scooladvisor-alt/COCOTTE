@@ -411,10 +411,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     strictLevel: true,
     icon: '🐔',
     levels: [
-      { name: 'Petite vente de poules', cost: 100000, reqLevel: 15, upkeep: 40, capacity: 12, flow: 1.2, perk: 'Une échoppe de bois, un parc à poules et un parc à oies : 12 volailles' },
-      { name: 'Vente de poules pondeuses', cost: 300000, reqLevel: 15, upkeep: 80, capacity: 30, flow: 2.1, perk: 'Vraie boutique, parcs plus grands : 30 volailles, davantage de clients' },
-      { name: 'Belle vente de poules', cost: 800000, reqLevel: 15, upkeep: 150, capacity: 60, flow: 3.3, perk: 'Devanture vitrée, deux comptoirs : 60 volailles' },
-      { name: 'Grande vente de poules', cost: 2000000, reqLevel: 15, upkeep: 280, capacity: 120, flow: 5.1, perk: 'Deux étages, des parcs très longs : 120 volailles' },
+      { name: 'Petite vente de poules', cost: 100000, reqLevel: 15, upkeep: 40, capacity: 12, flow: 1.2, perk: 'Une petite grange de bois, un parc à poules et un parc à oies : 12 volailles' },
+      { name: 'Vente de poules pondeuses', cost: 300000, reqLevel: 15, upkeep: 80, capacity: 30, flow: 2.1, perk: 'Pignon peint en rouge, grenier à foin, parcs plus grands : 30 volailles, davantage de clients' },
+      { name: 'Belle vente de poules', cost: 800000, reqLevel: 15, upkeep: 150, capacity: 60, flow: 3.3, perk: 'Grange toute rouge, deux comptoirs : 60 volailles' },
+      { name: 'Grande vente de poules', cost: 2000000, reqLevel: 15, upkeep: 280, capacity: 120, flow: 5.1, perk: 'Lanternon et girouette, des parcs très longs : 120 volailles' },
       { name: 'Maison des poules pondeuses', cost: 5000000, reqLevel: 15, upkeep: 500, capacity: 250, flow: 7.5, perk: 'La référence de la région, trois comptoirs : 250 volailles' },
     ],
   },
@@ -544,9 +544,11 @@ export function petLane(level: number) {
 export function petLayout(level = 1) {
   const i = Math.max(0, Math.min(4, level - 1));
   const w = [13, 19, 25, 31, 38][i];
-  const bw = [5.5, 6.5, 8, 9, 10.5][i];
+  // (la grange gagne deux cases du premier au dernier niveau, pas plus ; ce sont les parcs qui s'allongent)
+  const bw = [5.5, 6, 6.5, 7, 7.5][i];
   const x0 = bw + 0.9;
-  const split = x0 + (w - x0) * 0.66;
+  // la limite entre les deux parcs : chacun garde devant la parcelle D3 la place de sa trappe
+  const split = [10.76, 15.06, 19.53, 23.83, 28.96][i];
   return {
     w,
     bw,

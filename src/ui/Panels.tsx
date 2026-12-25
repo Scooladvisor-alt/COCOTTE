@@ -226,7 +226,7 @@ function SettingsPanel() {
         />
       </div>
       <div class="crest-block">
-        <p class="crest-label">Blason</p>
+        <p class="crest-label">Choisissez votre blason</p>
         <CrestPicker
           value={s.logo}
           onPick={(id) => {

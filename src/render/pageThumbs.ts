@@ -520,7 +520,7 @@ export const duoThumb = () =>
 
 // ------------------------------------------------------------------- notifications ----
 /** Un modèle de la ferme, sans sa silhouette « rayons X » (elle ne sert qu'à le repérer derrière un mur). */
-function bare(root: THREE.Object3D) {
+export function bare(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
     if (m && m.depthFunc === THREE.GreaterDepth) o.visible = false;

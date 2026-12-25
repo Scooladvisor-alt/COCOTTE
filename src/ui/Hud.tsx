@@ -117,7 +117,7 @@ function FarmHead({ open, onToggle }: { open: boolean; onToggle: () => void }) {
         <path class="near" d="M0 46c58-16 104-10 158-2s104 4 146-8v48H0Z" />
       </svg>
       <div class="fp-id">
-        <FarmLogo id={s.logo} size={44} />
+        <FarmLogo id={s.logo} size={50} />
         <div class="fp-name">
           <b>{s.farmName}</b>
           <span>{lv.title}</span>

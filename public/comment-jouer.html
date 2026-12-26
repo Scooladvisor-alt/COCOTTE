@@ -11,6 +11,7 @@
     <meta property="og:description" content="Ma première partie de Cocotte, pas à pas : commandes, premiers œufs, première vente." />
     <meta property="og:image" content="https://cocotte-delta.vercel.app/apercu-interface.jpg" />
     <meta name="google-adsense-account" content="ca-pub-7899071085197143" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7899071085197143" crossorigin="anonymous"></script>
     <link rel="icon" type="image/png" href="/favicon-64.png" />
     <link rel="stylesheet" href="/legal.css" />
   </head>
@@ -26,7 +27,7 @@
         Cocotte est un jeu de gestion de ferme en 3D. Vous élevez des poules, ramassez leurs œufs et les vendez aux villageois à l’étal de votre
         ferme, puis vous réinvestissez pour l’agrandir. Ce guide accompagne vos dix premières minutes de jeu.
       </p>
-      <p><a class="cta" href="/?jouer">Jouer maintenant</a></p>
+      <p><a class="cta" href="/?jouer" data-google-vignette="false">Jouer maintenant</a></p>
 
       <nav class="toc" aria-label="Sommaire">
         <b>Sommaire</b>
@@ -180,14 +181,29 @@
         réessayer ou de revenir à l’accueil, sans toucher à votre ferme.
       </p>
 
-      <p><a class="cta" href="/?jouer">Jouer maintenant</a></p>
+      <p><a class="cta" href="/?jouer" data-google-vignette="false">Jouer maintenant</a></p>
 
       <nav class="legal-nav">
         <a href="/">Accueil</a>
         <a href="/mentions-legales.html">Mentions légales</a>
         <a href="/cgu.html">Conditions d’utilisation</a>
         <a href="/confidentialite.html">Politique de confidentialité</a>
+        <button type="button" id="cookies-pub" hidden>Cookies publicitaires</button>
       </nav>
+      <script>
+        // message de consentement de Google (Europe) : quand il concerne le visiteur, il peut revenir sur son choix
+        (function () {
+          var fc = (window.googlefc = window.googlefc || {});
+          fc.callbackQueue = fc.callbackQueue || [];
+          fc.callbackQueue.push({
+            CONSENT_API_READY: function () {
+              var b = document.getElementById('cookies-pub');
+              b.hidden = false;
+              b.onclick = function () { fc.callbackQueue.push(function () { fc.showRevocationMessage(); }); };
+            },
+          });
+        })();
+      </script>
     </main>
   </body>
 </html>

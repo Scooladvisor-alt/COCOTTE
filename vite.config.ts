@@ -20,22 +20,6 @@ function fullReload(): Plugin {
 }
 
 /**
- * Publicités de test : en développement, le script de Google sert de fausses publicités
- * (`data-adbreak-test`), jamais de vraies. Sans effet sur le site construit.
- */
-function testAds(): Plugin {
-  return {
-    name: 'cocotte-test-ads',
-    apply: 'serve',
-    transformIndexHtml(html) {
-      const tag = '<script async src="https://pagead2.googlesyndication.com';
-      if (!html.includes(tag)) throw new Error('index.html : script AdSense introuvable');
-      return html.replace(tag, tag.replace('async', 'async data-adbreak-test="on"'));
-    },
-  };
-}
-
-/**
  * Application installable (PWA) : à chaque construction, écrit sw.js avec la liste exacte des fichiers
  * de cette version et une empreinte de leur contenu. Une nouvelle version déployée a donc toujours un
  * sw.js différent : le téléphone la détecte, la met en cache, puis efface l'ancienne.
@@ -76,7 +60,6 @@ export default defineConfig({
   plugins: [
     preact({ prefreshEnabled: false }),
     fullReload(),
-    testAds(),
     serviceWorker(),
   ],
   base: './',

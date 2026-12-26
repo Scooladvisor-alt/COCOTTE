@@ -85,11 +85,11 @@ function countUp(el: HTMLElement, duration = 1.4) {
   gsap.to(n, { v: to, duration, ease: 'power2.out', onUpdate: () => (el.textContent = Math.round(n.v).toLocaleString('fr-FR')) });
 }
 
-/** Lance les animations ; renvoie de quoi tout arrêter (au lancement du jeu). */
-export function startLanding(): () => void {
+/** Lance les animations (le jeu, lui, s'ouvre dans une autre page). */
+export function startLanding() {
   const root = document.documentElement;
   const site = $('.site');
-  if (!site) return () => undefined;
+  if (!site) return;
   const mm = gsap.matchMedia();
   let film: ReturnType<typeof loopFilm> | null = null;
 
@@ -329,11 +329,12 @@ export function startLanding(): () => void {
   // les polices et les images changent les hauteurs : on recalcule une fois tout chargé
   void document.fonts?.ready.then(() => ScrollTrigger.refresh());
   window.addEventListener('load', () => ScrollTrigger.refresh(), { once: true });
-
-  return () => {
-    film?.stop();
-    mm.revert();
-    for (const st of ScrollTrigger.getAll()) st.kill();
-    gsap.globalTimeline.clear();
-  };
+  // une annonce de Google s'est glissée dans la page : les animations au défilement se recalent sur sa nouvelle hauteur
+  let height = 0;
+  const resettle = gsap.delayedCall(0.3, () => ScrollTrigger.refresh()).pause();
+  new ResizeObserver(() => {
+    const h = site.scrollHeight;
+    if (Math.abs(h - height) > 1 && document.querySelector('.google-auto-placed')) resettle.restart(true);
+    height = h;
+  }).observe(site);
 }

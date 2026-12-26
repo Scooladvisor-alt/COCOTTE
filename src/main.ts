@@ -1,6 +1,7 @@
 // Point d'entrée : tout petit. L'accueil (index.html) est déjà affiché et lisible ; le jeu (three.js,
-// modèles, simulation) n'est chargé qu'au clic sur « Jouer », ou tout de suite pour l'application
-// installée et les liens ?jouer. Si la 3D ou le chargement échoue, un message clair remplace
+// modèles, simulation) n'est chargé que par l'application installée et les liens ?jouer. Les boutons
+// « Jouer » de l'accueil sont de vrais liens ?jouer : le jeu s'ouvre dans une page neuve, sans les
+// annonces de l'accueil (index.html n'y charge pas le script de Google). Si la 3D ou le chargement échoue, un message clair remplace
 // l'écran de chargement, avec « Réessayer » et « Retour à l'accueil » : la sauvegarde n'est jamais touchée.
 import './pwa/install';
 import type { BootIntent } from './bootTypes';
@@ -129,21 +130,14 @@ function classify(err: unknown): Failure {
 }
 
 // Animations de l'accueil : chargées à part, seulement quand l'accueil est affiché
-let stopLanding: (() => void) | null = null;
 if (!root.classList.contains('jeu')) {
-  import('./landing')
-    .then((m) => {
-      if (!started) stopLanding = m.startLanding();
-    })
-    .catch(() => root.classList.remove('anim'));
+  import('./landing').then((m) => m.startLanding()).catch(() => root.classList.remove('anim'));
 }
 
 /** Lance le jeu (une seule fois par page). */
 function play(intent: BootIntent) {
   if (started) return;
   started = true;
-  stopLanding?.();
-  stopLanding = null;
   root.classList.remove('anim', 'anim-on');
   window.scrollTo(0, 0);
   root.classList.add('jeu');
@@ -166,16 +160,6 @@ function play(intent: BootIntent) {
       const kind = classify(err);
       showFailure(kind, intent, kind === 'init' ? String((err as Error | null)?.message ?? err).slice(0, 160) : '');
     });
-}
-
-// Les liens « Jouer » de l'accueil lancent le jeu sur place (sans recharger la page).
-for (const el of document.querySelectorAll<HTMLAnchorElement>('[data-play], #play-other')) {
-  el.addEventListener('click', (e) => {
-    const href = (e.currentTarget as HTMLAnchorElement).getAttribute('href') ?? '';
-    const value = new URL(href, location.href).searchParams.get('jouer');
-    e.preventDefault();
-    play(intentFrom(value));
-  });
 }
 
 // Lancement direct : application installée, lien ?jouer, partie de démonstration ?nosave

@@ -4,14 +4,16 @@
 // Déroulé, celui que demande Google : à l'ouverture de la fiche, on demande à Google s'il a une
 // publicité à montrer (`requestAd`) ; s'il en a une, le bouton s'allume (`onReady`) et c'est le clic du
 // joueur qui la lance (`show`). Rien à montrer, script bloqué, pas de réseau : `onNone`.
-// Le script est écrit dans index.html. En développement (vite.config.ts), Google sert de fausses
-// publicités de test.
+// Le jeu charge lui-même le script de Google, seulement s'il a des publicités récompensées à proposer :
+// les annonces de l'accueil (index.html) ne viennent donc jamais par-dessus la ferme. En développement,
+// Google sert de fausses publicités de test.
 
 /**
  * L'accès aux « annonces pour jeux H5 » est-il ouvert sur le compte AdSense ? Il se demande à part, une
  * fois le site validé (https://adsense.google.com/start/h5-game-ads-apply/), et Google n'autorise les
  * publicités récompensées qu'aux comptes qui l'ont reçu. Tant que la réponse n'est pas arrivée, le jeu en
- * ligne ne montre aucun bouton et n'appelle pas l'API. Réponse positive : passer à `true`, c'est tout.
+ * ligne ne montre aucun bouton et n'appelle pas l'API. Réponse positive : passer à `true`, et vérifier dans
+ * AdSense que les annonces automatiques ne s'affichent pas sur le jeu (le script y sera de nouveau chargé).
  */
 const H5_ADS_GRANTED = false;
 
@@ -50,11 +52,23 @@ declare global {
 /** File d'attente de Google : lue par son script dès qu'il est là (les deux fonctions de l'API ne font que ça). */
 const push = (o: AdBreakOptions | AdConfigOptions) => (window.adsbygoogle ??= [] as unknown[] as { push(o: object): number }).push(o);
 
+const SCRIPT = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7899071085197143';
+function loadScript() {
+  if (document.querySelector(`script[src="${SCRIPT}"]`)) return;
+  const s = document.createElement('script');
+  s.async = true;
+  s.crossOrigin = 'anonymous';
+  if (import.meta.env.DEV) s.dataset.adbreakTest = 'on';
+  s.src = SCRIPT;
+  document.head.append(s);
+}
+
 let soundTold: boolean | null = null;
 /** Au lancement du jeu : une publicité est préparée d'avance, pour qu'elle soit prête quand le joueur la demande. */
 export function loadAds(withSound: boolean) {
   if (!REWARDED_ADS || soundTold !== null) return;
   soundTold = withSound;
+  loadScript();
   push({ preloadAdBreaks: 'on', sound: withSound ? 'on' : 'off' });
 }
 /** Le son du jeu a été coupé ou remis : Google choisit ses publicités en conséquence. */

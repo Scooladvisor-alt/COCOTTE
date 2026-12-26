@@ -24,9 +24,8 @@
     <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
-    <!-- Google AdSense : propriété du site (balise meta) et code AdSense (site accepté le 26 décembre 2026). Les publicités récompensées du jeu sont dans src/ads.ts. -->
+    <!-- Google AdSense : propriété du site (accepté le 26 décembre 2026). Le script est chargé plus bas, sur l'accueil seulement : jamais de bannière par-dessus la ferme. Les publicités récompensées du jeu sont dans src/ads.ts. -->
     <meta name="google-adsense-account" content="ca-pub-7899071085197143" />
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7899071085197143" crossorigin="anonymous"></script>
     <script>
       // Lancement direct du jeu (sans passer par l'accueil) : application installée, « Réessayer », ou ?jouer / ?nosave
       (function () {
@@ -38,6 +37,14 @@
         else if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
           root.classList.add('anim');
           setTimeout(function () { if (!root.classList.contains('anim-on')) root.classList.remove('anim'); }, 2000);
+        }
+        // annonces de Google : l'accueil seulement (pas pendant une partie, ni sur l'ordinateur qui développe le jeu)
+        if (!root.classList.contains('jeu') && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+          var ads = document.createElement('script');
+          ads.async = true;
+          ads.crossOrigin = 'anonymous';
+          ads.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7899071085197143';
+          document.head.appendChild(ads);
         }
       })();
     </script>
@@ -53,7 +60,7 @@
         <nav aria-label="Pages du site">
           <a class="nav-link" href="#poussins">Le jeu</a>
           <a class="nav-link" href="/comment-jouer.html">Comment jouer</a>
-          <a class="nav-cta" href="/?jouer=new" data-play><span data-play-short>Jouer</span></a>
+          <a class="nav-cta" href="/?jouer=new" data-play data-google-vignette="false"><span data-play-short>Jouer</span></a>
         </nav>
       </header>
 
@@ -73,11 +80,11 @@
           </div>
           <p class="hero-tag">Élevez vos poules, vendez vos œufs, faites grandir la ferme.</p>
           <div class="hero-cta">
-            <a id="play" class="btn-yolk" href="/?jouer=new" data-play>
+            <a id="play" class="btn-yolk" href="/?jouer=new" data-play data-google-vignette="false">
               <span data-play-label>Créer ma ferme</span>
               <small data-play-sub>Choisissez son nom, c’est parti</small>
             </a>
-            <a id="play-other" class="btn-link" href="/?jouer=restore">J’ai déjà une ferme</a>
+            <a id="play-other" class="btn-link" href="/?jouer=restore" data-google-vignette="false">J’ai déjà une ferme</a>
           </div>
           <noscript>
             <p class="note">Cocotte se joue dans le navigateur et a besoin de JavaScript pour démarrer. Le guide <a href="/comment-jouer.html">Comment jouer</a> se lit sans.</p>
@@ -314,11 +321,11 @@
           <div class="moon" aria-hidden="true"></div>
           <h2 id="final">Votre ferme vous attend.</h2>
           <p>Gratuit, sans téléchargement, sur ordinateur, tablette et téléphone.</p>
-          <a class="btn-yolk" href="/?jouer=new" data-play>
+          <a class="btn-yolk" href="/?jouer=new" data-play data-google-vignette="false">
             <span data-play-label>Créer ma ferme</span>
             <small data-play-sub>Choisissez son nom, c’est parti</small>
           </a>
-          <a class="btn-link light" href="/?jouer=restore" data-other>J’ai déjà une ferme</a>
+          <a class="btn-link light" href="/?jouer=restore" data-other data-google-vignette="false">J’ai déjà une ferme</a>
         </section>
       </main>
 

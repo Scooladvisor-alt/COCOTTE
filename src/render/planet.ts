@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GRID_Z0, GRID_Z1, GRID_W, WORLD } from '../config/balance';
 import { NEAR_MAP, nearMap, worldMap } from './earthMap';
 import { GROUND_SEASON, SEASON } from './nature';
-import { EARTH_AXES, PLANET, stage, type SpaceView } from './space';
+import { EARTH_AXES, EARTH_FIX, PLANET, stage, type SpaceView } from './space';
 
 /** Bruit qui se répète sans raccord : trois mélanges doux (dont un en crêtes) et un plus fin. */
 function noiseTexture(size: number) {
@@ -194,10 +194,11 @@ uniform sampler2D uWorld, uNear, uNoise, uRoads, uTowns;
 uniform vec3 uRoadBox;
 uniform vec4 uNearBox;
 uniform vec3 uN, uAt, uRight, uUp, uDir, uPole, uNoon, uEast, uSun;
-uniform vec2 uHalf, uShift, uAnchor;
-uniform float uR, uPx, uView, uLon0;
+uniform vec2 uHalf, uShift, uAnchor, uDrift;
+uniform float uR, uPx, uView, uLon0, uLand;
+uniform mat3 uFix;
 uniform vec3 uFlat, uTint, uCrop[6];
-uniform float uFar, uHole, uClouds, uTime, uAmt, uSnow, uMelt;
+uniform float uFar, uHole, uClouds, uClear, uTime, uAmt, uSnow, uMelt;
 uniform vec4 uRect;
 uniform vec3 uMoon;
 
@@ -355,11 +356,11 @@ float puffs(vec2 w, vec3 n) {
   float global = smoothstep(9000.0, 30000.0, uView);
   float a = 0.0;
   if (global < 1.0) {
-    vec2 q = w + vec2(uTime * 7.0, uTime * 2.4);
+    vec2 q = w + uDrift + vec2(uTime * 7.0, uTime * 2.4);
     a += (1.0 - global) * (texture2D(uNoise, q / 5200.0).r * 0.62 + texture2D(uNoise, q / 1500.0 + 0.2).g * 0.38);
   }
   if (global > 0.0) {
-    vec3 q = n + vec3(uTime * 0.0011, 0.0, uTime * 0.0006);
+    vec3 q = uFix * n + vec3(uTime * 0.0011, 0.0, uTime * 0.0006);
     vec4 big = tri(q * 0.42);
     a += global * (tri(q * vec3(0.5, 0.5, 0.5) + (big.rgb - 0.5) * 0.2).g * 0.66 + tri(q * 2.1 + big.r * 0.12).r * 0.34);
   }
@@ -381,7 +382,9 @@ void main() {
   vec3 X = O + uDir * s;
   vec3 F = X + uAt;
   vec3 n = normalize(uN + X / uR);
-  gN = n;
+  // (les dessins tiennent au globe, pas à la ferme : ils ne bougent pas quand on la pose ailleurs)
+  vec3 e = uFix * n;
+  gN = e;
   vec2 w = F.xz + uAnchor;
 
   // le trou par lequel on voit la vraie campagne, aux bords irréguliers
@@ -399,12 +402,13 @@ void main() {
     float lat = asin(clamp(dot(n, uPole), -1.0, 1.0)) * 180.0 / PI;
     float lon = uLon0 + atan(dot(n, uEast), dot(n, uNoon)) * 180.0 / PI;
     lon = lon > 180.0 ? lon - 360.0 : lon < -180.0 ? lon + 360.0 : lon;
-    vec4 t1 = tri(n * 1.3);
-    vec4 t2 = tri(n * 7.0);
+    vec4 t1 = tri(e * 1.3);
+    vec4 t2 = tri(e * 7.0);
     // les côtes prennent leurs dentelures
     vec2 inBox = min(vec2(lon, lat) - uNearBox.xy, uNearBox.zw - vec2(lon, lat));
     float eu = smoothstep(0.4, 2.6, min(inBox.x, inBox.y));
-    vec2 jag = (t2.rg - 0.5) * mix(1.5, 0.34, eu) + (tri(n * 31.0).rg - 0.5) * mix(0.5, 0.2, eu);
+    vec4 t3 = tri(e * 31.0);
+    vec2 jag = (t2.rg - 0.5) * mix(1.5, 0.34, eu) + (t3.rg - 0.5) * mix(0.5, 0.2, eu);
     vec2 ll = vec2(lon + jag.x / max(0.3, cos(lat * PI / 180.0)), lat + jag.y);
     vec4 m = texture2D(uWorld, vec2((ll.x + 180.0) / 360.0, (ll.y + 90.0) / 180.0));
     float river = 0.0;
@@ -413,12 +417,19 @@ void main() {
       river = q.b * eu * step(0.5, q.r);
       m = vec4(mix(m.rg, q.rg, eu), q.r > 0.5 ? m.b * step(0.5, m.r) : mix(m.b, q.b, eu), mix(m.a, q.a, eu));
     }
+    // autour de la ferme, c'est toujours la campagne : ni mer (au bord d'une côte), ni montagne, ni désert
+    float reach = length(max(abs(w - 0.5 * (uRect.xy + uRect.zw)) - 0.5 * (uRect.zw - uRect.xy), 0.0));
+    float here = uLand * step(0.3, n.y);
+    float own = here * (1.0 - smoothstep(90.0, 620.0, reach));
+    float shore = min(reach + (t2.r - 0.5) * 520.0 + (t2.b - 0.5) * 200.0 + (t3.g - 0.5) * 260.0 - 210.0, reach - 60.0);
+    m.r = max(m.r, here * (1.0 - smoothstep(-90.0, 90.0, shore)));
+    m.g *= 1.0 - own;
     float k = max(fwidth(m.r) * 0.75, 0.03);
     float ground = smoothstep(0.5 - k, 0.5 + k, m.r);
     float alat = abs(lat);
 
     // ---- la mer : profonde au large, turquoise sur les hauts-fonds
-    float shelf = smoothstep(0.02, 0.5, m.b) * (1.0 - ground);
+    float shelf = max(smoothstep(0.02, 0.5, m.b), here * (1.0 - smoothstep(0.0, 620.0, shore)) * 0.9) * (1.0 - ground);
     vec3 sea = mix(rgb(38.0, 104.0, 172.0), rgb(58.0, 134.0, 196.0), t1.r * 0.9 + t2.a * 0.2);
     sea = mix(sea, rgb(108.0, 190.0, 214.0), smoothstep(0.1, 0.85, shelf + (t2.g - 0.5) * 0.3));
     sea = mix(sea, rgb(172.0, 224.0, 222.0), smoothstep(0.34, 0.5, m.r));
@@ -444,7 +455,8 @@ void main() {
       vec3 leaf = seasoned(rgb(92.0, 140.0, 72.0));
       col = mix(col, leaf, smoothstep(0.5, 0.64, t2.r * 0.6 + big * 0.4 + hill * 0.25) * smoothstep(40.0, 140.0, uPx) * 0.75);
 
-      // les climats du globe
+      // les climats du globe (ils s'installent en s'éloignant de la ferme)
+      vec3 mild = col;
       float wob = (t1.g - 0.5) * 16.0 + (t2.g - 0.5) * 8.0;
       float a = alat + wob;
       float jungle = (1.0 - smoothstep(9.0, 17.0, a)) * (1.0 - 0.8 * m.b);
@@ -458,13 +470,15 @@ void main() {
       vec3 sand = mix(rgb(236.0, 210.0, 152.0), rgb(222.0, 184.0, 124.0), smoothstep(0.35, 0.75, t2.g * 0.7 + t1.b * 0.3));
       col = mix(col, sand, dry * (1.0 - taiga * 0.5));
 
+      col = mix(col, mild, own);
+
       // le relief : crêtes éclairées du nord-ouest, neiges au sommet
       if (hill > 0.01) {
-        float height = peak(n, hill);
+        float height = peak(e, hill);
         float high = smoothstep(5.0, 16.0, uPx);
         // (la pente se lit entre deux points voisins, dans le sens de la lumière)
         float step1 = max(uPx * 1.6, 60.0) / uR;
-        float slope = height - peak(normalize(n + (uUp - uRight) * 0.7 * step1), hill);
+        float slope = height - peak(uFix * normalize(n + (uUp - uRight) * 0.7 * step1), hill);
         float rocky = smoothstep(0.34, 0.8, height);
         col = mix(col, leaf * 0.94, smoothstep(0.1, 0.3, height) * 0.5 * (1.0 - dry));
         col = mix(col, mix(rgb(158.0, 152.0, 122.0), rgb(178.0, 164.0, 144.0), t2.g), rocky * 0.9);
@@ -501,7 +515,7 @@ void main() {
       vec3 offN = vec3(off.x, 0.0, off.y) / uR;
       float d = puffs(w, n);
       // (en montant, ils grossissent au lieu d'apparaître comme un voile)
-      float base = 0.555 + 0.2 * (1.0 - uClouds);
+      float base = 0.555 + 0.2 * (1.0 - uClouds) + uClear;
       float cover = smoothstep(base, base + 0.115, d);
       float shadow = smoothstep(base, base + 0.14, puffs(w - off, normalize(n - offN)));
       surf *= 1.0 - 0.26 * shadow * (1.0 - cover);
@@ -514,7 +528,7 @@ void main() {
       // la nuit, les villes brillent entre les nuages
       float lit = ground * (1.0 - day) * uFar * (1.0 - cover * 0.85);
       if (lit > 0.0) {
-        float spark = smoothstep(0.5, 0.95, tri(n * 21.0).a * 0.6 + tri(n * 56.0).a * 0.55);
+        float spark = smoothstep(0.5, 0.95, tri(e * 21.0).a * 0.6 + tri(e * 56.0).a * 0.55);
         surf += vec3(1.0, 0.68, 0.27) * lit * (pow(m.a, 1.25) * (0.35 + 1.5 * spark) * 1.5 + 0.12 * spark * smoothstep(0.04, 0.3, m.a));
       }
     } else surf *= light;
@@ -607,6 +621,10 @@ export interface PlanetFrame {
   ground: THREE.Color;
   sun: { x: number; y: number; z: number };
   time: number;
+  /** Le joueur cherche un endroit : moins de nuages devant les terres. */
+  clear: boolean;
+  /** Décalage des nuages : ils restent en place quand le point d'ancrage change. */
+  drift: { x: number; y: number };
 }
 
 export class Planet {
@@ -636,7 +654,26 @@ export class Planet {
     this.assemble(world, near, noise, ways);
   }
 
-  private assemble(world: THREE.Texture, near: THREE.Texture, noise: THREE.Texture, ways: { roads: THREE.Texture; towns: THREE.Texture }) {
+  /** Ce qu'il y a à un endroit du globe : terre ou mer, montagne, désert (de 0 à 1) ; rien tant que rien n'est peint. */
+  groundAt(lat: number, lon: number): { land: number; hill: number; dry: number } | null {
+    if (!this.world || !this.near) return null;
+    const read = (t: THREE.DataTexture, u: number, v: number) => {
+      const { data, width: w, height: h } = t.image as unknown as { data: Uint8Array; width: number; height: number };
+      const o = (Math.min(h - 1, Math.max(0, Math.floor(v * h))) * w + Math.min(w - 1, Math.max(0, Math.floor(u * w)))) * 4;
+      return [data[o] / 255, data[o + 1] / 255, data[o + 2] / 255];
+    };
+    const w = read(this.world, (lon + 180) / 360, (lat + 90) / 180);
+    const { lon0, lon1, lat0, lat1 } = NEAR_MAP;
+    const fine = lon > lon0 + 2 && lon < lon1 - 2 && lat > lat0 + 2 && lat < lat1 - 2;
+    const m = fine ? read(this.near, (lon - lon0) / (lon1 - lon0), (lat - lat0) / (lat1 - lat0)) : w;
+    return { land: m[0], hill: m[1], dry: w[0] > 0.5 ? w[2] : 0 };
+  }
+  private world: THREE.DataTexture | null = null;
+  private near: THREE.DataTexture | null = null;
+
+  private assemble(world: THREE.DataTexture, near: THREE.DataTexture, noise: THREE.Texture, ways: { roads: THREE.Texture; towns: THREE.Texture }) {
+    this.world = world;
+    this.near = near;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -667,12 +704,16 @@ export class Planet {
         uPx: { value: 1 },
         uView: { value: 1 },
         uLon0: { value: PLANET.lon },
+        uLand: { value: 1 },
+        uFix: { value: new THREE.Matrix3() },
         uFlat: { value: new THREE.Color() },
         uTint: { value: new THREE.Color() },
         uCrop: { value: CROPS.map(() => new THREE.Color()) },
         uFar: { value: 0 },
         uHole: { value: 0 },
         uClouds: { value: 0 },
+        uClear: { value: 0 },
+        uDrift: { value: new THREE.Vector2() },
         uTime: { value: 0 },
         uAmt: { value: 0 },
         uSnow: { value: 0 },
@@ -700,6 +741,11 @@ export class Planet {
     u.uUp.value.copy(up);
     u.uDir.value.copy(dir);
     u.uSun.value.copy(f.sun);
+    u.uPole.value.copy(EARTH_AXES.pole);
+    u.uNoon.value.copy(EARTH_AXES.noon);
+    u.uLon0.value = PLANET.lon;
+    (u.uFix.value as THREE.Matrix3).set(...(EARTH_FIX as Parameters<THREE.Matrix3['set']>));
+    u.uLand.value = 1 - stage(view, 2600, 9000);
     u.uHalf.value.set(f.halfW, f.halfH);
     u.uShift.value.set(f.shift, 0);
     u.uPx.value = f.px;
@@ -721,6 +767,8 @@ export class Planet {
     u.uFar.value = stage(view, 2500, 26000);
     u.uHole.value = farm;
     u.uClouds.value = stage(view, 900, 3400);
+    u.uClear.value = f.clear ? 0.06 : 0;
+    u.uDrift.value.copy(f.drift);
     u.uTime.value = f.time;
     // la Lune, en haut à droite du globe
     const r = PLANET.R;

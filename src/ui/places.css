@@ -1,0 +1,488 @@
+/* « Où installer votre ferme ? » : la Terre (ou la photo aérienne) prend tout l'écran ; la recherche est en
+   haut, la fiche de l'endroit en bas. (Les boutons sont ceux des pages, voir pages.css.) */
+.places {
+  --figure: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  pointer-events: none;
+}
+.pl-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: none;
+  cursor: grab;
+  transition: opacity 0.55s ease, transform 1s cubic-bezier(0.4, 0, 0.7, 1);
+}
+.places.photo .pl-photo {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* la photo s'efface devant la ferme en 3D, comme si l'on continuait à descendre */
+.places.leaving .pl-photo {
+  opacity: 0;
+  transform: scale(1.7);
+  pointer-events: none;
+}
+
+/* les noms des lieux, sur la Terre */
+.pl-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 0.3s;
+}
+.pl-labels.off {
+  opacity: 0;
+}
+.pl-labels button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 9px;
+  border: none;
+  border-radius: 99px;
+  background: none;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(10, 25, 45, 0.95), 0 1px 5px rgba(10, 25, 45, 0.8);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.25s;
+}
+.pl-labels button.region {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 3px 10px rgba(12, 26, 60, 0.24);
+  color: var(--ink);
+  font-family: var(--figure);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-shadow: none;
+}
+.pl-labels button.on {
+  opacity: 1;
+}
+.pl-labels:not(.off) button.on {
+  pointer-events: auto;
+}
+.pl-labels button:hover {
+  background: var(--blue);
+  color: #fff;
+  text-shadow: none;
+}
+
+/* la ferme, plantée dans son champ */
+.pl-pin span {
+  position: absolute;
+  bottom: 13px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 260px;
+  padding: 5px 16px 5px 5px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(12, 26, 60, 0.34);
+  color: var(--ink);
+  translate: -50% 0;
+}
+.pl-pin span::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #fff;
+  translate: -50% 0;
+  rotate: 45deg;
+}
+.places.leaving .pl-pin {
+  opacity: 0;
+}
+
+/* en haut : la question et la recherche */
+.pl-top {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  width: min(600px, calc(100vw - 32px));
+  padding: 19px 22px 21px;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(8, 20, 48, 0.32);
+  translate: -50% 0;
+  pointer-events: auto;
+  animation: pl-drop 0.5s 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.pl-top h2 {
+  margin: 0;
+  font-family: var(--figure);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+.pl-search {
+  display: flex;
+  gap: 10px;
+}
+.pl-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+}
+.pl-field > svg {
+  position: absolute;
+  left: 14px;
+  pointer-events: none;
+}
+.pl-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px 0 43px;
+  border: 2px solid #e6e9f1;
+  border-radius: 14px;
+  background: #f5f7fb;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pl-field input::placeholder {
+  color: #737988;
+  opacity: 1;
+}
+.pl-field input:focus {
+  border-color: var(--blue);
+  outline: none;
+  background: #fff;
+}
+.pl-search > .btn {
+  flex: none;
+  min-height: 46px;
+}
+.pl-field ul {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  max-height: min(340px, 52vh);
+  margin: 0;
+  padding: 7px;
+  overflow-y: auto;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(8, 20, 48, 0.32);
+  list-style: none;
+}
+.pl-field li button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 11px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.pl-field li button.on,
+.pl-field li button:hover {
+  background: var(--blue-soft);
+}
+.pl-field li b {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-field li small {
+  flex: 1;
+  overflow: hidden;
+  color: #6d7280;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-field li.none {
+  padding: 9px 12px;
+  color: #6d7280;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+/* en bas : l'endroit trouvé */
+.pl-card {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 16px 24px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(8, 20, 48, 0.32);
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: auto;
+  animation: pl-rise 0.5s 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.places.earth .pl-card {
+  flex-direction: row;
+  gap: 18px;
+  padding: 13px 14px 13px 24px;
+}
+.places.field .pl-card,
+.places.abroad .pl-card {
+  padding: 20px 26px 22px;
+}
+.pl-card p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.pl-card .pl-note {
+  color: #b05a00;
+}
+.pl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.pl-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 11px;
+}
+.pl-found b {
+  font-family: var(--figure);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.pl-found small {
+  color: #6d7280;
+  font-size: 16px;
+  font-weight: 700;
+}
+.pl-mine {
+  max-width: 440px;
+  align-self: center;
+  color: #6d7280;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 5px;
+}
+.places .pl-acts .btn {
+  min-height: 48px;
+  padding: 0 20px 3px;
+  font-size: 16px;
+}
+.pl-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pl-wait i {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border: 3px solid var(--blue-soft);
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: pl-turn 0.8s linear infinite;
+}
+.pl-credit {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.places.leaving > :is(.pl-top, .pl-card, .pl-credit) {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.25s, visibility 0.25s;
+  pointer-events: none;
+}
+.places :is(button, input):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+@keyframes pl-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+@keyframes pl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+@keyframes pl-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* (téléphone à l'horizontale : la recherche tient sur une ligne, la fiche aussi, et le champ reste visible) */
+@media (max-height: 540px) {
+  .pl-top {
+    top: max(9px, env(safe-area-inset-top));
+    gap: 8px;
+    width: min(560px, calc(100vw - 32px));
+    padding: 9px 11px 10px;
+    border-radius: 18px;
+  }
+  .pl-top h2 {
+    font-size: 20px;
+  }
+  .places:not(.earth) .pl-top h2 {
+    display: none;
+  }
+  .pl-field input {
+    height: 40px;
+  }
+  .pl-search > .btn {
+    min-height: 40px;
+  }
+  .pl-field ul {
+    max-height: 58vh;
+  }
+  .pl-card,
+  .places.earth .pl-card {
+    bottom: max(9px, env(safe-area-inset-bottom));
+    padding: 9px 10px 9px 18px;
+    border-radius: 18px;
+  }
+  .places.looking .pl-card {
+    padding: 11px 20px;
+  }
+  .places.field .pl-card,
+  .places.abroad .pl-card {
+    flex-direction: row;
+    gap: 20px;
+    padding: 10px 11px 10px 20px;
+    text-align: left;
+  }
+  .pl-card p {
+    font-size: 14px;
+  }
+  .pl-text {
+    gap: 3px;
+  }
+  .pl-found {
+    justify-content: flex-start;
+  }
+  .pl-found b {
+    font-size: 20px;
+  }
+  .pl-found small {
+    font-size: 13px;
+  }
+  .pl-acts {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 7px;
+    margin: 0;
+  }
+  .places .pl-acts .btn {
+    min-height: 42px;
+    padding: 0 13px 3px;
+    font-size: 14px;
+  }
+  .pl-labels button {
+    font-size: 12px;
+  }
+  .pl-labels button.region {
+    font-size: 12.5px;
+  }
+  .pl-credit {
+    right: auto;
+    bottom: auto;
+    top: 8px;
+    left: 10px;
+    max-width: 120px;
+  }
+}
+/* (téléphone debout : le bouton principal prend toute la largeur) */
+@media (max-width: 560px) and (min-height: 541px) {
+  .pl-top {
+    padding: 15px 14px 15px;
+  }
+  .pl-top h2 {
+    font-size: 24px;
+  }
+  .pl-search {
+    flex-direction: column;
+  }
+  .pl-field {
+    flex: none;
+  }
+  .pl-card,
+  .places.field .pl-card,
+  .places.abroad .pl-card {
+    width: calc(100vw - 24px);
+    padding: 16px 16px 18px;
+  }
+  .pl-acts .btn.primary {
+    flex: 1 1 100%;
+  }
+  .places .pl-acts .btn {
+    padding: 0 12px 3px;
+  }
+  .pl-acts .btn:not(.primary) {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-photo,
+  .pl-top,
+  .pl-card {
+    animation: none;
+    transition-duration: 0.01s;
+  }
+}

@@ -249,6 +249,9 @@ export function sanitize(input: unknown): GameState | null {
   s.fenceV.fill(0);
   s.farmName = str(raw.farmName, s.farmName, 32);
   if (typeof raw.logo === 'string' && /^[a-z]{2,12}$/.test(raw.logo)) s.logo = raw.logo;
+  const place = obj(raw.place);
+  if (typeof place.lat === 'number' && typeof place.lon === 'number' && Math.abs(place.lat) <= 75 && Math.abs(place.lon) <= 180)
+    s.place = { lat: place.lat, lon: place.lon, name: str(place.name, 'Quelque part sur Terre', 60), area: str(place.area, '', 80) };
   s.rng = int(raw.rng, s.rng);
   const clock = obj(raw.clock);
   s.clock.t = num(clock.t, s.clock.t, 0);

@@ -715,11 +715,23 @@ export interface Settings {
   predatorSlowdown: boolean;
 }
 
+/** L'endroit de la ferme : position (au centième de degré) et noms à afficher. */
+export interface FarmPlace {
+  lat: number;
+  lon: number;
+  /** « Valailles », ou « Près de Kyoto ». */
+  name: string;
+  /** « Eure, Normandie », ou « Japon ». */
+  area: string;
+}
+
 export interface GameState {
   version: number;
   farmName: string;
   /** Blason choisi par le joueur (voir config/crests). */
   logo?: string;
+  /** Où se trouve la ferme sur la Terre, si le joueur l'a choisi (voir ui/PlacePicker). */
+  place?: FarmPlace;
   seed: number;
   rng: number;
   nextId: number;

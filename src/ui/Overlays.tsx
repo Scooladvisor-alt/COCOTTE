@@ -7,7 +7,7 @@ import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
 import { BUILDINGS } from '../config/buildings';
 import { sound } from '../audio/sound';
 import { deleteSave, deserialize, hasSave, keepPrevious, saveGame } from '../save/save';
-import { fmtClock } from '../sim/core';
+import { currentDay, fmtClock } from '../sim/core';
 import { fmtMoney, fmtSigned } from '../sim/economy';
 import { unlocksAt } from '../sim/progression';
 import { newFarm } from '../sim/starter';
@@ -252,7 +252,9 @@ export function TitleScreen() {
     const intent = game.intent;
     game.intent = 'menu';
     if (!game.persist) {
-      if (intent === 'new' || intent === 'continue') begin();
+      // (aperçu de développement ?nosave&dev=… : la partie est préparée par boot.ts)
+      const preview = import.meta.env.DEV && new URLSearchParams(location.search).has('dev');
+      if (!preview && (intent === 'new' || intent === 'continue')) begin();
       return;
     }
     // la ferme a été préparée pendant le chargement (boot.ts) : on y entre directement
@@ -263,6 +265,10 @@ export function TitleScreen() {
     else if (intent === 'new' && !local && !id) setStep('farm');
     else if (intent === 'restore') setStep('restore');
   }, []);
+  // la Terre se peint pendant qu'on remplit le formulaire
+  useEffect(() => {
+    if (step === 'farm') game.warmEarth = true;
+  }, [step]);
   if (game.started) return null;
 
   const begin = (name?: string) => {
@@ -273,9 +279,9 @@ export function TitleScreen() {
     if (name) fresh.farmName = name;
     fresh.logo = logo;
     game.replaceState(fresh);
-    game.start();
-    game.save();
-    if (game.persist && identity()) void pushFarm(game.state, true);
+    // (gardée tout de suite : la partie commence quand le joueur a choisi où poser sa ferme)
+    if (game.persist) saveGame(fresh);
+    void game.choosePlace(true);
   };
   /** Reprend une ferme arrivée du serveur ; celle de l'appareil est mise de côté. */
   const resumeOnline = (state: GameState, name: string) => {
@@ -290,6 +296,8 @@ export function TitleScreen() {
   };
   const resumeLocal = () => {
     sound.unlock();
+    // créée puis quittée avant d'avoir choisi son endroit : on reprend là
+    if (!s.place && !s.tutorial.done && !s.stats.hensBought && currentDay(s) === 1) return void game.choosePlace(true);
     game.start();
   };
   /** La ferme de l'appareil prend le nom inscrit (et son blason) et part en ligne. */

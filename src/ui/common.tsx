@@ -180,6 +180,13 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
           <path d="M3 6l9 6-9 6zM12 6l9 6-9 6z" fill="currentColor" stroke="none" />
         </svg>
       );
+    case 'search':
+      return (
+        <svg {...p}>
+          <circle cx="10.8" cy="10.8" r="6.3" />
+          <path d="M15.6 15.6L20.5 20.5" />
+        </svg>
+      );
     case 'truck':
       return (
         <svg {...p}>

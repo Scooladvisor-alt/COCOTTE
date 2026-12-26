@@ -458,7 +458,7 @@
 }
 
 /* les boutons : une tranche plus sombre dessous, ils s'enfoncent quand on appuie */
-:is(.page, .nt-card, .greet, .announce) .btn {
+:is(.page, .nt-card, .greet, .announce, .places) .btn {
   --face: #eeece6;
   --slice: #dcd8cd;
   min-height: 42px;
@@ -471,47 +471,47 @@
   font-weight: 800;
   transition: transform 0.08s, filter 0.15s;
 }
-:is(.page, .nt-card, .greet, .announce) .btn:hover:not(:disabled) {
+:is(.page, .nt-card, .greet, .announce, .places) .btn:hover:not(:disabled) {
   background: var(--face);
   filter: brightness(1.05);
 }
-:is(.page, .nt-card, .greet, .announce) .btn.ghost:hover:not(:disabled) {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.ghost:hover:not(:disabled) {
   filter: brightness(0.97);
 }
-:is(.page, .nt-card, .greet, .announce) .btn:active:not(:disabled) {
+:is(.page, .nt-card, .greet, .announce, .places) .btn:active:not(:disabled) {
   transform: translateY(2px);
 }
-:is(.page, .nt-card, .greet, .announce) .btn.small {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.small {
   min-height: 36px;
   padding: 0 13px 3px;
   border-radius: 11px;
   font-size: 13.5px;
 }
-:is(.page, .nt-card, .greet, .announce) .btn.block {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.block {
   padding-top: 8px;
   padding-bottom: 11px;
 }
-:is(.page, .nt-card, .greet, .announce) .btn.primary {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.primary {
   --face: var(--blue);
   --slice: #1b49c4;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce) .btn.good {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.good {
   --face: #2f9a50;
   --slice: #1f7439;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce) .btn.soft {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.soft {
   --face: #dde8ff;
   --slice: #b8ccfa;
   color: #1b47b9;
 }
-:is(.page, .nt-card, .greet, .announce) .btn.danger {
+:is(.page, .nt-card, .greet, .announce, .places) .btn.danger {
   --face: #e0474c;
   --slice: #b32d32;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce) .btn:disabled {
+:is(.page, .nt-card, .greet, .announce, .places) .btn:disabled {
   opacity: 1;
   background: rgba(110, 95, 60, 0.12);
   box-shadow: none;
@@ -2850,4 +2850,22 @@
   .pg-tab .badge {
     position: static;
   }
+}
+
+/* Réglages : l'endroit de la ferme sur la Terre */
+.page .place-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--soft);
+}
+.page .place-row p {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 15px;
+  font-weight: 700;
 }

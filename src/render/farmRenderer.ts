@@ -42,7 +42,7 @@ import { buildDecor, inDecorZone, type Decor } from './decor';
 import { SHADOW_RADIUS, contactShadows, plant, setNatureSeason, setVegetationQuality, setVegetationZoom, speciesGeometry, type Plant, type Species } from './nature';
 import { LabelLayer } from './labels';
 import { Planet } from './planet';
-import { FARM_ZOOM, PLANET, VIEW_UNITS, limitRoam, minZoom, onView, spaceView, stage, sunAt, tiltAt, turnAt, type SpaceView } from './space';
+import { FARM_ZOOM, PLANET, VIEW_UNITS, globeAt, kmBetween, limitRoam, minZoom, onGlobe, onView, setAnchor, spaceView, stage, sunAt, tiltAt, turnAt, type SpaceView } from './space';
 import {
   EGG_MAT,
   GOLD_EGG_MAT,
@@ -289,6 +289,20 @@ function nestPassage(b: Building, x: number, z: number) {
   const y = out > 0.4 ? NEST_HOP * smooth((0.82 - out) / 0.3) : NEST_Y + (NEST_HOP - NEST_Y) * smooth((out - 0.05) / 0.3);
   return { y, tuck: smooth((0.78 - out) / 0.2), duck: smooth((0.62 - out) / 0.16) * smooth((out - 0.02) / 0.12) };
 }
+
+/** Au plus près de la Terre dessinée, quand on choisit un endroit : une région tient dans l'écran. */
+const EXPLORE_ZOOM = VIEW_UNITS / 1500;
+/** Une étape d'un voyage au-dessus de la Terre : l'endroit, et la hauteur de vue (logarithme du zoom). */
+interface GlobeStop {
+  lat: number;
+  lon: number;
+  z: number;
+}
+/** Il fait jour partout où l'on regarde : le Soleil suit la vue, un peu en haut à gauche. */
+const dayOver = (v: SpaceView) => {
+  const s = new THREE.Vector3(v.up0.x, v.up0.y, v.up0.z).addScaledVector(v.right as THREE.Vector3, -0.42).addScaledVector(v.up as THREE.Vector3, 0.36);
+  return s.normalize();
+};
 
 export class FarmRenderer {
   private hall: TownHall | null = null;
@@ -643,6 +657,7 @@ export class FarmRenderer {
     const view = this.viewHeight / this.zoom;
     const halfH = view / 2;
     const cam = this.camera;
+    if (this.explore) this.target.set(PLANET.x, 0, PLANET.z);
     this.target.x = clamp(this.target.x, -16, GRID_W + 6);
     this.target.z = clamp(this.target.z, GRID_Z0 - 4, GRID_Z1 + 23);
     const high = this.zoom < FARM_ZOOM;
@@ -653,7 +668,7 @@ export class FarmRenderer {
     cam.top = halfH;
     cam.bottom = -halfH;
     if (high) {
-      [this.roamLon, this.roamLat] = limitRoam(this.roamLon, this.roamLat, view);
+      [this.roamLon, this.roamLat] = limitRoam(this.roamLon, this.roamLat, view, this.explore);
       const v = (this.space = spaceView(view, this.target.x, this.target.z, this.roamLon, this.roamLat));
       tmpV.set(PLANET.x + v.at.x, v.at.y, PLANET.z + v.at.z);
       cam.up.set(v.up.x, v.up.y, v.up.z);
@@ -736,6 +751,14 @@ export class FarmRenderer {
     }
     this.flight = null;
     this.wantPlanet = true;
+    if (this.explore) {
+      this.trip = null;
+      // (au plus près de la Terre dessinée : on demande à voir le vrai terrain)
+      if (k > 0 && from >= EXPLORE_ZOOM * 0.98) return this.onDeep?.(x ?? this.width / 2, y ?? this.height / 2);
+      this.zoomAt = x === undefined ? null : [x, y!];
+      this.goal = clamp(from * Math.exp(k * 1.7), this.lowest(), EXPLORE_ZOOM);
+      return;
+    }
     this.goal = clamp(from * Math.exp(k * (from < FARM_ZOOM ? 2.4 : 1)), this.planet?.ready || this.grounded ? this.lowest() : FARM_ZOOM * 0.5, FarmRenderer.MAX_ZOOM);
   }
 
@@ -744,13 +767,14 @@ export class FarmRenderer {
     this.flight = null;
     if (this.zoom < 0.5 && ratio < 1) this.wantPlanet = true;
     this.goal = null;
-    this.zoom = clamp(this.zoom * ratio ** (this.zoom < FARM_ZOOM ? 2.2 : 1), this.lowest(), FarmRenderer.MAX_ZOOM);
+    this.trip = null;
+    this.zoom = clamp(this.zoom * ratio ** (this.zoom < FARM_ZOOM && !this.explore ? 2.2 : 1), this.lowest(), this.explore ? EXPLORE_ZOOM : FarmRenderer.MAX_ZOOM);
     this.updateCamera();
   }
 
   /** Fait glisser la vue (déplacement du doigt ou de la souris, en points d'écran). */
   dragBy(x0: number, y0: number, x1: number, y1: number) {
-    this.flight = null;
+    this.flight = this.trip = null;
     if (!this.space) {
       const g0 = this.groundAt(x0, y0);
       const g1 = this.groundAt(x1, y1);
@@ -778,15 +802,129 @@ export class FarmRenderer {
     this.roamLon -= east / (PLANET.R * Math.max(0.3, Math.cos(lat)));
     this.roamLat += south / PLANET.R;
     this.updateCamera();
+    if (this.explore) this.follow();
   }
 
   /** On s'apprête à prendre de la hauteur : la planète se prépare plus vite. */
   private wantPlanet = false;
 
+  // ---------------------------------------------- Choisir un endroit sur la Terre ----
+  /** On choisit où poser sa ferme (voir PlacePicker) : la vue va où l'on veut, à toutes les hauteurs. */
+  explore = false;
+  /** Le joueur veut descendre plus bas que la Terre dessinée, à cet endroit de l'écran. */
+  onDeep: ((x: number, y: number) => void) | null = null;
+  /** Voyage d'un endroit à un autre, et point de l'écran autour duquel on zoome. */
+  private trip: { from: GlobeStop; to: GlobeStop; climb: number; t: number; dur: number; done: () => void } | null = null;
+  private zoomAt: [number, number] | null = null;
+
+  get planetReady() {
+    return !!this.planet?.ready;
+  }
+
+  /** Entre dans l'exploration, la Terre entière dans l'écran, ou en sort. */
+  setExplore(on: boolean) {
+    this.explore = on;
+    this.trip = this.flight = this.goal = this.zoomAt = null;
+    this.wantPlanet = true;
+    if (on) this.zoom = this.lowest();
+    this.updateCamera();
+  }
+
+  /** L'endroit au centre de la vue (degrés). */
+  viewCenter() {
+    const k = 180 / Math.PI;
+    return { lat: PLANET.lat + this.roamLat * k, lon: PLANET.lon + this.roamLon * k };
+  }
+
+  private aimAt(lat: number, lon: number) {
+    const k = Math.PI / 180;
+    this.roamLat = (lat - PLANET.lat) * k;
+    this.roamLon = (lon - PLANET.lon) * k;
+  }
+
+  /** Pose la ferme à cet endroit de la Terre. En pleine exploration, la vue ne bouge pas. */
+  settle(lat: number, lon: number) {
+    if (lat === PLANET.lat && lon === PLANET.lon) return;
+    const at = this.viewCenter();
+    const was = this.space?.at;
+    setAnchor(lat, lon);
+    if (this.explore) {
+      this.aimAt(at.lat, at.lon);
+      const now = spaceView(this.viewSize, PLANET.x, PLANET.z, this.roamLon, this.roamLat).at;
+      if (was) this.drift.set(this.drift.x + was.x - now.x, this.drift.y + was.z - now.z);
+    } else {
+      this.roamLat = this.roamLon = 0;
+      this.drift.set(0, 0);
+    }
+    this.updateCamera();
+  }
+  private drift = new THREE.Vector2();
+
+  /** En voyage, l'ancrage suit la vue : la campagne est dessinée à la bonne échelle partout où l'on va. */
+  private follow() {
+    const at = this.viewCenter();
+    if (kmBetween(at, PLANET) > 1600) this.settle(clamp(at.lat, -72, 76), at.lon - 360 * Math.round(at.lon / 360));
+  }
+
+  /** Voyage au-dessus de la Terre jusqu'à un endroit, à une hauteur de vue donnée (en cases). */
+  travel(lat: number, lon: number, view: number, dur?: number): Promise<void> {
+    this.goal = this.flight = null;
+    this.trip?.done();
+    const from = { ...this.viewCenter(), z: Math.log(this.zoom) };
+    const to = { lat, lon: from.lon + (((lon - from.lon + 540) % 360) + 360) % 360 - 180, z: Math.log(clamp(VIEW_UNITS / view, this.lowest(), EXPLORE_ZOOM)) };
+    const far = kmBetween(from, to) / 6371;
+    // (un long trajet prend de la hauteur en route, pour qu'on voie où l'on va)
+    const climb = clamp(Math.log((far * PLANET.R * 1.3) / (VIEW_UNITS / Math.exp((from.z + to.z) / 2))), 0, 1.6);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.zoom = Math.exp(to.z);
+      this.aimAt(lat, lon);
+      this.updateCamera();
+      return Promise.resolve();
+    }
+    return new Promise((done) => {
+      this.trip = { from, to, climb, t: 0, dur: dur ?? clamp(0.6 + far * 0.8 + Math.abs(to.z - from.z) * 0.32 + climb * 0.4, 0.7, 3.2), done };
+    });
+  }
+
+  /** L'endroit de la Terre sous un point de l'écran ; rien si c'est le ciel. */
+  geoAt(x: number, y: number) {
+    if (!this.space) return null;
+    const { left, right, top } = this.camera;
+    return globeAt(this.space, left + (x / this.width) * (right - left), top * (1 - (2 * y) / this.height));
+  }
+
+  /** Où un endroit de la Terre se trouve sur l'écran, et s'il est du bon côté du globe. */
+  geoToScreen(lat: number, lon: number) {
+    if (!this.space) return null;
+    const p = onGlobe(this.space, lat, lon);
+    const { left, right, top } = this.camera;
+    return { x: ((p.x - left) / (right - left)) * this.width, y: (0.5 - p.y / top / 2) * this.height, seen: p.seen };
+  }
+
+  /** Terre, mer, montagne ou désert à cet endroit de la carte du jeu. */
+  landAt(lat: number, lon: number) {
+    return this.planet?.groundAt(lat, lon) ?? null;
+  }
+
+  /** Hauteur de vue (en cases). */
+  get viewSize() {
+    return VIEW_UNITS / this.zoom;
+  }
+
+  /** La ferme apparaît sous nos yeux : on y descend depuis le ciel. */
+  arrive() {
+    const near = this.zoom;
+    this.zoom = FARM_ZOOM * 1.15;
+    this.updateCamera();
+    this.fly(near);
+    // (assez lentement pour en profiter, pendant que la photo s'efface)
+    if (this.flight) this.flight.dur = 2.4;
+  }
+
   /** Prépare la planète au compte-gouttes, bien avant qu'on en ait besoin. */
-  preparePlanet() {
+  preparePlanet(budget = this.wantPlanet ? 30 : 3) {
     this.planet ??= new Planet(this.renderer, Math.min(window.screen.width, window.screen.height) < 600 || this.renderer.capabilities.maxTextureSize < 4096);
-    if (!this.planet.ready) this.planet.prepare(this.wantPlanet ? 30 : 3);
+    if (!this.planet.ready) this.planet.prepare(budget);
   }
 
   /** Avance le glissement ou le vol en cours. */
@@ -795,6 +933,20 @@ export class FarmRenderer {
     if (Math.abs(this.wantInset - this.inset) > 0.5) {
       this.inset += (this.wantInset - this.inset) * (1 - Math.exp(-dt * 9));
       if (this.space) this.updateCamera();
+    }
+    const trip = this.trip;
+    if (trip) {
+      trip.t = Math.min(1, trip.t + dt / trip.dur);
+      const k = trip.t < 0.5 ? 4 * trip.t ** 3 : 1 - 4 * (1 - trip.t) ** 3;
+      const mid = (a: number, b: number) => a + (b - a) * k;
+      this.zoom = clamp(Math.exp(mid(trip.from.z, trip.to.z) - trip.climb * Math.sin(Math.PI * k)), this.lowest(), EXPLORE_ZOOM);
+      this.aimAt(mid(trip.from.lat, trip.to.lat), mid(trip.from.lon, trip.to.lon));
+      if (trip.t >= 1) {
+        this.trip = null;
+        trip.done();
+      }
+      this.updateCamera();
+      return this.follow();
     }
     const f = this.flight;
     if (f) {
@@ -813,11 +965,20 @@ export class FarmRenderer {
     } else if (this.goal !== null) {
       const to = Math.max(this.goal, this.lowest());
       const gap = Math.log(to / this.zoom);
+      const held = this.explore && this.zoomAt ? this.geoAt(...this.zoomAt) : null;
       if (Math.abs(gap) < 0.004) {
         this.zoom = to;
         if (this.goal >= to || this.grounded) this.goal = null;
       } else this.zoom *= Math.exp(gap * (1 - Math.exp(-dt * 9)));
       this.updateCamera();
+      // (en explorant, l'endroit sous la souris reste sous la souris)
+      const now = held && this.geoAt(...this.zoomAt!);
+      if (now) {
+        const at = this.viewCenter();
+        const lon = held.lon - now.lon;
+        this.aimAt(at.lat + held.lat - now.lat, at.lon + (Math.abs(lon) > 180 ? 0 : lon));
+        this.updateCamera();
+      }
     }
   }
 
@@ -3155,7 +3316,7 @@ export class FarmRenderer {
       this.groundLight.b += this.sun.color.b * this.sun.intensity * tmpV.y;
       this.groundLight.multiplyScalar(1 / Math.PI);
       this.planet.render(
-        { view: v, halfW: (right - left) / 2, halfH: top, shift: (left + right) / 2, px: v.view / this.renderer.domElement.height, ground: this.groundLight, sun: sunAt(this.hour), time: this.time },
+        { view: v, halfW: (right - left) / 2, halfH: top, shift: (left + right) / 2, px: v.view / this.renderer.domElement.height, ground: this.groundLight, sun: this.explore ? dayOver(v) : sunAt(this.hour), time: this.time, clear: this.explore, drift: this.drift },
         farm,
       );
     }

@@ -5,7 +5,7 @@ import { BUILDINGS, COOP_SCALE, STORAGE_SCALE, sizeOf, standLayout } from './con
 import { sound } from './audio/sound';
 import { music } from './audio/music';
 import { FarmRenderer, type PickResult } from './render/farmRenderer';
-import { FARM_ZOOM } from './render/space';
+import { DEFAULT_SPOT, FARM_ZOOM } from './render/space';
 import { Vector3 as THREE_V } from 'three';
 import { deserialize, saveGame } from './save/save';
 import { fetchFarm, pushFarm, readGreetings } from './online/farms';
@@ -30,7 +30,7 @@ import { startMarketWatch } from './markets';
 import { henOfNotice } from './ui/notice';
 import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
-import type { ActionResult, AdReward, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
+import type { ActionResult, AdReward, BuildingType, EggType, FarmPlace, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
 
 export type Selection =
   | { kind: 'hen'; id: number }
@@ -166,6 +166,7 @@ export class Game {
     window.addEventListener('beforeunload', () => this.save());
     // (sur iPhone, une application fermée depuis le sélecteur n'envoie souvent que pagehide)
     window.addEventListener('pagehide', () => this.save());
+    this.standOnEarth();
     this.goHome();
     this.raf = requestAnimationFrame((t) => this.frame(t));
   }
@@ -185,10 +186,83 @@ export class Game {
     this.selection = null;
     this.placing = null;
     this.renderer.showGhost(null, 1, 0, 0, false);
+    this.standOnEarth();
     sound.enabled = s.settings.sound;
     music.setVolume(s.settings.musicVolume);
     music.setEnabled(s.settings.music);
     this.changed();
+  }
+
+  // ------------------------------------------------- L'endroit de la ferme sur la Terre ----
+  /** Le joueur choisit où se trouve sa ferme (voir PlacePicker). `fresh` : elle vient d'être créée, la partie commence après. */
+  choosing: { fresh: boolean } | null = null;
+  /** L'écran du choix, prévenu à chaque image et à chaque clic sur la Terre. */
+  chooser: { frame(dt: number): void; click(x: number, y: number): void; covered: boolean } | null = null;
+  /** La Terre se peint déjà pendant qu'on remplit le formulaire de la nouvelle ferme. */
+  warmEarth = false;
+
+  /** La ferme ouverte est à sa place sur la Terre. */
+  private standOnEarth() {
+    const { lat, lon } = this.state.place ?? DEFAULT_SPOT;
+    this.renderer.settle(lat, lon);
+  }
+
+  /** Les nuages passent, et l'on se retrouve au-dessus de la Terre pour choisir où poser la ferme. */
+  async choosePlace(fresh: boolean) {
+    if (this.choosing || this.visiting || this.cloud !== 'off') return;
+    this.panel = null;
+    this.placing = null;
+    this.select(null);
+    this.setCloud('in');
+    const R = this.renderer;
+    this.warmEarth = true;
+    const since = performance.now();
+    await sleep(CLOUD_MS);
+    // (appareil lent : les nuages restent le temps que la Terre soit peinte)
+    while (!R.planetReady && performance.now() - since < 20_000) await sleep(80);
+    this.choosing = { fresh };
+    if (!R.planetReady) {
+      // pas de Terre à montrer sur cet appareil : la partie commence sans attendre
+      this.placeFarm(null);
+      return this.clearCloud();
+    }
+    if (this.showcase) {
+      this.showcase = null;
+      R.resetWorld();
+    }
+    R.setExplore(true);
+    this.changed();
+    this.clearCloud();
+  }
+
+  /** L'endroit est choisi (ou remis à plus tard) : la vue descend sur la ferme. */
+  placeFarm(place: FarmPlace | null) {
+    if (!this.choosing) return;
+    const { fresh } = this.choosing;
+    if (place) this.state.place = place;
+    this.choosing = null;
+    this.chooser = null;
+    this.warmEarth = false;
+    this.renderer.setExplore(false);
+    this.standOnEarth();
+    this.wall = this.last = performance.now();
+    this.goHome(true);
+    if (fresh) this.start();
+    this.renderer.arrive();
+    if (place || fresh) {
+      this.save();
+      if (this.persist) void pushFarm(this.state, true);
+    }
+    this.changed();
+  }
+
+  /** Une image au-dessus de la Terre : la partie attend. */
+  private choosingFrame(dt: number) {
+    this.wall = performance.now();
+    this.renderer.wantInset = 0;
+    this.renderer.update(this.state, dt);
+    this.chooser?.frame(dt);
+    if (!this.chooser?.covered) this.renderer.render(dt);
   }
 
   /** Nuit en train de passer : son calcul, l'heure réelle de départ, et la vue qui la montre. */
@@ -381,6 +455,8 @@ export class Game {
     this.raf = requestAnimationFrame((t) => this.frame(t));
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    if (this.choosing) return this.choosingFrame(dt);
+    if (this.warmEarth) this.renderer.preparePlanet(this.cloud === 'off' ? 6 : 24);
     if (!this.started) return this.landingFrame(dt);
     const modal = this.levelUp !== null || this.offline !== null || this.showResult !== null || this.ad !== null;
     if (this.started && !modal && !this.skipping) {
@@ -1158,6 +1234,7 @@ export class Game {
 
   private onClick(clientX: number, clientY: number) {
     sound.unlock();
+    if (this.choosing) return this.chooser?.click(clientX, clientY);
     if (this.visiting) return;
     if (this.placing) {
       this.updateGhost(clientX, clientY);
@@ -1245,7 +1322,8 @@ export class Game {
         }
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
-      if (this.placing) this.updateGhost(e.clientX, e.clientY);
+      if (this.choosing) el.style.cursor = this.down?.moved ? 'grabbing' : 'pointer';
+      else if (this.placing) this.updateGhost(e.clientX, e.clientY);
       else if (!this.down) {
         this.hover = this.renderer.pick(e.clientX, e.clientY);
         const h = this.hover;
@@ -1279,7 +1357,7 @@ export class Game {
     );
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (!this.started) return;
+      if (!this.started || this.choosing) return;
       if ((this.visiting || this.ad) && e.key !== 'Escape') return;
       if (e.key === 'Escape') {
         if (this.ad) this.closeAd();

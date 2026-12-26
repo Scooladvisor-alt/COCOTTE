@@ -10,10 +10,13 @@ import { AdPrompt } from './AdPrompt';
 import { LevelUpModal, NightFall, OfflineModal, PlacementBar, TitleScreen, Tutorial } from './Overlays';
 import { PanelHost } from './Panels';
 import { ShowResultModal } from './Show';
+import { PlacePicker } from './PlacePicker';
 import { CloudVeil, VisitBar, VisitStats } from './Online';
 
 function Hud() {
   const game = useGame();
+  // (on choisit où poser la ferme : la Terre prend tout l'écran)
+  if (game.choosing) return null;
   if (!game.started) return <TitleScreen />;
   // visite d'une autre ferme : on regarde, on zoome, on se déplace, rien d'autre
   if (game.visiting)
@@ -69,6 +72,7 @@ export function App({ game }: { game: Game }) {
       <div class="hud">
         <Hud />
       </div>
+      <PlacePicker />
       <CloudVeil />
       <RotateHint />
     </GameCtx.Provider>

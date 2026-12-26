@@ -7,12 +7,13 @@
 export const FARM_ZOOM = 0.28;
 /** Hauteur visible (en cases) au zoom 1. */
 export const VIEW_UNITS = 22;
+/** Une ferme qui n'a pas choisi son endroit : au cœur de la France. */
+export const DEFAULT_SPOT = { lat: 46.8, lon: 2.6 };
 export const PLANET = {
   /** Rayon de la planète, en cases : petite, pour qu'il se passe quelque chose à chaque cran de zoom. */
   R: 30000,
-  /** Où se trouve la ferme : au cœur de la France. */
-  lat: 46.8,
-  lon: 2.6,
+  /** Où se trouve la ferme (voir setAnchor). */
+  ...DEFAULT_SPOT,
   /** Le point du jeu posé exactement là. */
   x: 32,
   z: 8,
@@ -51,10 +52,41 @@ export interface SpaceView {
 }
 
 const RAD = Math.PI / 180;
-const SIN0 = Math.sin(PLANET.lat * RAD);
-const COS0 = Math.cos(PLANET.lat * RAD);
+/** Un angle ramené entre -180° et 180° (en radians). */
+const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+let COS0 = 1;
 /** Axes de la Terre dans le repère du jeu (x vers l'est, y vers le ciel, z vers le sud). */
-export const EARTH_AXES = { pole: { x: 0, y: SIN0, z: -COS0 }, noon: { x: 0, y: COS0, z: SIN0 }, east: { x: 1, y: 0, z: 0 } };
+export const EARTH_AXES = { pole: { x: 0, y: 0, z: 0 }, noon: { x: 0, y: 0, z: 0 }, east: { x: 1, y: 0, z: 0 } };
+/**
+ * Passage du repère du jeu à un repère qui ne bouge pas avec la ferme (matrice 3 × 3, ligne par ligne) :
+ * les dessins de la planète (côtes, forêts, nuages) restent les mêmes, où que l'on pose sa ferme.
+ */
+export const EARTH_FIX = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+/** Pose la ferme quelque part sur la Terre : elle devient le point d'ancrage de la vue. */
+export function setAnchor(lat: number, lon: number) {
+  PLANET.lat = lat;
+  PLANET.lon = lon;
+  const sin = Math.sin(lat * RAD);
+  COS0 = Math.cos(lat * RAD);
+  Object.assign(EARTH_AXES.pole, { x: 0, y: sin, z: -COS0 });
+  Object.assign(EARTH_AXES.noon, { x: 0, y: COS0, z: sin });
+  const { pole, noon } = EARTH_AXES;
+  const s = Math.sin(DEFAULT_SPOT.lat * RAD);
+  const c = Math.cos(DEFAULT_SPOT.lat * RAD);
+  const turn = (lon - DEFAULT_SPOT.lon) * RAD;
+  const [st, ct] = [Math.sin(turn), Math.cos(turn)];
+  for (let j = 0; j < 3; j++) {
+    const k = (['x', 'y', 'z'] as const)[j];
+    const e = j === 0 ? 1 : 0;
+    const east = e * ct + noon[k] * st;
+    const south = noon[k] * ct - e * st;
+    EARTH_FIX[j] = east;
+    EARTH_FIX[3 + j] = pole[k] * s + south * c;
+    EARTH_FIX[6 + j] = -pole[k] * c + south * s;
+  }
+}
+setAnchor(DEFAULT_SPOT.lat, DEFAULT_SPOT.lon);
 
 /** Direction d'un point de la Terre, d'après son écart de longitude avec la ferme et sa latitude (radians). */
 export function direction(dLon: number, lat: number): Vec {
@@ -94,11 +126,12 @@ export function roam(view: number) {
   return k <= 0 ? near : Math.exp(Math.log(near) * (1 - k) + Math.log(Math.PI) * k);
 }
 
-/** L'écart sur le globe, ramené dans ce que permet la hauteur de vue. */
-export function limitRoam(dLon: number, dLat: number, view: number): [number, number] {
+/** L'écart sur le globe, ramené dans ce que permet la hauteur de vue (`free` : on choisit son endroit, on va où l'on veut). */
+export function limitRoam(dLon: number, dLat: number, view: number, free = false): [number, number] {
   // (une fois dans l'espace, on peut faire autant de tours qu'on veut)
-  let lon = dLon > Math.PI ? dLon - 2 * Math.PI : dLon < -Math.PI ? dLon + 2 * Math.PI : dLon;
+  let lon = wrap(dLon);
   let lat = clamp(dLat, (-78 - PLANET.lat) * RAD, (82 - PLANET.lat) * RAD);
+  if (free) return [lon, lat];
   const far = Math.hypot(lon * COS0, lat);
   const max = roam(view);
   if (max < Math.PI && far > max) {
@@ -120,4 +153,31 @@ export function sunAt(hour: number): Vec {
 export function onView(v: SpaceView, x: number, z: number) {
   const rel = { x: x - PLANET.x - v.at.x, y: -v.at.y, z: z - PLANET.z - v.at.z };
   return { x: dot(rel, v.right), y: dot(rel, v.up), seen: v.dir.y > 0.04 };
+}
+
+/** Où tombe un point de la Terre dans la vue (en cases, depuis son centre), et s'il est du bon côté du globe. */
+export function onGlobe(v: SpaceView, lat: number, lon: number) {
+  const n = direction((lon - PLANET.lon) * RAD, lat * RAD);
+  const rel = { x: n.x * PLANET.R - v.at.x, y: (n.y - 1) * PLANET.R - v.at.y, z: n.z * PLANET.R - v.at.z };
+  return { x: dot(rel, v.right), y: dot(rel, v.up), seen: dot(n, v.dir) > 0.16 };
+}
+
+/** L'endroit de la Terre sous un point de la vue (en cases, depuis son centre) ; rien s'il tombe dans le ciel. */
+export function globeAt(v: SpaceView, x: number, y: number): { lat: number; lon: number } | null {
+  const R = PLANET.R;
+  const o = add(add({ x: 0, y: 0, z: 0 }, v.right, x), v.up, y);
+  const b = R * dot(v.up0, v.dir);
+  const c = dot(o, o) + 2 * R * dot(v.up0, o);
+  const d = b * b - c;
+  if (d < 0) return null;
+  const n = add(v.up0, add(o, v.dir, -c / (b + Math.sqrt(d))), 1 / R);
+  const lat = Math.asin(clamp(dot(n, EARTH_AXES.pole) / Math.hypot(n.x, n.y, n.z), -1, 1));
+  const lon = PLANET.lon * RAD + Math.atan2(dot(n, EARTH_AXES.east), dot(n, EARTH_AXES.noon));
+  return { lat: lat / RAD, lon: wrap(lon) / RAD };
+}
+
+/** Distance entre deux points de la Terre, en kilomètres. */
+export function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const h = Math.sin(((b.lat - a.lat) * RAD) / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(((b.lon - a.lon) * RAD) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }

@@ -20,6 +20,7 @@ import { TeamPanel } from './Team';
 import { OnlineSettings, RankingPanel } from './Online';
 import { CrestPicker } from './FarmLogo';
 import { Page, Slider, euros, int } from './Page';
+import { placeText } from '../online/lands';
 import { identity, pushFarm } from '../online/farms';
 
 /** La page ouverte depuis le menu : elle prolonge le tableau de bord. */
@@ -195,6 +196,8 @@ function SettingsPanel() {
   const game = useGame();
   const s = game.state;
   const [confirm, setConfirm] = useState(0);
+  // (le nom qu'on tape reste dans la case : la partie redessine la page pendant ce temps)
+  const [typed, setTyped] = useState<string | null>(null);
   const toggle = (k: 'labels' | 'offline' | 'sound' | 'predators' | 'predatorSlowdown', label: string) => (
     <label class="toggle">
       <input
@@ -216,12 +219,15 @@ function SettingsPanel() {
         <span>Nom</span>
         <input
           type="text"
-          value={s.farmName}
+          value={typed ?? s.farmName}
           maxLength={32}
           readOnly={!!identity()}
           title={identity() ? 'Le nom de la ferme est celui du classement en ligne' : undefined}
-          onChange={(e) => {
-            s.farmName = (e.target as HTMLInputElement).value.trim().slice(0, 32) || s.farmName;
+          onInput={(e) => setTyped((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          onBlur={() => {
+            if (typed?.trim()) s.farmName = typed.trim().slice(0, 32);
+            setTyped(null);
             game.changed();
           }}
         />
@@ -237,6 +243,20 @@ function SettingsPanel() {
             if (game.persist && identity()) void pushFarm(s, true);
           }}
         />
+      </div>
+      <div class="place-row">
+        <p>
+          {s.place ? (
+            <>
+              Votre ferme se trouve ici : <b>{placeText(s.place)}</b>.
+            </>
+          ) : (
+            'Votre ferme n’a pas encore choisi son endroit sur la Terre.'
+          )}
+        </p>
+        <Btn kind="soft" onClick={() => void game.choosePlace(false)}>
+          {s.place ? 'Changer d’endroit' : 'Choisir l’endroit de ma ferme'}
+        </Btn>
       </div>
       <h5>Affichage & son</h5>
       {toggle('labels', 'Étiquettes au-dessus des éléments (sinon : seulement à la sélection)')}

@@ -1,0 +1,222 @@
+// Les lieux que le jeu connaît par cœur, pour choisir où poser sa ferme (voir ui/PlacePicker) : les régions
+// de France, ses villes et les grandes villes du monde. Leurs noms s'affichent sur la Terre, et servent à
+// la recherche et à dire où l'on est quand les services en ligne ne répondent pas.
+
+export interface Spot {
+  name: string;
+  /** Pays (ou « France »). */
+  country: string;
+  lat: number;
+  lon: number;
+  /** 1 : se voit de loin ; 3 : seulement de près. */
+  rank: 1 | 2 | 3;
+  /** Une région de France : « en Normandie ». */
+  region?: string;
+}
+
+/** Régions de France : [nom, latitude, longitude, « en Normandie »]. */
+const REGIONS: Array<[string, number, number, string]> = [
+  ['Normandie', 49.05, -0.1, 'en Normandie'],
+  ['Bretagne', 48.2, -2.9, 'en Bretagne'],
+  ['Hauts-de-France', 50.0, 2.75, 'dans les Hauts-de-France'],
+  ['Île-de-France', 48.65, 2.45, 'en Île-de-France'],
+  ['Grand Est', 48.65, 5.6, 'dans le Grand Est'],
+  ['Pays de la Loire', 47.45, -0.75, 'dans les Pays de la Loire'],
+  ['Centre-Val de Loire', 46.95, 1.85, 'en Centre-Val de Loire'],
+  ['Bourgogne-Franche-Comté', 47.65, 5.0, 'en Bourgogne-Franche-Comté'],
+  ['Nouvelle-Aquitaine', 45.2, 0.2, 'en Nouvelle-Aquitaine'],
+  ['Auvergne-Rhône-Alpes', 45.5, 4.3, 'en Auvergne-Rhône-Alpes'],
+  ['Occitanie', 43.75, 2.15, 'en Occitanie'],
+  ['Provence-Alpes-Côte d’Azur', 43.9, 6.05, 'en Provence-Alpes-Côte d’Azur'],
+  ['Corse', 42.15, 9.1, 'en Corse'],
+  ['Guadeloupe', 16.2, -61.55, 'en Guadeloupe'],
+  ['Martinique', 14.65, -61.0, 'en Martinique'],
+  ['Guyane', 5.35, -53.1, 'en Guyane'],
+  ['La Réunion', -21.13, 55.53, 'à La Réunion'],
+  ['Mayotte', -12.82, 45.15, 'à Mayotte'],
+];
+
+/** Villes de France : [nom, latitude, longitude]. */
+const FRENCH: Array<[string, number, number]> = [
+  ['Paris', 48.857, 2.352],
+  ['Lyon', 45.758, 4.835],
+  ['Marseille', 43.297, 5.381],
+  ['Toulouse', 43.605, 1.444],
+  ['Bordeaux', 44.838, -0.579],
+  ['Lille', 50.629, 3.057],
+  ['Nantes', 47.218, -1.554],
+  ['Strasbourg', 48.573, 7.752],
+  ['Rennes', 48.117, -1.678],
+  ['Nice', 43.703, 7.266],
+  ['Montpellier', 43.611, 3.877],
+  ['Rouen', 49.443, 1.099],
+  ['Caen', 49.183, -0.371],
+  ['Le Havre', 49.494, 0.108],
+  ['Brest', 48.39, -4.486],
+  ['Reims', 49.258, 4.032],
+  ['Dijon', 47.322, 5.041],
+  ['Clermont-Ferrand', 45.777, 3.087],
+  ['Limoges', 45.834, 1.262],
+  ['Tours', 47.394, 0.684],
+  ['Orléans', 47.903, 1.909],
+  ['Angers', 47.474, -0.552],
+  ['Le Mans', 48.006, 0.199],
+  ['Amiens', 49.894, 2.296],
+  ['Metz', 49.119, 6.176],
+  ['Nancy', 48.692, 6.184],
+  ['Mulhouse', 47.75, 7.336],
+  ['Besançon', 47.238, 6.024],
+  ['Grenoble', 45.188, 5.725],
+  ['Saint-Étienne', 45.434, 4.39],
+  ['Annecy', 45.899, 6.129],
+  ['Valence', 44.933, 4.892],
+  ['Avignon', 43.949, 4.806],
+  ['Toulon', 43.124, 5.928],
+  ['Perpignan', 42.689, 2.895],
+  ['Pau', 43.295, -0.37],
+  ['Bayonne', 43.493, -1.475],
+  ['Poitiers', 46.58, 0.34],
+  ['La Rochelle', 46.16, -1.151],
+  ['Bourges', 47.081, 2.399],
+  ['Aurillac', 44.926, 2.445],
+  ['Rodez', 44.35, 2.575],
+  ['Troyes', 48.297, 4.074],
+  ['Quimper', 47.996, -4.102],
+  ['Cherbourg', 49.634, -1.622],
+  ['Ajaccio', 41.919, 8.739],
+  ['Bastia', 42.697, 9.451],
+];
+
+/** Villes du monde, par pays : « Nom,latitude,longitude,rang ». */
+const WORLD: Record<string, string> = {
+  Belgique: 'Bruxelles,50.85,4.35,2|Liège,50.63,5.57,3|Namur,50.47,4.87,3|Anvers,51.22,4.4,3',
+  Luxembourg: 'Luxembourg,49.61,6.13,3',
+  Suisse: 'Genève,46.2,6.14,3|Berne,46.95,7.45,2|Zurich,47.37,8.54,3|Lausanne,46.52,6.63,3',
+  'Royaume-Uni': 'Londres,51.51,-0.13,1|Manchester,53.48,-2.24,3|Édimbourg,55.95,-3.19,2|Cardiff,51.48,-3.18,3',
+  Irlande: 'Dublin,53.35,-6.26,2|Cork,51.9,-8.47,3',
+  'Pays-Bas': 'Amsterdam,52.37,4.9,2|Groningue,53.22,6.57,3',
+  Allemagne: 'Berlin,52.52,13.4,1|Munich,48.14,11.58,2|Hambourg,53.55,9.99,2|Francfort,50.11,8.68,3|Cologne,50.94,6.96,3|Leipzig,51.34,12.37,3',
+  Espagne: 'Madrid,40.42,-3.7,1|Barcelone,41.39,2.17,2|Séville,37.39,-5.98,2|Valence,39.47,-0.38,3|Bilbao,43.26,-2.93,3|Saragosse,41.65,-0.89,3',
+  Portugal: 'Lisbonne,38.72,-9.14,2|Porto,41.15,-8.61,3',
+  Italie: 'Rome,41.9,12.5,1|Milan,45.46,9.19,2|Naples,40.85,14.27,3|Florence,43.77,11.25,3|Palerme,38.12,13.36,3|Turin,45.07,7.69,3',
+  Autriche: 'Vienne,48.21,16.37,2|Salzbourg,47.8,13.04,3',
+  Tchéquie: 'Prague,50.08,14.44,2|Brno,49.2,16.61,3',
+  Slovaquie: 'Bratislava,48.15,17.11,3',
+  Pologne: 'Varsovie,52.23,21.01,2|Cracovie,50.06,19.94,3|Gdansk,54.35,18.65,3',
+  Hongrie: 'Budapest,47.5,19.04,2',
+  Danemark: 'Copenhague,55.68,12.57,2|Aarhus,56.16,10.2,3',
+  Norvège: 'Oslo,59.91,10.75,2|Bergen,60.39,5.32,3|Trondheim,63.43,10.4,3',
+  Suède: 'Stockholm,59.33,18.07,2|Göteborg,57.71,11.97,3',
+  Finlande: 'Helsinki,60.17,24.94,2|Oulu,65.01,25.47,3',
+  Islande: 'Reykjavik,64.15,-21.94,2',
+  Estonie: 'Tallinn,59.44,24.75,3',
+  Lettonie: 'Riga,56.95,24.11,3',
+  Lituanie: 'Vilnius,54.69,25.28,3',
+  Biélorussie: 'Minsk,53.9,27.57,3',
+  Ukraine: 'Kiev,50.45,30.52,2|Lviv,49.84,24.03,3|Odessa,46.48,30.73,3',
+  Roumanie: 'Bucarest,44.43,26.1,2|Cluj,46.77,23.6,3',
+  Moldavie: 'Chisinau,47.01,28.86,3',
+  Bulgarie: 'Sofia,42.7,23.32,3',
+  Serbie: 'Belgrade,44.79,20.45,3',
+  Croatie: 'Zagreb,45.81,15.98,3|Split,43.51,16.44,3',
+  Slovénie: 'Ljubljana,46.05,14.51,3',
+  Bosnie: 'Sarajevo,43.86,18.41,3',
+  Albanie: 'Tirana,41.33,19.82,3',
+  Grèce: 'Athènes,37.98,23.73,2|Thessalonique,40.64,22.94,3',
+  Turquie: 'Istanbul,41.01,28.98,1|Ankara,39.93,32.86,2|Izmir,38.42,27.14,3',
+  Russie: 'Moscou,55.76,37.62,1|Saint-Pétersbourg,59.94,30.31,2|Kazan,55.8,49.11,3|Novossibirsk,55.03,82.92,2|Irkoutsk,52.29,104.28,2|Vladivostok,43.12,131.89,2|Iakoutsk,62.03,129.73,3',
+  Géorgie: 'Tbilissi,41.72,44.79,3',
+  Arménie: 'Erevan,40.18,44.51,3',
+  Azerbaïdjan: 'Bakou,40.41,49.87,3',
+  Israël: 'Tel-Aviv,32.09,34.78,3',
+  Liban: 'Beyrouth,33.89,35.5,3',
+  Jordanie: 'Amman,31.95,35.93,3',
+  Irak: 'Bagdad,33.31,44.37,2',
+  Iran: 'Téhéran,35.69,51.39,2',
+  'Arabie saoudite': 'Riyad,24.71,46.68,2',
+  'Émirats arabes unis': 'Dubaï,25.2,55.27,2',
+  Égypte: 'Le Caire,30.04,31.24,1',
+  Maroc: 'Casablanca,33.57,-7.59,2|Marrakech,31.63,-7.99,3|Fès,34.03,-5.0,3',
+  Algérie: 'Alger,36.75,3.06,2|Oran,35.7,-0.63,3|Constantine,36.37,6.61,3',
+  Tunisie: 'Tunis,36.81,10.18,2',
+  Sénégal: 'Dakar,14.72,-17.47,2',
+  Mali: 'Bamako,12.64,-8.0,2',
+  'Burkina Faso': 'Ouagadougou,12.37,-1.52,3',
+  'Côte d’Ivoire': 'Abidjan,5.36,-4.01,2',
+  Ghana: 'Accra,5.6,-0.19,3',
+  Bénin: 'Cotonou,6.37,2.39,3',
+  Togo: 'Lomé,6.13,1.22,3',
+  Nigeria: 'Lagos,6.52,3.38,1|Abuja,9.06,7.49,3',
+  Cameroun: 'Yaoundé,3.85,11.5,2|Douala,4.05,9.7,3',
+  Gabon: 'Libreville,0.42,9.47,3',
+  Congo: 'Brazzaville,-4.26,15.24,3',
+  'République démocratique du Congo': 'Kinshasa,-4.44,15.27,2',
+  Éthiopie: 'Addis-Abeba,9.03,38.74,2',
+  Kenya: 'Nairobi,-1.29,36.82,1',
+  Tanzanie: 'Dar es Salaam,-6.79,39.21,3',
+  Rwanda: 'Kigali,-1.95,30.06,3',
+  Angola: 'Luanda,-8.84,13.23,3',
+  Madagascar: 'Antananarivo,-18.88,47.51,2',
+  'Afrique du Sud': 'Le Cap,-33.92,18.42,1|Johannesburg,-26.2,28.05,2|Durban,-29.86,31.02,3',
+  Inde: 'New Delhi,28.61,77.21,1|Bombay,19.08,72.88,2|Bangalore,12.97,77.59,2|Calcutta,22.57,88.36,3',
+  Pakistan: 'Karachi,24.86,67.0,2|Lahore,31.55,74.34,3',
+  Népal: 'Katmandou,27.72,85.32,3',
+  Bangladesh: 'Dacca,23.81,90.41,3',
+  'Sri Lanka': 'Colombo,6.93,79.86,3',
+  Kazakhstan: 'Astana,51.17,71.43,2|Almaty,43.24,76.89,3',
+  Ouzbékistan: 'Tachkent,41.3,69.24,3',
+  Mongolie: 'Oulan-Bator,47.89,106.91,2',
+  Chine: 'Pékin,39.9,116.4,1|Shanghai,31.23,121.47,2|Canton,23.13,113.26,3|Chengdu,30.57,104.07,2|Xi’an,34.34,108.94,3',
+  Taïwan: 'Taipei,25.03,121.57,3',
+  Japon: 'Tokyo,35.68,139.69,1|Osaka,34.69,135.5,3|Kyoto,35.01,135.77,3|Sapporo,43.06,141.35,2',
+  'Corée du Sud': 'Séoul,37.57,126.98,2|Busan,35.18,129.08,3',
+  Thaïlande: 'Bangkok,13.76,100.5,2|Chiang Mai,18.79,98.99,3',
+  'Viêt Nam': 'Hanoï,21.03,105.85,2|Hô Chi Minh-Ville,10.82,106.63,3',
+  Cambodge: 'Phnom Penh,11.56,104.92,3',
+  Malaisie: 'Kuala Lumpur,3.14,101.69,3',
+  Singapour: 'Singapour,1.35,103.82,2',
+  Indonésie: 'Jakarta,-6.21,106.85,1|Surabaya,-7.26,112.75,3',
+  Philippines: 'Manille,14.6,120.98,2',
+  Australie: 'Sydney,-33.87,151.21,1|Melbourne,-37.81,144.96,2|Brisbane,-27.47,153.03,3|Perth,-31.95,115.86,2|Adélaïde,-34.93,138.6,3',
+  'Nouvelle-Zélande': 'Auckland,-36.85,174.76,2|Christchurch,-43.53,172.64,2',
+  Canada: 'Montréal,45.5,-73.57,1|Québec,46.81,-71.21,3|Toronto,43.65,-79.38,2|Ottawa,45.42,-75.7,3|Winnipeg,49.9,-97.14,2|Calgary,51.05,-114.07,2|Vancouver,49.28,-123.12,2|Halifax,44.65,-63.57,3|Moncton,46.09,-64.78,3',
+  'États-Unis':
+    'New York,40.71,-74.01,1|Boston,42.36,-71.06,3|Washington,38.91,-77.04,3|Chicago,41.88,-87.63,2|Atlanta,33.75,-84.39,3|Miami,25.76,-80.19,2|La Nouvelle-Orléans,29.95,-90.07,3|Dallas,32.78,-96.8,2|Houston,29.76,-95.37,3|Kansas City,39.1,-94.58,3|Minneapolis,44.98,-93.27,3|Denver,39.74,-104.99,2|Phoenix,33.45,-112.07,3|Salt Lake City,40.76,-111.89,3|Los Angeles,34.05,-118.24,1|San Francisco,37.77,-122.42,3|Seattle,47.61,-122.33,2|Anchorage,61.22,-149.9,2',
+  Mexique: 'Mexico,19.43,-99.13,1|Guadalajara,20.67,-103.35,3|Monterrey,25.69,-100.32,3|Mérida,20.97,-89.62,3',
+  Guatemala: 'Guatemala,14.63,-90.51,3',
+  'Costa Rica': 'San José,9.93,-84.08,3',
+  Panama: 'Panama,8.98,-79.52,3',
+  Cuba: 'La Havane,23.11,-82.37,2',
+  Haïti: 'Port-au-Prince,18.54,-72.34,3',
+  'République dominicaine': 'Saint-Domingue,18.49,-69.93,3',
+  Colombie: 'Bogota,4.71,-74.07,2|Medellín,6.24,-75.58,3',
+  Venezuela: 'Caracas,10.48,-66.9,2',
+  Équateur: 'Quito,-0.18,-78.47,3',
+  Pérou: 'Lima,-12.05,-77.04,2|Cuzco,-13.53,-71.97,3',
+  Bolivie: 'La Paz,-16.49,-68.12,3|Santa Cruz,-17.78,-63.18,3',
+  Brésil: 'São Paulo,-23.55,-46.63,1|Rio de Janeiro,-22.91,-43.17,2|Brasília,-15.79,-47.88,2|Manaus,-3.12,-60.02,2|Recife,-8.05,-34.88,3|Porto Alegre,-30.03,-51.22,3',
+  Paraguay: 'Asuncion,-25.26,-57.58,3',
+  Uruguay: 'Montevideo,-34.9,-56.16,3',
+  Argentine: 'Buenos Aires,-34.6,-58.38,1|Córdoba,-31.42,-64.18,2|Mendoza,-32.89,-68.84,3|Bariloche,-41.13,-71.31,3',
+  Chili: 'Santiago,-33.45,-70.67,2|Punta Arenas,-53.16,-70.91,2',
+};
+
+export const SPOTS: Spot[] = [
+  ...REGIONS.map(([name, lat, lon, region]): Spot => ({ name, country: 'France', lat, lon, rank: 2, region })),
+  ...FRENCH.map(([name, lat, lon], i): Spot => ({ name, country: 'France', lat, lon, rank: i === 0 ? 1 : 3 })),
+  ...Object.entries(WORLD).flatMap(([country, list]) =>
+    list.split('|').map((row): Spot => {
+      const [name, lat, lon, rank] = row.split(',');
+      return { name, country, lat: Number(lat), lon: Number(lon), rank: Number(rank) as Spot['rank'] };
+    }),
+  ),
+];
+
+/** Les départements, pour distinguer deux communes du même nom. */
+export const DEPARTMENTS: Record<string, string> = Object.fromEntries(
+  (
+    '01 Ain|02 Aisne|03 Allier|04 Alpes-de-Haute-Provence|05 Hautes-Alpes|06 Alpes-Maritimes|07 Ardèche|08 Ardennes|09 Ariège|10 Aube|11 Aude|12 Aveyron|13 Bouches-du-Rhône|14 Calvados|15 Cantal|16 Charente|17 Charente-Maritime|18 Cher|19 Corrèze|2A Corse-du-Sud|2B Haute-Corse|21 Côte-d’Or|22 Côtes-d’Armor|23 Creuse|24 Dordogne|25 Doubs|26 Drôme|27 Eure|28 Eure-et-Loir|29 Finistère|30 Gard|31 Haute-Garonne|32 Gers|33 Gironde|34 Hérault|35 Ille-et-Vilaine|36 Indre|37 Indre-et-Loire|38 Isère|39 Jura|40 Landes|41 Loir-et-Cher|42 Loire|43 Haute-Loire|44 Loire-Atlantique|45 Loiret|46 Lot|47 Lot-et-Garonne|48 Lozère|49 Maine-et-Loire|50 Manche|51 Marne|52 Haute-Marne|53 Mayenne|54 Meurthe-et-Moselle|55 Meuse|56 Morbihan|57 Moselle|58 Nièvre|59 Nord|60 Oise|61 Orne|62 Pas-de-Calais|63 Puy-de-Dôme|64 Pyrénées-Atlantiques|65 Hautes-Pyrénées|66 Pyrénées-Orientales|67 Bas-Rhin|68 Haut-Rhin|69 Rhône|70 Haute-Saône|71 Saône-et-Loire|72 Sarthe|73 Savoie|74 Haute-Savoie|75 Paris|76 Seine-Maritime|77 Seine-et-Marne|78 Yvelines|79 Deux-Sèvres|80 Somme|81 Tarn|82 Tarn-et-Garonne|83 Var|84 Vaucluse|85 Vendée|86 Vienne|87 Haute-Vienne|88 Vosges|89 Yonne|90 Territoire de Belfort|91 Essonne|92 Hauts-de-Seine|93 Seine-Saint-Denis|94 Val-de-Marne|95 Val-d’Oise|971 Guadeloupe|972 Martinique|973 Guyane|974 La Réunion|976 Mayotte'
+  )
+    .split('|')
+    .map((d) => [d.slice(0, d.indexOf(' ')), d.slice(d.indexOf(' ') + 1)]),
+);

@@ -43,7 +43,7 @@ import { BUILDINGS } from '../config/buildings';
 import * as A from '../sim/actions';
 import type { Shipment } from '../game';
 import type { EggType, GameState, Order } from '../sim/types';
-import { Btn, Icon, n1, useGame } from './common';
+import { Btn, Icon, NumField, n1, useGame } from './common';
 import { HistoryChart } from './Charts';
 import { OrderShipping, StockEggs } from './Shipping';
 import { DealersTab, ParcelLocked, PetShopTab, ShopLocked } from './PetShop';
@@ -770,16 +770,7 @@ function AutoTab() {
       </label>
       <div class="auto-row">
         <span>Garder au maximum</span>
-        <input
-          type="number"
-          min={0}
-          max={100000}
-          value={s.settings.autoWholesaleThreshold}
-          onChange={(e) => {
-            s.settings.autoWholesaleThreshold = Math.max(0, Number((e.target as HTMLInputElement).value) || 0);
-            game.changed();
-          }}
-        />
+        <NumField label="Œufs à garder en stock" max={100000} value={s.settings.autoWholesaleThreshold} set={(n) => (s.settings.autoWholesaleThreshold = n)} />
         <span>œufs en stock (les plus anciens partent en premier, vérifié chaque heure).</span>
       </div>
       <p class="hint">Conseil : gardez assez d’œufs pour l’étal, vos commandes et vos contrats.</p>

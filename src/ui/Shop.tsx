@@ -19,7 +19,7 @@ import { buyDog, checkBuyDog } from '../sim/dog';
 import { birdPortrait, coinsThumb, duoThumb, eggPortrait, flockScene, ledgerThumb, lookOf, shopfrontThumb, truckThumb } from '../render/pageThumbs';
 import { buildingThumb, dogThumb, parcelThumb, robotThumb, sackThumb, waterThumb } from '../render/thumbs';
 import type { BreedId, BuildingType, GameState } from '../sim/types';
-import { Btn, Icon, useGame } from './common';
+import { Btn, Icon, NumField, useGame } from './common';
 import { Fig, Figs, Page, Pic, euros, int, rate, type PageTab } from './Page';
 import { TeamBody } from './Team';
 import { BreedStars } from './Show';
@@ -623,17 +623,7 @@ function GrainTab() {
       <div class="sh-autos">
         <AutoRow on={s.settings.autoGrain} locked={lvl < UNLOCKS.autoGrain ? UNLOCKS.autoGrain : 0} title="Commander le grain" onToggle={(v) => (s.settings.autoGrain = v)}>
           Sous{' '}
-          <input
-            type="number"
-            min={0}
-            max={2000}
-            aria-label="Seuil de rations"
-            value={s.settings.autoGrainThreshold}
-            onChange={(e) => {
-              s.settings.autoGrainThreshold = Math.max(0, Math.min(2000, Number((e.target as HTMLInputElement).value) || 0));
-              game.changed();
-            }}
-          />{' '}
+          <NumField label="Seuil de rations" max={2000} value={s.settings.autoGrainThreshold} set={(n) => (s.settings.autoGrainThreshold = n)} />{' '}
           rations, un{' '}
           <select
             aria-label="Sac à commander"
@@ -652,17 +642,7 @@ function GrainTab() {
         </AutoRow>
         <AutoRow on={s.settings.autoWater} locked={lvl < WATER.autoUnlock ? WATER.autoUnlock : 0} title="Raccorder la cuve au réseau d’eau" onToggle={(v) => (s.settings.autoWater = v)}>
           La remplir sous{' '}
-          <input
-            type="number"
-            min={0}
-            max={100}
-            aria-label="Seuil de la cuve, en pour cent"
-            value={s.settings.autoWaterThreshold}
-            onChange={(e) => {
-              s.settings.autoWaterThreshold = Math.max(0, Math.min(100, Number((e.target as HTMLInputElement).value) || 0));
-              game.changed();
-            }}
-          />{' '}
+          <NumField label="Seuil de la cuve, en pour cent" max={100} value={s.settings.autoWaterThreshold} set={(n) => (s.settings.autoWaterThreshold = n)} />{' '}
           % de sa capacité
         </AutoRow>
       </div>

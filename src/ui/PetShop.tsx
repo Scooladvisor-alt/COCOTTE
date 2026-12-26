@@ -1,5 +1,4 @@
 // La vente de poules pondeuses (poules et oies en vente, au prix qu'on veut) et les commandes des revendeurs.
-import { useState } from 'preact/hooks';
 import { BIRD_ORDERS, BREEDING, HOUR, PETSHOP, TIME } from '../config/balance';
 import { BREEDS, BREED_ORDER, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS } from '../config/buildings';
@@ -52,7 +51,7 @@ import { hasRole } from '../sim/workers';
 import type { BreedId, BirdOrder } from '../sim/types';
 import { buildingThumb } from '../render/thumbs';
 import { birdPortrait, coinsThumb } from '../render/pageThumbs';
-import { Btn, Icon, useGame } from './common';
+import { Btn, Icon, NumField, useGame } from './common';
 import { BirdPic, Fig, Figs, Slider, euros, int } from './Page';
 
 function speedOf(p: number) {
@@ -135,29 +134,10 @@ function OpenCard() {
 
 /** Combien de volailles le vendeur laisse à la ferme. */
 function KeepField({ label, value, set }: { label: string; value: number; set: (n: number) => void }) {
-  // (le temps de la saisie, le champ garde ce qu'on tape, même vide : la partie continue de tourner derrière)
-  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label class="seller-keep">
       <span>{label}</span>
-      <input
-        type="number"
-        min={0}
-        step={1}
-        inputMode="numeric"
-        value={draft ?? value}
-        onFocus={(e) => {
-          setDraft(String(value));
-          (e.target as HTMLInputElement).select();
-        }}
-        onBlur={() => setDraft(null)}
-        onInput={(e) => {
-          const text = (e.target as HTMLInputElement).value;
-          setDraft(text);
-          const v = Number(text);
-          if (text !== '' && Number.isFinite(v)) set(v);
-        }}
-      />
+      <NumField value={value} set={set} />
     </label>
   );
 }

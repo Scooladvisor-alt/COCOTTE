@@ -1,5 +1,5 @@
 import { createContext, type ComponentChildren } from 'preact';
-import { useContext, useEffect, useReducer } from 'preact/hooks';
+import { useContext, useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { EGG_TYPES } from '../config/balance';
 import type { Game } from '../game';
 import type { EggType, WorkerRole } from '../sim/types';
@@ -56,6 +56,46 @@ export function Btn(props: {
     >
       {props.children}
     </button>
+  );
+}
+
+/**
+ * Une case où l'on tape un nombre entier. Le temps de la saisie, elle garde ce qu'on tape, même vide : la
+ * partie tourne derrière et redessine la page plusieurs fois par seconde. Le nombre n'est retenu qu'en
+ * quittant la case (ou avec Entrée) : en tapant « 500 », la ferme ne passe jamais par « 5 ».
+ */
+export function NumField({ value, set, min = 0, max = Infinity, label }: { value: number; set: (n: number) => void; min?: number; max?: number; label?: string }) {
+  const game = useGame();
+  const [typed, setTyped] = useState<string | null>(null);
+  const keep = () => {
+    const n = typed === null || typed.trim() === '' ? NaN : Math.round(Number(typed));
+    if (!Number.isFinite(n)) return;
+    const v = Math.max(min, Math.min(max, n));
+    if (v === value) return;
+    set(v);
+    game.changed();
+  };
+  // (page refermée sans avoir quitté la case : le nombre tapé compte aussi)
+  const last = useRef(keep);
+  last.current = keep;
+  useEffect(() => () => last.current(), []);
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      step={1}
+      min={min}
+      max={Number.isFinite(max) ? max : undefined}
+      aria-label={label}
+      value={typed ?? value}
+      onFocus={(e) => (e.target as HTMLInputElement).select()}
+      onInput={(e) => setTyped((e.target as HTMLInputElement).value)}
+      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      onBlur={() => {
+        keep();
+        setTyped(null);
+      }}
+    />
   );
 }
 

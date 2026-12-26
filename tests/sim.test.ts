@@ -9,7 +9,7 @@ import { BUILDINGS, BUILD_ORDER, COOP_SCALE, FOREST_TRUNKS, GROWTH_MAX, HALL_ALL
 import { BACKUP_KEY, PREVIOUS_KEY, SAVE_KEY, deleteSave, deserialize, keepPrevious, loadGame, loadPrevious, saveGame, serialize, swapPrevious, type Storage } from '../src/save/save';
 import * as A from '../src/sim/actions';
 import { canPlace } from '../src/sim/buildings';
-import { boostOn, boostReady, boostTime, chosenSpeed, gameSpeed } from '../src/sim/boost';
+import { boostOn, boostReady, boostTime, chosenSpeed, cruiseSpeed, gameSpeed, turboOn } from '../src/sim/boost';
 import { makeBuilding } from '../src/sim/state';
 import { wildPlants } from '../src/sim/wild';
 import { nearestTree } from '../src/sim/perks';
@@ -103,7 +103,7 @@ import { buyRobot, dockOf, dockSpots, nextUpgradePrice, sellRobot, upgradeRobot 
 import { farmStats } from '../src/online/farms';
 import { crowdedChicks, dadCount, eggHatchIn, fertileStock, fertility, fertilize, incubatable, incubateAll, loadIncubator, nurseryRoom } from '../src/sim/breeding';
 import { ageFactor, baseLaying, createHen, eggsPerDayOf, henValue, productivity, refreshVitals, slotSpots, wellbeingTarget } from '../src/sim/hens';
-import { BOOST, COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT } from '../src/config/balance';
+import { BOOST, COMPOST, MARKETS, NATURE, PREDATORS, RARE, ROBOT, TURBO } from '../src/config/balance';
 import { CRESTS, crestOf } from '../src/config/crests';
 import { decoPrestige, parcelPerks, shelteredByTree } from '../src/sim/perks';
 import { inherit, shopGenes } from '../src/sim/genetics';
@@ -6299,14 +6299,16 @@ describe('Temps et publicité', () => {
     const s = createNewGame(991);
     const m = s.money;
     const t0 = 1_000_000_000_000;
-    expect(A.rewardAd(s, t0).ok).toBe(true);
+    expect(A.rewardAd(s, 'money', t0).ok).toBe(true);
     expect(s.money - m).toBe(100000);
-    expect(A.rewardAd(s, t0 + 60_000).ok).toBe(false);
+    expect(A.rewardAd(s, 'money', t0 + 60_000).ok).toBe(false);
     expect(s.money - m).toBe(100000);
     expect(A.adCooldownLeft(s, t0 + 60_000)).toBe(60_000);
-    expect(A.rewardAd(s, t0 + 121_000).ok).toBe(true);
+    expect(A.rewardAd(s, 'money', t0 + 121_000).ok).toBe(true);
     expect(s.money - m).toBe(200000);
     expect(deserialize(serialize(s))!.lastAdAt).toBe(t0 + 121_000);
+    // horloge de l'appareil reculée d'un an : le délai ne s'allonge pas pour autant
+    expect(A.adCooldownLeft(s, t0 - 31_536_000_000)).toBe(120_000);
   });
 });
 
@@ -6883,6 +6885,92 @@ describe('Temps ×2 offert', () => {
     expect(old.boost).toEqual({ left: 0, wait: 0, on: false });
     advanceRealtime(old, 1);
     expect(old.boost.left).toBe(BOOST.seconds);
+  });
+});
+
+describe('Temps ×3 contre une publicité', () => {
+  const T0 = 1_000_000_000_000;
+  const farm = (seed: number) => {
+    const s = newFarm(seed);
+    morning(s);
+    s.tutorial.done = true;
+    s.clock.speed = 1;
+    s.settings.predators = false;
+    s.boost = { left: BOOST.seconds, wait: 0, on: false };
+    return s;
+  };
+
+  it('sans publicité, pas de ×3 ; avec, cinq minutes à vitesse triple, lancées aussitôt', () => {
+    const s = farm(1201);
+    A.setSpeed(s, 3);
+    expect(chosenSpeed(s)).toBe(1);
+    const m = s.money;
+    expect(A.rewardAd(s, 'turbo', T0).ok).toBe(true);
+    expect(s.money).toBe(m);
+    expect(s.turbo.left).toBe(300);
+    expect(gameSpeed(s)).toBe(3);
+    const t0 = s.clock.t;
+    advanceRealtime(s, 100);
+    expect(s.clock.t - t0).toBeCloseTo(300, 0);
+    expect(s.turbo.left).toBeCloseTo(200, 5);
+    // il s'arrête pile à la fin : 200 s triplées, puis 20 s normales
+    drainEvents(s);
+    for (let i = 0; i < 4; i++) advanceRealtime(s, 55);
+    expect(s.clock.t - t0).toBeCloseTo(300 + 600 + 20, 0);
+    expect(chosenSpeed(s)).toBe(1);
+    expect(drainEvents(s).filter((e) => e.kind === 'turboOver')).toHaveLength(1);
+    // le ×2 offert n'a pas bougé
+    expect(s.boost.left).toBe(BOOST.seconds);
+  });
+
+  it('il se coupe, se reprend et laisse la place au ×2 : chacun ne s’use que quand il est allumé', () => {
+    const s = farm(1202);
+    A.rewardAd(s, 'turbo', T0);
+    advanceRealtime(s, 30);
+    A.setSpeed(s, 1);
+    advanceRealtime(s, 60);
+    expect(s.turbo.left).toBeCloseTo(270, 5);
+    A.setSpeed(s, 2);
+    expect([boostOn(s), turboOn(s)]).toEqual([true, false]);
+    advanceRealtime(s, 10);
+    expect(s.boost.left).toBeCloseTo(BOOST.seconds - 10, 5);
+    expect(s.turbo.left).toBeCloseTo(270, 5);
+    A.setSpeed(s, 3);
+    expect([boostOn(s), turboOn(s)]).toEqual([false, true]);
+    // en pause, rien ne s'use, et la partie reprend en ×3
+    A.setSpeed(s, 0);
+    advanceRealtime(s, 60);
+    expect(s.turbo.left).toBeCloseTo(270, 5);
+    expect([chosenSpeed(s), cruiseSpeed(s)]).toEqual([0, 3]);
+  });
+
+  it('il attend la fin d’une attaque, et le prochain ×2 continue d’approcher pendant qu’il tourne', () => {
+    const s = farm(1203);
+    A.rewardAd(s, 'turbo', T0);
+    s.predators.push({ id: 1 } as never);
+    expect(boostTime(s, 5)).toBe(5);
+    expect(s.turbo.left).toBe(300);
+    s.predators = [];
+    s.boost = { left: 0, wait: 100, on: false };
+    expect(boostTime(s, 5)).toBe(15);
+    expect(s.boost.wait).toBe(95);
+  });
+
+  it('il est enregistré, jamais plus de dix minutes ; une ancienne partie n’en a pas', () => {
+    const s = farm(1204);
+    A.rewardAd(s, 'turbo', T0);
+    advanceRealtime(s, 10);
+    const back = deserialize(serialize(s))!;
+    expect(back.turbo.left).toBeCloseTo(290, 5);
+    expect(turboOn(back)).toBe(true);
+    // une publicité regardée est toujours payée, même s'il en restait
+    A.rewardAd(s, 'turbo', T0 + 200_000);
+    expect(s.turbo.left).toBeCloseTo(590, 5);
+    A.rewardAd(s, 'turbo', T0 + 400_000);
+    expect(s.turbo.left).toBe(TURBO.max);
+    const raw = JSON.parse(serialize(s));
+    delete raw.turbo;
+    expect(deserialize(JSON.stringify(raw))!.turbo).toEqual({ left: 0, on: false });
   });
 });
 

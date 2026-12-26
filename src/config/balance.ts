@@ -38,6 +38,8 @@ export const BOOST = {
   /** Attente avant le suivant. */
   wait: [480, 720] as [number, number],
 };
+/** Le temps ×3, contre une publicité regardée jusqu'au bout : cinq minutes (dix au plus en réserve). */
+export const TURBO = { speed: 3, seconds: 300, max: 600 };
 export const HOUR = TIME.DAY / 24;
 /** Secondes de jour (hors nuit) par journée — base du rythme de ponte. */
 export const DAYTIME_SECONDS = (TIME.NIGHT_START - TIME.NIGHT_END) * HOUR;
@@ -990,7 +992,7 @@ export function notaryFee(owned: number): number {
 /** Ce que coûte vraiment la prochaine parcelle : le terrain et le notaire. */
 export const parcelCost = (owned: number) => parcelPrice(owned) + notaryFee(owned);
 
-/** Publicité récompensée (boutique) : 1 000 €, au plus une toutes les deux minutes. */
+/** Publicité récompensée : cinq minutes en ×3 (voir TURBO) ou, à la Boutique, 1 000 €. Au plus une toutes les deux minutes. */
 export const AD_REWARD = { amount: 100000, cooldownMs: 2 * 60 * 1000 };
 
 /** Cours réels (or, change, Euribor), téléchargés au lancement du jeu puis toutes les 30 minutes. */

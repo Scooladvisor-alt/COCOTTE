@@ -717,6 +717,40 @@ p.nt-text {
   font-size: 19px;
   font-weight: 600;
 }
+/* refuser : un second bouton, discret mais facile à toucher */
+.announce > .btn:has(+ .an-later) {
+  margin-bottom: 4px;
+}
+.an-later {
+  flex: none;
+  min-height: 44px;
+  margin: 0 26px 14px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text2);
+  cursor: pointer;
+}
+.an-later:hover {
+  color: var(--ink);
+}
+/* une publicité au choix : le chrono et son ×3 */
+.an-ad .an-art img {
+  height: 142px;
+}
+.an-ad .an-art b {
+  align-self: center;
+  font-family: var(--figure);
+  font-size: 76px;
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 10px #d2451a;
+  paint-order: stroke fill;
+  animation: an-up 0.6s 0.2s cubic-bezier(0.25, 1.4, 0.45, 1) backwards;
+}
 /* nouveau niveau : le chiffre dans l'étoile */
 .an-level .an-art img {
   height: 142px;

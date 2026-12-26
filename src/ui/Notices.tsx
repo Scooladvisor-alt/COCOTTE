@@ -320,7 +320,31 @@ export function GreetingsCard() {
  * Une grande nouvelle (niveau, concours, retour après une absence) : le ciel et les collines, ce qui
  * se dresse dessus, un titre, le contenu, un gros bouton pour reprendre.
  */
-export function Announce({ kind, art, rays, title, sub, action, onClose, children }: { kind: string; art: ComponentChildren; rays?: boolean; title: string; sub?: ComponentChildren; action: string; onClose: () => void; children?: ComponentChildren }) {
+export function Announce({
+  kind,
+  art,
+  rays,
+  title,
+  sub,
+  action,
+  waiting,
+  later,
+  onClose,
+  children,
+}: {
+  kind: string;
+  art: ComponentChildren;
+  rays?: boolean;
+  title: string;
+  sub?: ComponentChildren;
+  action: string;
+  /** Le gros bouton patiente (éteint). */
+  waiting?: boolean;
+  /** Un second bouton, discret, pour refuser. */
+  later?: { label: string; onClick: () => void };
+  onClose: () => void;
+  children?: ComponentChildren;
+}) {
   const game = useGame();
   return (
     <div class="modal-wrap">
@@ -337,9 +361,14 @@ export function Announce({ kind, art, rays, title, sub, action, onClose, childre
           {sub && <p class="an-sub">{sub}</p>}
           {children}
         </div>
-        <Btn kind="primary" block onClick={onClose}>
+        <Btn kind="primary" block disabled={waiting} onClick={onClose}>
           {action}
         </Btn>
+        {later && (
+          <button type="button" class="an-later" onClick={later.onClick}>
+            {later.label}
+          </button>
+        )}
       </section>
     </div>
   );

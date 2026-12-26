@@ -2259,11 +2259,41 @@
     height: 28px;
     padding: 0;
   }
+  /* (avec le ×3 : pause et marche, puis ×2 et ×3) */
+  .hud:has(> .page-wrap) .speeds:has(.turbo) {
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .hud:has(> .page-wrap) .speeds:has(.turbo) .fast b {
+    font-size: 13px;
+  }
+  .hud:has(> .page-wrap) .speeds:has(.turbo) .fast:is(.gold, .turbo) b {
+    transform: translate(-3px, -5px);
+  }
+  .hud:has(> .page-wrap) .speeds:has(.turbo) .fast small {
+    right: 3px;
+    bottom: 3px;
+    font-size: 8.5px;
+  }
   .hud:has(> .page-wrap) .clock .skip-night {
     justify-content: center;
     width: 100%;
     margin: 0;
     padding: 6px;
+  }
+  /* (la nuit, avec le ×3 : trois rangées de boutons, qui ne doivent pas toucher le menu) */
+  .hud:has(> .page-wrap) .clock:has(.turbo):has(.skip-night) {
+    gap: 4px;
+    padding: 6px 5px 5px;
+  }
+  .hud:has(> .page-wrap) .clock:has(.turbo):has(.skip-night) .speeds button {
+    height: 24px;
+  }
+  .hud:has(> .page-wrap) .clock:has(.turbo):has(.skip-night) .skip-night {
+    padding: 3px;
+  }
+  .hud:has(> .page-wrap) .clock:has(.turbo):has(.skip-night) .fast small {
+    bottom: 1px;
   }
 }
 

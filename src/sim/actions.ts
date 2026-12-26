@@ -1,6 +1,6 @@
 // Toutes les commandes du joueur. Chaque action valide ses préconditions AVANT de
 // modifier l'état : une action refusée ne laisse aucune trace (ni argent, ni objet).
-import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY, GRAIN_BINS, GRID_W, GRID_Z0, GRID_Z1, HEN_PACKS, GRAIN_SACKS, GRASS, HEALTH, PARCELS, REPUTATION, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, parcelPrice, sackPrice, waterPrice } from '../config/balance';
+import { AD_REWARD, AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COSTS, DELIVERY, GRAIN_BINS, GRID_W, GRID_Z0, GRID_Z1, HEN_PACKS, GRAIN_SACKS, GRASS, HEALTH, PARCELS, REPUTATION, WATER_PACKS, WATER_TANKS, WORLD, clamp, notaryFee, parcelCost, parcelPrice, sackPrice, waterPrice } from '../config/balance';
 import { grainCapacity, takeGrain, takeWater, waterCapacity } from './stocks';
 import { BREEDS, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS, sizeOf, standLayout } from '../config/buildings';
@@ -8,6 +8,7 @@ import { buildingCenter, emit, invalidateLayout, isOwnedCell, isShelter, isWalka
 import { arriveAt, birdSeed, deliverySkin, landing, parkWave, pipeSpot, scheduleTruck, syncWaveLeave } from './deliveries';
 import { addXp, breedUnlocked, earn, farmLevel, fmtMoney, levelReached, maxParcelsOf, spend } from './economy';
 import { canPlace, cleaningCost, countOfType } from './buildings';
+import { grantTurbo } from './boost';
 import { collectEggs, collectNest, isTreasure } from './eggs';
 import { reseedParcel } from './grass';
 import { adoptChicks, createHen, henValue, recallHen, releaseChicks, resetHenAfterLayout } from './hens';
@@ -18,7 +19,7 @@ import { keepAtFarm, petKeep, petKeepGeese } from './petshop';
 import { adultCount, buildingsOf, coopFor, coopOccupancy, getBuilding, getHen, landCapacity, lvl, shelterType, storageFree } from './queries';
 import { makeBuilding } from './state';
 import { wildPlants } from './wild';
-import type { ActionResult, BreedId, Building, BuildingType, GameState, Hen } from './types';
+import type { ActionResult, AdReward, BreedId, Building, BuildingType, GameState, Hen } from './types';
 
 const fail = (reason: string): ActionResult => ({ ok: false, reason });
 const OK: ActionResult = { ok: true };
@@ -940,13 +941,15 @@ export { notaryFee, parcelCost, parcelPrice, PARCELS };
 // ------------------------------------------------------------ Personnel ----
 /** Temps (ms) avant de pouvoir regarder une autre publicité récompensée. */
 export function adCooldownLeft(s: GameState, now = Date.now()) {
-  return Math.max(0, (s.lastAdAt ?? 0) + AD_REWARD.cooldownMs - now);
+  // (l'horloge de l'appareil a pu être reculée : jamais plus que le délai)
+  return clamp((s.lastAdAt ?? 0) + AD_REWARD.cooldownMs - now, 0, AD_REWARD.cooldownMs);
 }
-/** Publicité regardée jusqu'au bout : 1 000 € dans la caisse. */
-export function rewardAd(s: GameState, now = Date.now()): ActionResult {
+/** Publicité regardée jusqu'au bout : cinq minutes en ×3, ou 1 000 € dans la caisse. */
+export function rewardAd(s: GameState, reward: AdReward, now = Date.now()): ActionResult {
   if (adCooldownLeft(s, now) > 0) return fail('Une seule publicité toutes les deux minutes');
   s.lastAdAt = now;
-  earn(s, AD_REWARD.amount, 'primes', 'Publicité regardée');
+  if (reward === 'turbo') grantTurbo(s);
+  else earn(s, AD_REWARD.amount, 'primes', 'Publicité regardée');
   return OK;
 }
 

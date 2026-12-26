@@ -1,6 +1,6 @@
 // Sauvegarde locale robuste : double emplacement (principal + secours), versionnage,
 // et assainissement complet des données lues (valeurs manquantes, corrompues ou obsolètes).
-import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, SAVE_VERSION, TIME, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
+import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, SAVE_VERSION, TIME, TURBO, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
 import { BREEDS, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS } from '../config/buildings';
 import { MISSIONS } from '../config/missions';
@@ -759,7 +759,10 @@ export function sanitize(input: unknown): GameState | null {
   // que l'on puisse le couper était forcément en marche)
   const boost = obj(raw.boost);
   const left = num(boost.left, 0, 0, BOOST.seconds);
-  s.boost = { left, wait: num(boost.wait, 0, 0, BOOST.wait[1]), on: left > 0 && bool(boost.on, true) };
+  const turbo = obj(raw.turbo);
+  const triple = num(turbo.left, 0, 0, TURBO.max);
+  s.turbo = { left: triple, on: triple > 0 && bool(turbo.on, false) };
+  s.boost = { left, wait: num(boost.wait, 0, 0, BOOST.wait[1]), on: !s.turbo.on && left > 0 && bool(boost.on, true) };
   const set = obj(raw.settings);
   s.settings = {
     sound: bool(set.sound, true),

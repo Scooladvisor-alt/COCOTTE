@@ -1,5 +1,5 @@
 // Contrôleur : boucle de jeu, entrées, évènements → effets, sauvegarde automatique.
-import { AUTOSAVE_SECONDS, BOOST, EGG_TYPES, FRESHNESS, LEVELS, PREDATORS, TIME } from './config/balance';
+import { AD_REWARD, AUTOSAVE_SECONDS, BOOST, EGG_TYPES, FRESHNESS, LEVELS, PREDATORS, TIME, TURBO } from './config/balance';
 import { BREEDS } from './config/breeds';
 import { BUILDINGS, COOP_SCALE, STORAGE_SCALE, sizeOf, standLayout } from './config/buildings';
 import { sound } from './audio/sound';
@@ -21,16 +21,16 @@ import { JOB_LABELS } from './sim/workers';
 import { PREDATOR_INFO, livePredators, setPredatorsQuiet, shootPredator } from './sim/predators';
 import { getBuilding, lvl, storageCapacity, storedCount } from './sim/queries';
 import { acceptOrder, canDeliver, deliverOrder } from './sim/market';
-import { boostOn, chosenSpeed } from './sim/boost';
+import { cruiseSpeed } from './sim/boost';
 import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
-import { REWARDED_ADS, loadAds, showRewardedAd } from './ads';
+import { REWARDED_ADS, loadAds, requestAd, tellAdSound, watchConsent, type AdRequest } from './ads';
 import { startMarketWatch } from './markets';
 import { henOfNotice } from './ui/notice';
 import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
-import type { ActionResult, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
+import type { ActionResult, AdReward, BuildingType, EggType, GameEvent, GameState, NotifyAction, ShowResult, Subject } from './sim/types';
 
 export type Selection =
   | { kind: 'hen'; id: number }
@@ -176,6 +176,7 @@ export class Game {
     return () => this.listeners.delete(fn);
   }
   changed() {
+    tellAdSound(this.state.settings.sound);
     for (const l of this.listeners) l();
   }
 
@@ -333,7 +334,8 @@ export class Game {
       this.goHome(true);
     }
     this.started = true;
-    loadAds();
+    loadAds(this.state.settings.sound);
+    watchConsent(() => this.changed());
     // vrais cours de l'or et de l'Euribor (le jeu tourne aussi sans réseau, sur les derniers connus)
     if (!this.marketWatch) this.marketWatch = startMarketWatch(() => this.changed());
     // demande au navigateur de ne pas effacer la sauvegarde pour faire de la place
@@ -380,7 +382,7 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (!this.started) return this.landingFrame(dt);
-    const modal = this.levelUp !== null || this.offline !== null || this.showResult !== null;
+    const modal = this.levelUp !== null || this.offline !== null || this.showResult !== null || this.ad !== null;
     if (this.started && !modal && !this.skipping) {
       // images au compte-gouttes (fenêtre recouverte, onglet ralenti par le navigateur) :
       // on rattrape tout le temps réel écoulé au lieu de le perdre
@@ -483,6 +485,7 @@ export class Game {
       visited.clock.speed = 1;
       visited.tutorial.done = true;
       visited.boost = { left: 0, wait: Infinity, on: false };
+      visited.turbo = { left: 0, on: false };
       // (une ancienne partie vient d'être remise à jour : ses messages ne regardent pas le visiteur)
       drainEvents(visited);
       if (!this.visiting) {
@@ -648,6 +651,9 @@ export class Game {
           sound.play('level');
         } else this.toast('Votre temps ×2 est écoulé, retour à la vitesse normale. Le prochain sera offert dans une dizaine de minutes.', 'info', 'boost');
         break;
+      case 'turboOver':
+        this.toast('Vos cinq minutes en ×3 sont écoulées, retour à la vitesse normale.', 'info', 'boost');
+        break;
       case 'money':
         R.labels.float(e.x, 1, e.z, `+${fmtMoney(e.amount)}`, 'money');
         sound.play('coin');
@@ -707,7 +713,8 @@ export class Game {
         sound.play(e.species === 'hawk' ? 'screech' : 'alarm');
         if (e.species !== 'hawk') sound.play('squawk');
         // le joueur doit pouvoir réagir : on repasse en vitesse normale
-        if (this.state.settings.predatorSlowdown && boostOn(this.state) && !this.visiting) this.toast('Attaque ! Le temps repasse en vitesse normale, votre ×2 attend la fin de l’attaque.', 'warn', 'boost');
+        if (this.state.settings.predatorSlowdown && cruiseSpeed(this.state) > 1 && !this.visiting)
+          this.toast(`Attaque ! Le temps repasse en vitesse normale, votre ×${cruiseSpeed(this.state)} attend la fin de l’attaque.`, 'warn', 'boost');
         break;
       }
       case 'shot': {
@@ -1273,17 +1280,19 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (!this.started) return;
-      if (this.visiting && e.key !== 'Escape') return;
+      if ((this.visiting || this.ad) && e.key !== 'Escape') return;
       if (e.key === 'Escape') {
-        if (this.placing) this.cancelPlacing();
+        if (this.ad) this.closeAd();
+        else if (this.placing) this.cancelPlacing();
         else if (this.panel) this.openPanel(null);
         else this.select(null);
       } else if (e.key === ' ') {
         e.preventDefault();
         // (reprendre après une pause : à la vitesse d'avant)
-        this.setSpeed(this.state.clock.speed ? 0 : boostOn(this.state) ? BOOST.speed : 1);
+        this.setSpeed(this.state.clock.speed ? 0 : cruiseSpeed(this.state));
       } else if (e.key === '1') this.setSpeed(1);
       else if (e.key === '2') this.setSpeed(BOOST.speed);
+      else if (e.key === '3') this.setSpeed(TURBO.speed);
       else if (e.key.toLowerCase() === 'b') this.openPanel('shop');
       else if (e.key.toLowerCase() === 'v') this.openPanel('market');
       else if (e.key.toLowerCase() === 'r') {
@@ -1294,41 +1303,70 @@ export class Game {
     });
   }
 
-  /** Publicité récompensée en cours (le bouton patiente). */
-  adBusy = false;
+  /**
+   * Fiche « regarder une publicité » ouverte : la récompense proposée, et où en est la publicité
+   * (on la demande à Google, elle attend le clic du joueur, elle se joue, ou il n'y en a pas).
+   */
+  ad: { reward: AdReward; phase: 'wait' | 'ready' | 'playing' | 'none' } | null = null;
+  private adRequest: AdRequest | null = null;
 
-  /** La boutique propose 1 000 € contre une publicité regardée jusqu'au bout. */
-  watchAd() {
-    if (!REWARDED_ADS || this.adBusy) return;
+  /** Propose une publicité contre cinq minutes en ×3 ou 1 000 € : le joueur décide sur la fiche. */
+  offerAd(reward: AdReward) {
+    if (!REWARDED_ADS || this.ad || this.visiting) return;
     const wait = A.adCooldownLeft(this.state);
-    if (wait > 0) return this.toast(`Prochaine publicité dans ${Math.ceil(wait / 1000)} s.`, 'info');
-    this.adBusy = true;
-    this.changed();
-    const speed = chosenSpeed(this.state);
-    const musicOn = music.enabled;
-    const soundOn = sound.enabled;
-    showRewardedAd({
-      // pendant la publicité : jeu en pause, son coupé
-      pause: () => {
-        A.setSpeed(this.state, 0);
+    if (wait > 0) return this.toast(`Prochaine publicité possible dans ${Math.ceil(wait / 1000)} secondes.`, 'info', reward === 'turbo' ? 'boost' : 'money');
+    const ad = (this.ad = { reward, phase: 'wait' as NonNullable<Game['ad']>['phase'] });
+    this.adRequest = requestAd(reward === 'turbo' ? 'vitesse-x3' : 'boutique-1000', {
+      onReady: () => {
+        ad.phase = 'ready';
+        this.changed();
+      },
+      onNone: () => {
+        ad.phase = 'none';
+        this.changed();
+      },
+      // pendant la publicité : la ferme s'arrête (voir frame) et se tait
+      onStart: () => {
+        ad.phase = 'playing';
         music.setEnabled(false);
         sound.enabled = false;
-      },
-      resume: () => {
-        A.setSpeed(this.state, speed);
-        if (musicOn) music.setEnabled(true);
-        sound.enabled = soundOn;
+        this.changed();
       },
       onReward: () => {
-        if (this.act(() => A.rewardAd(this.state), 'coin')) this.toast('Merci ! +1 000 € dans la caisse.', 'good', 'money');
+        const r = A.rewardAd(this.state, reward);
+        // (gagné : enregistré tout de suite, même si l'onglet se ferme sur la publicité)
+        if (r.ok) this.save();
       },
-      onDone: (o) => {
-        this.adBusy = false;
-        if (o === 'dismissed') this.toast('Publicité interrompue : pas de récompense.', 'info');
-        else if (o === 'unavailable') this.toast('Aucune publicité disponible pour le moment. Réessayez plus tard.', 'info');
+      onEnd: (viewed) => {
+        this.ad = this.adRequest = null;
+        this.wall = this.last = performance.now();
+        music.setEnabled(this.state.settings.music);
+        sound.enabled = this.state.settings.sound;
+        if (!viewed) this.toast('Publicité refermée avant la fin : pas de récompense cette fois.', 'info', reward === 'turbo' ? 'boost' : 'money');
+        else if (reward === 'turbo') {
+          sound.play('level');
+          this.toast('C’est parti pour cinq minutes en ×3 ! Le temps ne s’use que quand le ×3 est allumé.', 'good', 'boost');
+        } else {
+          sound.play('coin');
+          this.toast(`+${fmtMoney(AD_REWARD.amount)} dans la caisse de la ferme.`, 'good', 'money');
+        }
         this.changed();
       },
     });
+    this.changed();
+  }
+
+  /** Clic sur « Regarder la publicité ». */
+  playAd() {
+    this.adRequest?.show();
+  }
+
+  /** « Non merci » : la fiche se referme, rien n'est lancé. */
+  closeAd() {
+    if (!this.ad || this.ad.phase === 'playing') return;
+    this.adRequest?.cancel();
+    this.ad = this.adRequest = null;
+    this.changed();
   }
 
   setSpeed(v: number) {
@@ -1340,6 +1378,8 @@ export class Game {
       this.toast(s.tutorial.done ? `Plus de temps ×2 pour le moment. Le prochain sera offert dans ${min} minute${min > 1 ? 's' : ''} de jeu.` : 'Le temps ×2 vous sera offert après la prise en main.', 'info', 'boost');
       return;
     }
+    // plus de temps ×3 : une publicité en offre cinq minutes, si le joueur le veut
+    if (v === TURBO.speed && s.turbo.left <= 0) return this.offerAd('turbo');
     A.setSpeed(s, v);
     // (l'annonce qui proposait le ×2 n'a plus lieu d'être)
     if (v === BOOST.speed) this.toasts = this.toasts.filter((t) => t.action?.kind !== 'startBoost');

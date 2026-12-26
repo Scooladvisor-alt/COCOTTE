@@ -1,3 +1,4 @@
+import { canReviewConsent, reviewConsent } from '../ads';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ShowPanel } from './Show';
 import { BankPanel } from './Bank';
@@ -286,6 +287,15 @@ function SettingsPanel() {
         protègent les poules endormies. Aucune attaque pendant votre absence.
       </p>
       <OnlineSettings />
+      {canReviewConsent() && (
+        <>
+          <h5>Cookies publicitaires</h5>
+          <p class="hint">Vous pouvez revoir votre choix à tout moment : accepter, refuser ou choisir au détail.</p>
+          <Btn kind="soft" onClick={reviewConsent}>
+            Modifier mon choix
+          </Btn>
+        </>
+      )}
       <h5>Mentions légales et confidentialité</h5>
       <details class="legal">
         <summary>Afficher</summary>

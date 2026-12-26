@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BOOST, GRAIN_SACKS, TIME, sackPrice, waterPrice } from '../config/balance';
+import { REWARDED_ADS } from '../ads';
+import { BOOST, GRAIN_SACKS, TIME, TURBO, sackPrice, waterPrice } from '../config/balance';
 import { BREEDS } from '../config/breeds';
 import { ROLES } from '../config/staff';
 import { sound } from '../audio/sound';
@@ -436,22 +437,46 @@ function Journal() {
   );
 }
 
+const minSec = (left: number) => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+
 /** Le bouton ×2, à la suite de pause et vitesse normale : doré tant qu'il reste du temps offert, écrit en tout petit. */
 function FastButton({ on }: { on: boolean }) {
   const game = useGame();
   const s = game.state;
   const left = Math.ceil(s.boost.left);
   const held = on && boostHeld(s);
-  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const title = held
     ? 'Le ×2 attend que les prédateurs soient partis'
     : left > 0
-      ? `Vitesse ×2 (2) : il vous reste ${time}. Le temps ne s’use que quand le ×2 est allumé.`
+      ? `Vitesse ×2 (2) : il vous reste ${minSec(left)}. Le temps ne s’use que quand le ×2 est allumé.`
       : 'Vitesse ×2 (2) : plus de temps pour le moment, le prochain vous sera offert bientôt';
   return (
     <button class={`fast ${left > 0 ? 'gold' : 'empty'} ${on ? 'on' : ''} ${held ? 'held' : ''}`} title={title} onClick={() => game.setSpeed(BOOST.speed)}>
       <b>×{BOOST.speed}</b>
-      {left > 0 && <small>{time}</small>}
+      {left > 0 && <small>{minSec(left)}</small>}
+    </button>
+  );
+}
+
+/**
+ * Le bouton ×3, juste après : cinq minutes contre une publicité, que le joueur choisit de regarder (il est
+ * marqué « Pub » tant qu'il n'en a pas). Absent quand le jeu ne peut pas en proposer.
+ */
+function TurboButton({ on }: { on: boolean }) {
+  const game = useGame();
+  const s = game.state;
+  const left = Math.ceil(s.turbo.left);
+  if (left <= 0 && (!REWARDED_ADS || !s.tutorial.done || game.visiting)) return null;
+  const held = on && boostHeld(s);
+  const title = held
+    ? 'Le ×3 attend que les prédateurs soient partis'
+    : left > 0
+      ? `Vitesse ×3 (3) : il vous reste ${minSec(left)}. Le temps ne s’use que quand le ×3 est allumé.`
+      : 'Vitesse ×3 pendant 5 minutes, contre une publicité (3)';
+  return (
+    <button class={`fast turbo ${left > 0 ? 'full' : 'offer'} ${on ? 'on' : ''} ${held ? 'held' : ''}`} title={title} onClick={() => game.setSpeed(TURBO.speed)}>
+      <b>×{TURBO.speed}</b>
+      <small>{left > 0 ? minSec(left) : 'Pub'}</small>
     </button>
   );
 }
@@ -496,6 +521,7 @@ export function TopRight() {
             </button>
           ))}
           <FastButton on={speed === BOOST.speed} />
+          <TurboButton on={speed === TURBO.speed} />
         </div>
         {canSkipNight(s) && (
           <button class="skip-night" title="Passer directement au matin, 6 h 30 (N)" disabled={game.skipping} onClick={() => game.skipNight()}>

@@ -10,6 +10,7 @@ import { BUILDINGS, BUILD_ORDER, DECO_ORDER } from '../config/buildings';
 import * as A from '../sim/actions';
 import { parcelCenter } from '../sim/core';
 import { countOfType } from '../sim/buildings';
+import { refPrice } from '../sim/market';
 import { breedLockedAt, buyLevel, farmLevel, fmtMoney, levelReached, lockedAt, maxParcelsOf } from '../sim/economy';
 import { adultCount, buildingsOf, coopCapacity, flockCapacity, landCapacity } from '../sim/queries';
 import { fertility } from '../sim/breeding';
@@ -102,14 +103,16 @@ function AdOffer() {
   const game = useGame();
   const wait = A.adCooldownLeft(game.state);
   return (
-    <div class="ad-offer">
-      <span class="ad-ic">🎁</span>
-      <div class="ad-txt">
-        <b>{fmtMoney(AD_REWARD.amount)} offerts</b>
-        <small>Regardez une courte publicité jusqu’au bout : la somme arrive aussitôt dans la caisse.</small>
+    <div class="sh-ad">
+      <span class="sh-adpic">
+        <Pic id="nt:money" of={coinsThumb} />
+      </span>
+      <div>
+        <b>{fmtMoney(AD_REWARD.amount)} pour votre ferme</b>
+        <small>Contre une publicité regardée jusqu’au bout.</small>
       </div>
-      <Btn kind="primary" small disabled={game.adBusy || wait > 0} onClick={() => game.watchAd()}>
-        {game.adBusy ? 'Publicité…' : wait > 0 ? `Dans ${Math.ceil(wait / 1000)} s` : 'Regarder une pub'}
+      <Btn kind="primary" disabled={wait > 0} onClick={() => game.offerAd('money')}>
+        {wait > 0 ? `Dans ${Math.ceil(wait / 1000)} s` : 'Voir l’offre'}
       </Btn>
     </div>
   );
@@ -206,7 +209,7 @@ function HensTab() {
   const pct = (g: boolean) => `${Math.round(fertility(s, g) * 100)} %`;
   return (
     <>
-      {REWARDED_ADS && <AdOffer />}
+      {REWARDED_ADS && s.tutorial.done && <AdOffer />}
       <div class="sh-order">
         <span class="sh-orderpic">
           <Pic id="nt:truck" of={truckThumb} />
@@ -292,6 +295,9 @@ function BreedItem({ id, count, trucks }: { id: BreedId; count: number; trucks: 
       onBuy={() => game.act(() => (one ? A.buyHen(s, id) : A.buyHenPack(s, id, count, trucks)), 'buy')}
       tut={id === 'rousse' ? 'buy-rousse' : undefined}
     >
+      <p class="sh-egg" title={`Prix moyen de ses ${EGG_TYPES[b.egg].many} au marché aujourd’hui ; vous fixez le vôtre dans Vente.`}>
+        Œuf vendu <b>≈ {euros(refPrice(s, b.egg))}</b>
+      </p>
       <BreedStars breed={id} />
     </Item>
   );

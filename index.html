@@ -24,7 +24,7 @@
     <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
-    <!-- Google AdSense : propriété du site (balise meta) et code AdSense. Aucune annonce n'est placée dans la page pour l'instant. -->
+    <!-- Google AdSense : propriété du site (balise meta) et code AdSense (site accepté le 26 décembre 2026). Les publicités récompensées du jeu sont dans src/ads.ts. -->
     <meta name="google-adsense-account" content="ca-pub-7899071085197143" />
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7899071085197143" crossorigin="anonymous"></script>
     <script>
@@ -329,10 +329,25 @@
           <a href="/mentions-legales.html">Mentions légales</a>
           <a href="/cgu.html">Conditions d’utilisation</a>
           <a href="/confidentialite.html">Confidentialité</a>
+          <button type="button" id="cookies-pub" hidden>Cookies publicitaires</button>
         </nav>
         <p>Cocotte, un jeu gratuit d’Antonin Silandre. Votre ferme est enregistrée sur votre appareil et en ligne, sous son nom.</p>
       </footer>
 
+      <script>
+        // message de consentement de Google (Europe) : quand il concerne le visiteur, il peut revenir sur son choix
+        (function () {
+          var fc = (window.googlefc = window.googlefc || {});
+          fc.callbackQueue = fc.callbackQueue || [];
+          fc.callbackQueue.push({
+            CONSENT_API_READY: function () {
+              var b = document.getElementById('cookies-pub');
+              b.hidden = false;
+              b.onclick = function () { fc.callbackQueue.push(function () { fc.showRevocationMessage(); }); };
+            },
+          });
+        })();
+      </script>
       <script>
         // joueur de retour : les boutons reprennent sa ferme, et l'autre lien ouvre une autre ferme
         (function () {

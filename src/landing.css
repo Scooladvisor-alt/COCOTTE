@@ -1199,8 +1199,20 @@ html.anim-on .site .build-pics img + img {
 .site .foot nav a {
   text-decoration: none;
 }
-.site .foot nav a:hover {
+.site .foot nav a:hover,
+.site .foot nav button:hover {
   text-decoration: underline;
+}
+.site .foot nav button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.site .foot nav button[hidden] {
+  display: none;
 }
 
 /* ===================================================================== tablette */

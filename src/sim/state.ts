@@ -119,6 +119,7 @@ export function createNewGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0)
     missionsDone: [],
     tutorial: { step: 0, done: false },
     boost: { left: 0, wait: BOOST.firstWait, on: false },
+    turbo: { left: 0, on: false },
     settings: {
       sound: true,
       music: true,

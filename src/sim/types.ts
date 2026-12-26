@@ -497,6 +497,9 @@ export type Subject =
   | 'greet';
 export type SeasonId = 'printemps' | 'ete' | 'automne' | 'hiver';
 
+/** Ce que rapporte une publicité regardée jusqu'au bout. */
+export type AdReward = 'turbo' | 'money';
+
 export interface NotifyAction {
   kind: 'deliverOrder' | 'startBoost';
   id: number;
@@ -839,6 +842,8 @@ export interface GameState {
   tutorial: { step: number; done: boolean };
   /** Temps ×2 offert : ce qu'il en reste, s'il est en marche, et l'attente avant le prochain une fois épuisé. */
   boost: { left: number; wait: number; on: boolean };
+  /** Temps ×3 gagné en regardant une publicité : ce qu'il en reste, et s'il est en marche. */
+  turbo: { left: number; on: boolean };
   settings: Settings;
   /** Horodatage réel de la dernière sauvegarde (ms). */
   savedAt: number;
@@ -852,6 +857,8 @@ export type GameEvent =
   /** Commande partie chez le client (auto : d'elle-même, dès que le stock a suffi). */
   | { kind: 'orderDelivered'; id: number; client: string; type: EggType; qty: number; amount: number; auto: boolean }
   | { kind: 'boost'; state: 'ready' | 'over' }
+  /** Le temps ×3 est épuisé. */
+  | { kind: 'turboOver' }
   | { kind: 'money'; amount: number; x: number; z: number; label?: string }
   | { kind: 'purchase'; amount: number; label: string }
   | { kind: 'build'; buildingId: number }

@@ -1,15 +1,22 @@
-// Publicités récompensées (Google AdSense, « Ad Placement API » pour les jeux H5) : le joueur
-// choisit de regarder une publicité, et reçoit sa récompense seulement s'il l'a vue jusqu'au bout.
-// Le script n'est chargé qu'une fois, au démarrage ; en développement, Google sert des publicités
-// de test. Bloqué (bloqueur de publicités, pas de réseau), le bouton prévient simplement le joueur.
-
-const CLIENT = 'ca-pub-7899071085197143';
+// Publicités récompensées (Google AdSense, « Ad Placement API » des jeux H5). Le joueur choisit de
+// regarder une publicité, et ne reçoit sa récompense que s'il l'a vue jusqu'au bout. Aucune publicité
+// ne se lance d'elle-même.
+// Déroulé, celui que demande Google : à l'ouverture de la fiche, on demande à Google s'il a une
+// publicité à montrer (`requestAd`) ; s'il en a une, le bouton s'allume (`onReady`) et c'est le clic du
+// joueur qui la lance (`show`). Rien à montrer, script bloqué, pas de réseau : `onNone`.
+// Le script est écrit dans index.html. En développement (vite.config.ts), Google sert de fausses
+// publicités de test.
 
 /**
- * Publicités récompensées désactivées tant que le site n'est pas accepté par AdSense et que l'accès
- * aux annonces pour jeux H5 n'est pas ouvert sur le compte : aucun bouton, aucun appel à l'API.
+ * L'accès aux « annonces pour jeux H5 » est-il ouvert sur le compte AdSense ? Il se demande à part, une
+ * fois le site validé (https://adsense.google.com/start/h5-game-ads-apply/), et Google n'autorise les
+ * publicités récompensées qu'aux comptes qui l'ont reçu. Tant que la réponse n'est pas arrivée, le jeu en
+ * ligne ne montre aucun bouton et n'appelle pas l'API. Réponse positive : passer à `true`, c'est tout.
  */
-export const REWARDED_ADS = false;
+const H5_ADS_GRANTED = false;
+
+/** Publicités récompensées proposées dans le jeu (toujours en développement, avec les fausses publicités de Google). */
+export const REWARDED_ADS = H5_ADS_GRANTED || import.meta.env.DEV;
 
 interface PlacementInfo {
   breakStatus: string;
@@ -17,89 +24,162 @@ interface PlacementInfo {
 interface AdBreakOptions {
   type: 'reward';
   name: string;
-  beforeAd?: () => void;
-  afterAd?: () => void;
-  beforeReward?: (showAdFn: () => void) => void;
-  adDismissed?: () => void;
-  adViewed?: () => void;
-  adBreakDone?: (info: PlacementInfo) => void;
+  beforeAd: () => void;
+  afterAd: () => void;
+  beforeReward: (showAdFn: () => void) => void;
+  adDismissed: () => void;
+  adViewed: () => void;
+  adBreakDone: (info: PlacementInfo) => void;
+}
+interface AdConfigOptions {
+  preloadAdBreaks?: 'on' | 'auto';
+  sound?: 'on' | 'off';
+}
+interface ConsentApi {
+  callbackQueue?: { push(item: Record<string, () => void> | (() => void)): number };
+  showRevocationMessage?: () => void;
 }
 
 declare global {
   interface Window {
-    adsbygoogle?: unknown[];
-    adBreak?: (o: AdBreakOptions) => void;
-    adConfig?: (o: object) => void;
+    adsbygoogle?: { push(o: object): number };
+    googlefc?: ConsentApi;
   }
 }
 
-let loaded = false;
+/** File d'attente de Google : lue par son script dès qu'il est là (les deux fonctions de l'API ne font que ça). */
+const push = (o: AdBreakOptions | AdConfigOptions) => (window.adsbygoogle ??= [] as unknown[] as { push(o: object): number }).push(o);
 
-/**
- * Le script AdSense est écrit en dur dans index.html (le robot de Google doit le trouver dans la
- * page pour valider le site). Ici, seulement un filet de sécurité s'il manquait.
- */
-export function loadAds() {
-  if (!REWARDED_ADS || loaded || typeof document === 'undefined') return;
-  loaded = true;
-  window.adsbygoogle = window.adsbygoogle || [];
-  if (!window.adBreak) {
-    const push = (o: object) => window.adsbygoogle!.push(o);
-    window.adBreak = push as Window['adBreak'];
-    window.adConfig = push;
-  }
-  if (document.querySelector('script[src*="adsbygoogle.js"]')) return;
-  const s = document.createElement('script');
-  s.async = true;
-  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${CLIENT}`;
-  s.crossOrigin = 'anonymous';
-  s.setAttribute('data-ad-frequency-hint', '30s');
-  if (import.meta.env.DEV) s.setAttribute('data-adbreak-test', 'on');
-  document.head.appendChild(s);
+let soundTold: boolean | null = null;
+/** Au lancement du jeu : une publicité est préparée d'avance, pour qu'elle soit prête quand le joueur la demande. */
+export function loadAds(withSound: boolean) {
+  if (!REWARDED_ADS || soundTold !== null) return;
+  soundTold = withSound;
+  push({ preloadAdBreaks: 'on', sound: withSound ? 'on' : 'off' });
+}
+/** Le son du jeu a été coupé ou remis : Google choisit ses publicités en conséquence. */
+export function tellAdSound(withSound: boolean) {
+  if (!REWARDED_ADS || soundTold === null || soundTold === withSound) return;
+  soundTold = withSound;
+  push({ sound: withSound ? 'on' : 'off' });
 }
 
-export type AdOutcome = 'viewed' | 'dismissed' | 'unavailable';
+export interface AdHandlers {
+  /** Une publicité attend : le joueur peut la lancer (voir `show`). */
+  onReady: () => void;
+  /** Aucune publicité à montrer (ou script bloqué). */
+  onNone: () => void;
+  /** Elle s'affiche : jeu en pause, son coupé. */
+  onStart: () => void;
+  /** Regardée jusqu'au bout : la récompense. */
+  onReward: () => void;
+  /** Elle est refermée : le jeu reprend. */
+  onEnd: (viewed: boolean) => void;
+}
+export interface AdRequest {
+  /** Lance la publicité, au clic du joueur. */
+  show: () => void;
+  /** Le joueur a refermé la fiche sans la regarder. */
+  cancel: () => void;
+}
 
-/**
- * Montre une publicité récompensée. `pause`/`resume` encadrent la publicité (jeu et son coupés),
- * `onReward` n'est appelé que si elle a été regardée jusqu'au bout.
- */
-export function showRewardedAd(h: { pause: () => void; resume: () => void; onReward: () => void; onDone: (o: AdOutcome) => void }) {
-  if (!REWARDED_ADS) return h.onDone('unavailable');
-  loadAds();
-  let shown = false;
-  let rewarded = false;
-  let finished = false;
-  const finish = (o: AdOutcome) => {
-    if (finished) return;
-    finished = true;
-    h.onDone(o);
+/** Google n'a pas encore fini de charger : ces réponses méritent d'attendre un peu. */
+const NOT_YET = ['notReady', 'noAdPreloaded', 'timeout', 'other'];
+const TRIES = 4;
+const RETRY_MS = 1500;
+/** Sans nouvelles du script au bout de ce temps, il est bloqué. */
+const SILENCE_MS = 6000;
+
+/** Demande une publicité à Google pour l'emplacement `name`. Tout le reste arrive par les fonctions de `h`. */
+export function requestAd(name: string, h: AdHandlers): AdRequest {
+  let phase: 'wait' | 'ready' | 'asked' | 'playing' | 'closed' = 'wait';
+  let showAd: (() => void) | null = null;
+  let timer = 0;
+  const none = () => {
+    if (phase === 'closed' || phase === 'playing') return;
+    phase = 'closed';
+    window.clearTimeout(timer);
+    h.onNone();
   };
-  try {
-    window.adBreak?.({
+  const watchdog = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(none, SILENCE_MS);
+  };
+  const ask = (tries: number) => {
+    let viewed = false;
+    let ended = false;
+    const end = () => {
+      if (ended || phase !== 'playing') return;
+      ended = true;
+      phase = 'closed';
+      h.onEnd(viewed);
+    };
+    watchdog();
+    push({
       type: 'reward',
-      name: 'boutique-1000',
-      beforeAd: () => {
-        shown = true;
-        h.pause();
+      name,
+      beforeReward: (showAdFn) => {
+        if (phase !== 'wait') return;
+        window.clearTimeout(timer);
+        phase = 'ready';
+        showAd = showAdFn;
+        h.onReady();
       },
-      afterAd: () => h.resume(),
-      beforeReward: (showAdFn) => showAdFn(),
-      adDismissed: () => finish('dismissed'),
+      beforeAd: () => {
+        window.clearTimeout(timer);
+        phase = 'playing';
+        h.onStart();
+      },
+      adDismissed: () => undefined,
       adViewed: () => {
-        rewarded = true;
+        viewed = true;
         h.onReward();
       },
+      afterAd: end,
       adBreakDone: (info) => {
-        if (shown) h.resume();
-        finish(rewarded ? 'viewed' : info.breakStatus === 'dismissed' ? 'dismissed' : 'unavailable');
+        if (phase === 'playing') return end();
+        if (phase === 'closed') return;
+        window.clearTimeout(timer);
+        if (phase === 'wait' && tries > 1 && NOT_YET.includes(info.breakStatus)) timer = window.setTimeout(() => ask(tries - 1), RETRY_MS);
+        else none();
       },
     });
-  } catch {
-    finish('unavailable');
-  }
-  // rien ne vient (script bloqué, pas de publicité à servir) : on n'attend pas indéfiniment
-  window.setTimeout(() => {
-    if (!shown) finish('unavailable');
-  }, 6000);
+  };
+  ask(TRIES);
+  return {
+    show: () => {
+      if (phase !== 'ready' || !showAd) return;
+      phase = 'asked';
+      watchdog();
+      showAd();
+    },
+    cancel: () => {
+      if (phase === 'playing') return;
+      phase = 'closed';
+      window.clearTimeout(timer);
+    },
+  };
+}
+
+// ------------------------------------------------- Consentement européen ----
+// Le message de Google (AdSense › Confidentialité et messages) demande l'accord du visiteur avant tout
+// cookie publicitaire. La loi veut qu'il puisse changer d'avis : Réglages › Cookies publicitaires.
+let consentReady = false;
+/** Prévient quand le message de consentement existe pour ce visiteur (Europe seulement). */
+export function watchConsent(onReady: () => void) {
+  if (typeof window === 'undefined') return;
+  const fc = (window.googlefc ??= {});
+  const queue = (fc.callbackQueue ??= [] as unknown as NonNullable<ConsentApi['callbackQueue']>);
+  queue.push({
+    CONSENT_API_READY: () => {
+      consentReady = true;
+      onReady();
+    },
+  });
+}
+export const canReviewConsent = () => consentReady;
+/** Rouvre le message de consentement. */
+export function reviewConsent() {
+  const fc = window.googlefc;
+  fc?.callbackQueue?.push(() => fc.showRevocationMessage?.());
 }

@@ -6,6 +6,7 @@ import { LeftPanel, TopRight } from './Hud';
 import { Inspector } from './Inspector';
 import { FarmPin } from './FarmPin';
 import { GreetingsCard, Notices } from './Notices';
+import { AdPrompt } from './AdPrompt';
 import { LevelUpModal, NightFall, OfflineModal, PlacementBar, TitleScreen, Tutorial } from './Overlays';
 import { PanelHost } from './Panels';
 import { ShowResultModal } from './Show';
@@ -38,6 +39,7 @@ function Hud() {
       <PanelHost />
       <GreetingsCard />
       <Notices />
+      <AdPrompt />
       <LevelUpModal />
       <OfflineModal />
       <NightFall />

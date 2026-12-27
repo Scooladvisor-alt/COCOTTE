@@ -254,7 +254,7 @@ function SettingsPanel() {
             'Votre ferme n’a pas encore choisi son endroit sur la Terre.'
           )}
         </p>
-        <Btn kind="soft" onClick={() => void game.choosePlace(false)}>
+        <Btn kind="soft" onClick={() => void game.choosePlace('move')}>
           {s.place ? 'Changer d’endroit' : 'Choisir l’endroit de ma ferme'}
         </Btn>
       </div>

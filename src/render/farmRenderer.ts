@@ -323,8 +323,8 @@ export class FarmRenderer {
   private goal: number | null = null;
   /** Vol en cours, d'une altitude à l'autre. */
   private flight: { from: number; to: number; t: number; dur: number; lon: number; lat: number } | null = null;
-  /** L'épingle de la ferme (posée par l'interface) : elle suit la ferme à l'écran une fois en altitude. */
-  pin: HTMLElement | null = null;
+  /** Ce que l'interface pose sur la Terre (les fermes, voir FarmMap) : à chaque image, la hauteur de vue, ou 0 près du sol. */
+  onHigh: ((view: number) => void) | null = null;
   labels: LabelLayer;
   particles: Particles;
   shots: Shots;
@@ -3320,24 +3320,17 @@ export class FarmRenderer {
         farm,
       );
     }
-    this.placePin();
+    this.onHigh?.(v && v.view > 1100 ? v.view : 0);
   }
   private groundLight = new THREE.Color();
   private hour = 12;
 
-  /** L'épingle de la ferme : visible en altitude, du bon côté du globe. */
-  private placePin() {
-    if (!this.pin) return;
-    const v = this.space;
-    const show = !!v && v.view > 1100;
-    let seen = false;
-    if (show) {
-      const p = onView(v, 14, 23);
-      const { left, right, top } = this.camera;
-      this.pin.style.transform = `translate(${(((p.x - left) / (right - left)) * this.width).toFixed(1)}px, ${((0.5 - p.y / top / 2) * this.height).toFixed(1)}px)`;
-      seen = p.seen;
-    }
-    this.pin.classList.toggle('on', seen);
+  /** Où se trouve la ferme ouverte sur l'écran, vue de haut, et si elle est du bon côté du globe. */
+  farmToScreen() {
+    if (!this.space) return null;
+    const p = onView(this.space, 14, 23);
+    const { left, right, top } = this.camera;
+    return { x: ((p.x - left) / (right - left)) * this.width, y: (0.5 - p.y / top / 2) * this.height, seen: p.seen };
   }
 
   /**

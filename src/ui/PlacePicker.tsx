@@ -5,11 +5,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sound } from '../audio/sound';
 import { SPOTS, type Spot } from '../config/places';
+import { knownFarmMap } from '../online/farms';
 import { communeAt, farmPlace, fieldAt, fieldText, fieldsNear, knownTowns, nearestTown, ofPlace, roughPosition, searchTowns, townOf, type Field, type Geo, type Town } from '../online/lands';
 import { PLANET, kmBetween } from '../render/space';
 import { AerialMap, zoomFor } from './AerialMap';
 import { Btn, Icon, useGame } from './common';
 import { FarmLogo } from './FarmLogo';
+import { FarmMap } from './FarmMap';
 import './places.css';
 
 /** Hauteur de vue (en cases) : la France dans l'écran, le passage aux photos, et un endroit ailleurs dans le monde. */
@@ -51,7 +53,7 @@ function Chooser({ onGone }: { onGone: () => void }) {
   const [found, setFound] = useState(false);
   /** Trouvé par « Près de chez moi » : on rappelle ce que les autres en verront. */
   const [mine, setMine] = useState(false);
-  const fresh = useRef(!!game.choosing?.fresh);
+  const why = useRef(game.choosing?.why ?? 'move');
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const pin = useRef<HTMLDivElement>(null);
@@ -365,6 +367,8 @@ function Chooser({ onGone }: { onGone: () => void }) {
   const chosen = stage === 'field' || stage === 'abroad';
   return (
     <div class={`places ${stage} ${photo ? 'photo' : ''}`}>
+      {/* (les fermes des autres joueurs, sous la photo) */}
+      <FarmMap quiet />
       <canvas ref={canvas} class="pl-photo" />
       <div ref={labels} class={`pl-labels ${stage === 'earth' ? '' : 'off'}`}>
         {LABELS.map((s) => (
@@ -388,10 +392,20 @@ function Chooser({ onGone }: { onGone: () => void }) {
       <div ref={card} class="pl-card" role="status">
         {stage === 'earth' && (
           <>
-            <p class={note ? 'pl-note' : ''}>{note || 'Cliquez sur la Terre, là où vous voulez votre ferme.'}</p>
-            <Btn kind="ghost" onClick={later}>
-              {fresh.current ? 'Choisir plus tard' : 'Annuler'}
-            </Btn>
+            <p class={note ? 'pl-note' : ''}>
+              {note || (why.current === 'back' ? 'Votre ferme a maintenant sa place sur la Terre : cliquez où vous la voulez. Le reste ne change pas.' : 'Cliquez sur la Terre, là où vous voulez votre ferme.')}
+              {!note && knownFarmMap().length > 0 && (
+                <small class="pl-others">
+                  <i /> Les fermes des autres joueurs
+                </small>
+              )}
+            </p>
+            {/* (une ferme qu'on retrouve sans endroit : on le choisit avant de reprendre la partie) */}
+            {why.current !== 'back' && (
+              <Btn kind="ghost" onClick={later}>
+                {why.current === 'new' ? 'Choisir plus tard' : 'Annuler'}
+              </Btn>
+            )}
           </>
         )}
         {stage === 'looking' && (

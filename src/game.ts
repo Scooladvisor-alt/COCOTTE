@@ -115,6 +115,10 @@ export class Game {
   /** Fermes qui nous ont passé le coucou, en attendant qu'on les remercie. */
   greetings: Array<{ name: string; count: number; at: string }> = [];
   private home: GameState | null = null;
+  /** Notre ferme, qu'on soit chez soi ou en visite. */
+  get mine() {
+    return this.home ?? this.state;
+  }
   /** Nuages de transition entre deux fermes : ils couvrent l'écran ('in'), puis se dégagent ('out'). */
   cloud: 'off' | 'in' | 'out' = 'off';
   /** Changement de ferme en cours (voir switchFarm) : aucune sauvegarde pendant le passage. */
@@ -176,7 +180,10 @@ export class Game {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
+  /** Compte les annonces : un écran qui s'abonne après coup sait qu'il en a manqué une (useGame). */
+  news = 0;
   changed() {
+    this.news++;
     tellAdSound(this.state.settings.sound);
     for (const l of this.listeners) l();
   }
@@ -194,8 +201,11 @@ export class Game {
   }
 
   // ------------------------------------------------- L'endroit de la ferme sur la Terre ----
-  /** Le joueur choisit où se trouve sa ferme (voir PlacePicker). `fresh` : elle vient d'être créée, la partie commence après. */
-  choosing: { fresh: boolean } | null = null;
+  /**
+   * Le joueur choisit où se trouve sa ferme (voir PlacePicker). `new` : elle vient d'être créée ; `back` : il
+   * revient dans une ferme qui n'a pas encore d'endroit, il le choisit avant de jouer ; `move` : depuis les Réglages.
+   */
+  choosing: { why: 'new' | 'back' | 'move' } | null = null;
   /** L'écran du choix, prévenu à chaque image et à chaque clic sur la Terre. */
   chooser: { frame(dt: number): void; click(x: number, y: number): void; covered: boolean } | null = null;
   /** La Terre se peint déjà pendant qu'on remplit le formulaire de la nouvelle ferme. */
@@ -207,8 +217,14 @@ export class Game {
     this.renderer.settle(lat, lon);
   }
 
+  /** Un joueur retrouve sa ferme : si elle n'a pas encore d'endroit sur la Terre, il le choisit d'abord. */
+  enter() {
+    if (this.state.place) this.start();
+    else void this.choosePlace('back');
+  }
+
   /** Les nuages passent, et l'on se retrouve au-dessus de la Terre pour choisir où poser la ferme. */
-  async choosePlace(fresh: boolean) {
+  async choosePlace(why: 'new' | 'back' | 'move') {
     if (this.choosing || this.visiting || this.cloud !== 'off') return;
     this.panel = null;
     this.placing = null;
@@ -220,7 +236,7 @@ export class Game {
     await sleep(CLOUD_MS);
     // (appareil lent : les nuages restent le temps que la Terre soit peinte)
     while (!R.planetReady && performance.now() - since < 20_000) await sleep(80);
-    this.choosing = { fresh };
+    this.choosing = { why };
     if (!R.planetReady) {
       // pas de Terre à montrer sur cet appareil : la partie commence sans attendre
       this.placeFarm(null);
@@ -238,7 +254,8 @@ export class Game {
   /** L'endroit est choisi (ou remis à plus tard) : la vue descend sur la ferme. */
   placeFarm(place: FarmPlace | null) {
     if (!this.choosing) return;
-    const { fresh } = this.choosing;
+    // (hors des Réglages, la partie n'a pas encore commencé : elle commence une fois la ferme posée)
+    const fresh = this.choosing.why !== 'move';
     if (place) this.state.place = place;
     this.choosing = null;
     this.chooser = null;

@@ -538,188 +538,10 @@ textarea {
   text-overflow: ellipsis;
 }
 
-/* ---------------------------------------------------------- Inspecteur ---- */
-.inspector {
-  position: absolute;
-  top: 82px;
-  right: 98px;
-  width: 330px;
-  max-height: calc(100% - 200px);
-  overflow-y: auto;
-  padding: 16px;
-  animation: slideIn 0.18s ease;
-  scrollbar-width: thin;
-}
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(14px);
-  }
-}
-.close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  border: none;
-  background: #f4f1ea;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  color: var(--ink2);
-}
-.insp {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.insp-head {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding-right: 30px;
-}
-.insp-head h3 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 800;
-  cursor: text;
-}
-.insp-head h3 small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.name-input {
-  font-size: 17px;
-  font-weight: 800;
-  border: 1px solid var(--blue);
-  border-radius: 8px;
-  padding: 2px 6px;
-  width: 170px;
-  margin-bottom: 4px;
-}
-.chips {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 50% 50% 45% 45%;
-  position: relative;
-  flex-shrink: 0;
-  box-shadow: inset -4px -5px 0 rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.06);
-}
-.avatar span {
-  position: absolute;
-  top: -5px;
-  left: 18px;
-  width: 14px;
-  height: 10px;
-  border-radius: 6px 6px 2px 2px;
-}
-.avatar.bld {
-  border-radius: 14px;
-  background: #f6f1e7;
-  display: grid;
-  place-items: center;
-  font-size: 26px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
-}
-.activity {
-  font-size: 12.5px;
-  color: var(--blue-d);
-  font-weight: 700;
-  background: var(--blue-soft);
-  padding: 5px 6px 5px 10px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.follow {
-  border: none;
-  background: #fff;
-  color: var(--blue-d);
-  border-radius: 7px;
-  padding: 3px 8px;
-  font-size: 11.5px;
-  font-weight: 800;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.follow.on {
-  background: var(--blue);
-  color: #fff;
-}
-.need {
-  display: grid;
-  grid-template-columns: 86px 1fr 28px;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink2);
-}
-.need b {
-  text-align: right;
-  font-size: 12px;
-}
-.grid2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.grid2 > div {
-  background: #faf8f4;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  padding: 7px 9px;
-  display: flex;
-  flex-direction: column;
-}
-.grid2 span {
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 700;
-}
-.grid2 b {
-  font-size: 15px;
-  font-weight: 800;
-}
-.grid2 small {
-  font-size: 11px;
-  color: var(--ink2);
-  font-weight: 600;
-}
-.lay {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-weight: 700;
-}
 .actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-.actions.small {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-}
-.desc {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ink2);
-  line-height: 1.4;
 }
 .hint {
   font-size: 12px;
@@ -753,44 +575,6 @@ textarea {
   border-top: 1px solid var(--line);
   margin-top: 4px;
   padding-top: 6px;
-}
-.upgrade {
-  background: linear-gradient(180deg, #f6f9ff, #eef3ff);
-  border: 1px solid #dbe5ff;
-  border-radius: 13px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.up-title {
-  font-size: 13px;
-  color: var(--ink2);
-  font-weight: 700;
-}
-.upgrade ul {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
-  color: var(--ink2);
-  font-weight: 600;
-  line-height: 1.5;
-}
-.lots {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.lot {
-  display: grid;
-  grid-template-columns: 14px 52px 1fr auto auto;
-  gap: 6px;
-  align-items: center;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-.lot small {
-  color: var(--muted);
 }
 
 /* ------------------------------------------------------------ Panneaux ---- */
@@ -931,33 +715,6 @@ textarea {
 }
 .auto-box.locked {
   opacity: 0.6;
-}
-/* trappe automatique à poser sur un poulailler */
-.auto-door {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid var(--line);
-  background: var(--blue-soft);
-  border-radius: 14px;
-  padding: 10px 12px;
-  margin: 6px 0 2px;
-}
-.auto-door > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-}
-.auto-door small {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-.auto-door .btn {
-  flex-shrink: 0;
 }
 .auto-box label,
 .toggle {
@@ -1704,16 +1461,6 @@ kbd {
     right: 16px;
     padding: 10px 12px;
   }
-  .inspector {
-    top: auto;
-    bottom: 166px;
-    left: 16px;
-    right: 16px;
-    width: auto;
-    max-height: 40vh;
-    padding: 13px;
-    bottom: 96px;
-  }
   .coach,
   .placement {
     left: 16px;
@@ -1953,14 +1700,6 @@ kbd {
 .m-side b {
   font-size: 14px;
   font-weight: 800;
-}
-.boosts {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
-  color: #22804a;
-  font-weight: 700;
-  line-height: 1.45;
 }
 .wl.worker .ic {
   background: #3a6ea5;
@@ -2652,14 +2391,6 @@ kbd {
   font-size: 13px;
   font-weight: 600;
   color: #7a5110;
-}
-.insp-pic {
-  width: 56px;
-  height: 56px;
-  object-fit: contain;
-  border-radius: 16px;
-  background: radial-gradient(circle at 50% 70%, #f2ede3, #fbfaf7);
-  flex: none;
 }
 
 /* ===================================== Pages Vente & Poules (refonte) ==== */
@@ -3915,100 +3646,6 @@ kbd {
   }
 }
 
-/* Stockage : œufs à vendre / fécondés / en couveuse */
-.egg-split {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.egg-split > div {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: #faf8f4;
-  border: 1px solid var(--line);
-}
-.egg-split > div.fert {
-  background: #fff7ea;
-  border-color: #f2d3a3;
-}
-.egg-split span {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.egg-split b {
-  font-size: 18px;
-  font-weight: 900;
-  color: var(--ink);
-}
-.egg-split small {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink2);
-}
-.lot.fert {
-  background: #fff7ea;
-}
-.fert-tag {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 99px;
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 800;
-  color: #a2651c;
-  background: #fde9c8;
-}
-
-/* Couveuse : un œuf (ou un lot mis ensemble) par ligne, avec son propre compte à rebours */
-.inc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 260px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-.inc-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: #fbf8f2;
-  border: 1px solid var(--line);
-}
-.inc-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.inc-main b {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--ink);
-}
-.inc-main small {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-}
-.inc-left {
-  flex: none;
-  min-width: 44px;
-  text-align: right;
-  font-size: 13px;
-  font-weight: 900;
-  color: var(--blue-d);
-}
-
 /* =========================================================== Génétique ==== */
 .genes {
   display: grid;
@@ -4072,35 +3709,6 @@ kbd {
 .genes.compact .gene b {
   font-size: 10.5px;
   letter-spacing: 0;
-}
-.gene-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 13px;
-  background: #fffdf8;
-  border: 1px solid #f1e6cf;
-}
-.gb-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--ink2);
-}
-.gb-head small {
-  font-weight: 700;
-  color: var(--muted);
-}
-.gb-head small b {
-  color: var(--ink);
-}
-.gb-note {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
 }
 
 /* ============================================================== Saisons ==== */
@@ -5156,22 +4764,6 @@ img.pi {
   }
 }
 
-/* ------------------------------------------- Fiche à droite, à côté du menu (dock.css) ---- */
-@media (min-width: 821px), (orientation: landscape) and (max-height: 540px) {
-  .inspector {
-    right: 80px;
-    width: 340px;
-    max-height: calc(100% - 100px);
-    animation: inspIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-@keyframes inspIn {
-  from {
-    opacity: 0;
-    transform: translateX(40px);
-  }
-}
-
 /* Vente rapide depuis la liste des poules (deux clics) */
 .hcard-wrap {
   position: relative;
@@ -5311,7 +4903,7 @@ img.pi {
   box-shadow: inset 0 0 0 1px #3a3542;
 }
 
-/* effets concrets d'un aménagement (fiche) */
+/* ce qu'un bâtiment apporte, point par point */
 .effects {
   margin: 2px 0 0;
   padding: 0;
@@ -5341,57 +4933,6 @@ img.pi {
 .effects b {
   color: #22804a;
   font-weight: 800;
-}
-
-/* fiche de parcelle : compacte */
-@media (min-width: 821px), (orientation: landscape) and (max-height: 540px) {
-  .inspector.compact {
-    width: 272px;
-    padding: 11px 12px;
-  }
-}
-.parcel-mini {
-  gap: 8px;
-}
-.parcel-mini .avatar {
-  width: 36px;
-  height: 36px;
-}
-.parcel-mini .insp-head h3 {
-  font-size: 15.5px;
-}
-.pm-line {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-.pm-line b {
-  font-weight: 800;
-  color: var(--ink);
-}
-.pm-effects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.pm-effects span {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #22804a;
-  background: #eaf6ec;
-  border-radius: 99px;
-  padding: 2px 8px;
-}
-.pm-tip {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1.35;
-}
-.parcel-mini .actions .btn {
-  flex: 1 1 auto;
 }
 
 .settings details.legal {
@@ -5477,14 +5018,6 @@ body {
   .mini-btns .icon-btn {
     width: 42px;
     height: 42px;
-  }
-  /* fiche d'un élément : colonne à droite, toute la hauteur */
-  .inspector {
-    top: 8px !important;
-    right: calc(var(--sr) + 58px) !important;
-    width: 292px !important;
-    max-height: calc(100% - 16px) !important;
-    padding: 12px !important;
   }
   /* la fiche prend la droite : le tableau de bord s'efface et l'horloge glisse à gauche */
   #ui:has(.inspector) .top-right {
@@ -6285,41 +5818,6 @@ body {
   font-weight: 900;
 }
 
-/* Poussinière : ses couveuses, et le chemin retour depuis la fiche d'une couveuse */
-.inc-row.seat {
-  width: 100%;
-  background: transparent;
-  border: 0;
-  padding: 4px 2px;
-  border-radius: 8px;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.inc-row.seat:hover {
-  background: rgba(47, 107, 255, 0.07);
-}
-.seat-host {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin: 0 0 8px;
-  padding: 6px 9px;
-  background: rgba(47, 107, 255, 0.07);
-  border: 0;
-  border-radius: 9px;
-  color: inherit;
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  text-align: left;
-}
-.seat-host:hover {
-  background: rgba(47, 107, 255, 0.13);
-}
-
 /* Vente de poules pondeuses : ouverture, déplacements de volailles, camion en cours de chargement */
 .pet-open {
   display: flex;
@@ -6374,7 +5872,7 @@ body {
   }
 }
 
-/* Le vendeur de poules et les options d'un commis */
+/* Le vendeur de poules */
 .seller { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(47, 111, 78, 0.08); display: flex; flex-direction: column; gap: 8px; }
 .seller-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .seller-top span { display: flex; flex-direction: column; min-width: 0; }
@@ -6389,12 +5887,6 @@ body {
 .inspector .seller-auto { flex-wrap: wrap; }
 .inspector .seller-auto .btn { flex: 1 0 100%; }
 .seller-keep input { width: 92px; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, 0.18); background: #fff; font: inherit; font-weight: 700; text-align: right; }
-.worker-skills { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
-.worker-skills h5 { margin: 0 0 2px; }
-.worker-skill { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.04); }
-.worker-skill.on { background: rgba(63, 143, 99, 0.13); }
-.worker-skill span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
-.worker-skill small { opacity: 0.75; line-height: 1.25; }
 
 /* application installée (écran d'accueil) : elle occupe déjà tout l'écran, le bouton plein écran ne sert plus */
 @media (display-mode: standalone), (display-mode: fullscreen) {
@@ -6439,13 +5931,6 @@ body {
     height: 34px;
     border-radius: 10px;
   }
-  .inspector {
-    top: 6px !important;
-    right: calc(var(--sr) + 52px) !important;
-    width: 268px !important;
-    max-height: calc(100% - 12px) !important;
-    padding: 10px !important;
-  }
 }
 
 @media (orientation: portrait) and (max-width: 600px) {
@@ -6487,19 +5972,7 @@ body {
     top: 4px;
     right: calc(var(--sr) + 58px);
   }
-  .inspector {
-    top: 4px !important;
-    right: calc(var(--sr) + 58px) !important;
-  }
-  /* (les qualités d'une poule : une par ligne, trois colonnes ne tiennent pas) */
 }
-
-/* Poussinière : laisser sortir l'excédent */
-.nursery-out { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 4px; padding: 9px 11px; border-radius: 12px; background: rgba(47, 111, 78, 0.07); cursor: pointer; }
-.nursery-out input { margin-top: 3px; width: 17px; height: 17px; accent-color: #2f8f5b; flex: none; }
-.nursery-out span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.nursery-out b { font-size: 13px; }
-.nursery-out small { font-size: 11.5px; opacity: 0.75; line-height: 1.35; }
 
 /* Boutique : publicité récompensée */
 
@@ -6704,14 +6177,6 @@ body {
   .price-guide {
     grid-template-columns: 1fr;
   }
-}
-.hen-eggval {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--ink2);
-}
-.hen-eggval b {
-  font-weight: 800;
 }
 
 /* Téléphone à la verticale : quand « Passer la nuit » s'ajoute à l'horloge, la saison se réduit à sa

@@ -20,6 +20,7 @@ import { grainCapacity, grainDays, grainPerDay, waterCapacity, waterDays, waterP
 import { startLabel } from '../sim/workers';
 import { Bar, Icon, WorkerFace, pct, useGame } from './common';
 import { FarmLogo } from './FarmLogo';
+import { Glyph } from './Glyph';
 import { Pic, airy, int, mainBreed, rate, useRoll, skyOf } from './Page';
 import { ShowLine } from './Show';
 import { workerStatus } from './Team';
@@ -234,12 +235,7 @@ function Flock({ stock }: { stock: number }) {
       <div class="fp-duo">
         <Gauge
           small
-          pic={
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 20.6C5.4 16 2.6 12.6 2.6 8.9A4.9 4.9 0 0 1 12 6.8a4.9 4.9 0 0 1 9.4 2.1c0 3.7-2.8 7.1-9.4 11.7Z" fill="#f2566c" />
-              <path d="M6 8.8A2.7 2.7 0 0 1 8.5 6.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".8" />
-            </svg>
-          }
+          pic={<Glyph name="heart" />}
           label="Bien-être"
           value={pct(wellbeing)}
           ratio={wellbeing}
@@ -249,13 +245,7 @@ function Flock({ stock }: { stock: number }) {
         />
         <Gauge
           small
-          pic={
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M11 21C10.6 14 8.6 9.6 4.4 6.4 5.6 11 6 16 7.4 21Z" fill="#4c9a35" />
-              <path d="M13 21c.2-7 2.4-11.6 6.8-14.4C18.4 11 18 16 16.6 21Z" fill="#4c9a35" />
-              <path d="M9.4 21C9 13.6 10 7.6 12.4 2.8c2 5 2.6 11 2.2 18.2Z" fill="#74c24a" />
-            </svg>
-          }
+          pic={<Glyph name="grass" />}
           label="Herbe"
           value={pct(grass)}
           ratio={grass}

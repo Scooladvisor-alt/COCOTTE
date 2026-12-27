@@ -7,7 +7,7 @@ import { TIME, LEVEL_GATES, levelAt } from '../config/balance';
 import { BUILDINGS } from '../config/buildings';
 import { sound } from '../audio/sound';
 import { deleteSave, deserialize, hasSave, keepPrevious, saveGame } from '../save/save';
-import { currentDay, fmtClock } from '../sim/core';
+import { fmtClock } from '../sim/core';
 import { fmtMoney, fmtSigned } from '../sim/economy';
 import { unlocksAt } from '../sim/progression';
 import { newFarm } from '../sim/starter';
@@ -281,7 +281,7 @@ export function TitleScreen() {
     game.replaceState(fresh);
     // (gardée tout de suite : la partie commence quand le joueur a choisi où poser sa ferme)
     if (game.persist) saveGame(fresh);
-    void game.choosePlace(true);
+    void game.choosePlace('new');
   };
   /** Reprend une ferme arrivée du serveur ; celle de l'appareil est mise de côté. */
   const resumeOnline = (state: GameState, name: string) => {
@@ -292,13 +292,11 @@ export function TitleScreen() {
       saveGame(state);
     }
     game.replaceState(state);
-    game.start();
+    game.enter();
   };
   const resumeLocal = () => {
     sound.unlock();
-    // créée puis quittée avant d'avoir choisi son endroit : on reprend là
-    if (!s.place && !s.tutorial.done && !s.stats.hensBought && currentDay(s) === 1) return void game.choosePlace(true);
-    game.start();
+    game.enter();
   };
   /** La ferme de l'appareil prend le nom inscrit (et son blason) et part en ligne. */
   const adoptLocal = (name: string) => {

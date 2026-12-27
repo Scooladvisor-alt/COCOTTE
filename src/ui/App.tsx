@@ -4,7 +4,7 @@ import { GameCtx, useGame } from './common';
 import { Dock, VisitDock } from './Dock';
 import { LeftPanel, TopRight } from './Hud';
 import { Inspector } from './Inspector';
-import { FarmPin } from './FarmPin';
+import { FarmMap } from './FarmMap';
 import { GreetingsCard, Notices } from './Notices';
 import { AdPrompt } from './AdPrompt';
 import { LevelUpModal, NightFall, OfflineModal, PlacementBar, TitleScreen, Tutorial } from './Overlays';
@@ -22,7 +22,7 @@ function Hud() {
   if (game.visiting)
     return (
       <>
-        <FarmPin />
+        <FarmMap />
         <VisitBar />
         <VisitStats />
         <VisitDock />
@@ -32,7 +32,7 @@ function Hud() {
     );
   return (
     <>
-      <FarmPin />
+      <FarmMap />
       <LeftPanel />
       <TopRight />
       <Dock />

@@ -12,8 +12,11 @@ export const GameCtx = createContext<Game>(null as unknown as Game);
 export function useGame() {
   const game = useContext(GameCtx);
   const [, force] = useReducer((x: number) => x + 1, 0);
+  const seen = game.news;
   useEffect(() => {
     const off = game.subscribe(() => force(0));
+    // (quelque chose a changé entre le premier affichage et l'abonnement : les nuages du démarrage)
+    if (game.news !== seen) force(0);
     return () => {
       off();
     };
@@ -304,6 +307,26 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
         <svg {...p}>
           <rect x="5" y="11" width="14" height="10" rx="2" />
           <path d="M8 11V7a4 4 0 018 0v4" />
+        </svg>
+      );
+    case 'pen':
+      return (
+        <svg {...p}>
+          <path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" />
+          <path d="M14 6.5l3.5 3.5" />
+        </svg>
+      );
+    case 'bin':
+      return (
+        <svg {...p}>
+          <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+          <path d="M10.5 11v5M13.5 11v5" />
+        </svg>
+      );
+    case 'arrow':
+      return (
+        <svg {...p}>
+          <path d="M5 12h13M13 7l5 5-5 5" />
         </svg>
       );
     case 'rotate':

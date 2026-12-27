@@ -136,7 +136,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   drinker: {
     type: 'drinker',
     name: 'Abreuvoir',
-    description: 'Fournit l’eau. L’eau distribuée est facturée chaque soir.',
+    description: 'Fournit l’eau, prise dans la cuve. Elle s’achète en Boutique.',
     w: 1,
     d: 1,
     access: 'around',

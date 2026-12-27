@@ -143,6 +143,42 @@ export function preferOnline(online: { savedAt: number; xp: number }, local: { s
 
 export const loadBoard = (sort: BoardSort, limit = 50) => rpc<BoardRow[]>('get_board', { p_sort: sort, p_limit: limit });
 
+// ------------------------------------------------------- Carte des fermes ----
+/** Une ferme posée sur la Terre, vue par les autres joueurs (position arrondie par la base à quelques kilomètres). */
+export interface MapFarm {
+  name: string;
+  level: number;
+  hens: number;
+  logo: string | null;
+  lat: number;
+  lon: number;
+}
+let farmMap: MapFarm[] = [];
+let farmMapAt = -Infinity;
+let farmMapBusy = false;
+const FARM_MAP_EVERY_MS = 180_000;
+
+/** Les fermes connues, sans attendre (voir refreshFarmMap) : une nouvelle liste à chaque carte reçue. */
+export const knownFarmMap = () => farmMap;
+
+/**
+ * Redemande la carte des fermes si la dernière date d'au moins trois minutes. Sans réseau, ou tant que la
+ * base n'a pas reçu supabase/carte.sql, on garde ce qu'on a.
+ */
+export function refreshFarmMap(now = performance.now()) {
+  if (farmMapBusy || now - farmMapAt < FARM_MAP_EVERY_MS) return;
+  farmMapAt = now;
+  farmMapBusy = true;
+  rpc<MapFarm[]>('get_farm_map', {})
+    .then((rows) => {
+      farmMap = (rows ?? []).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      farmMapBusy = false;
+    });
+}
+
 export async function fetchFarm(name: string) {
   const rows = await rpc<Array<{ name: string; level: number; hens: number; save: string }>>('get_farm_save', { p_name: name });
   return rows[0] ?? null;

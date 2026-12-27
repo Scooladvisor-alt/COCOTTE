@@ -1,442 +1,95 @@
+// Les fiches qui s'ouvrent à droite quand on clique sur la ferme : une volaille, un bâtiment, un salarié, le
+// chien, un robot, une parcelle… Leur apparence commune est dans Sheet.tsx (styles : sheet.css).
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, EGG_TYPES, TIME, GRADES, HEALTH, LAYING, NATURE, PARCELS, ROBOT, WORKER_SKILLS, notaryFee, parcelCost, parcelPrice, WORLD } from '../config/balance';
-import { season, seasonIndex } from '../sim/seasons';
-import { hopperCount, nextUpgradePrice, robotCapacity, sellRobot, upgradeRobot } from '../sim/robots';
-import { crowdedChicks, crowdedGoslings, dadCount, eggHatchIn, fertileStock, fertility, hatchesGeese, isIncubator, growthLabel, growthStage, incubatable, incubateAll, incubatingCount, loadIncubator, nextHatchIn, roosterCount, toggleIncubatorAuto } from '../sim/breeding';
-import { birdThumb, buildingThumb, dogThumb, robotThumb } from '../render/thumbs';
-import { parcelPerks } from '../sim/perks';
-import { wildPlants } from '../sim/wild';
-import { parcelKeyOfCell } from '../sim/core';
-import { buyDog, checkBuyDog } from '../sim/dog';
-import { DOG } from '../config/balance';
+import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, DOG, EGG_TYPES, GRADES, GRASS, HEALTH, LAYING, NATURE, PARCELS, ROBOT, TIME, WATER as WATER_COST, WORKER_SKILLS, WORLD, notaryFee, parcelCost, parcelPrice } from '../config/balance';
 import { BREEDS, isGoose, skinName } from '../config/breeds';
 import { BUILDINGS, type BuildingLevel } from '../config/buildings';
+import { ROLES, femName } from '../config/staff';
+import { birdPortrait, crewScene, eggPairThumb, eggPortrait, lookOf } from '../render/pageThumbs';
+import { buildingThumb, dogThumb, parcelThumb, robotThumb, sackThumb, waterThumb } from '../render/thumbs';
 import * as A from '../sim/actions';
+import { crowdedChicks, crowdedGoslings, dadCount, eggHatchIn, fertileStock, fertility, growthLabel, growthStage, hatchesGeese, incubatable, incubateAll, incubatingCount, isIncubator, loadIncubator, nextHatchIn, roosterCount, toggleIncubatorAuto } from '../sim/breeding';
 import { cleaningCost } from '../sim/buildings';
+import { parcelKeyOfCell } from '../sim/core';
+import { buyDog, checkBuyDog } from '../sim/dog';
 import { farmLevel, fmtMoney, maxParcelsOf } from '../sim/economy';
 import { parcelGrass } from '../sim/grass';
 import { actLabel, eggsPerDayOf, henStatus, henValue, productivity } from '../sim/hens';
-import { hostedIncubators, incubatorSeat, nurseryCount, nurseryPlan, readyToLeave } from '../sim/nursery';
-import { birdPrice, birdWord, petRoom, petShopOf, sellable, stockBird, unstockBird } from '../sim/petshop';
 import { customersPerDay, lostToday, queueLength, refPrice, standCounters } from '../sim/market';
-import { eggRefNow, goldEggValue, phoenixEggValue } from '../sim/realMarkets';
+import { hostedIncubators, incubatorSeat, nurseryCount, nurseryPlan, readyToLeave } from '../sim/nursery';
+import { parcelPerks } from '../sim/perks';
+import { birdPrice, birdWord, petRoom, petShopOf, sellable, stockBird, unstockBird } from '../sim/petshop';
 import { buildingsOf, coopOccupancy, getBuilding, getHen, lvl, storageCapacity, storedCount } from '../sim/queries';
-import { GRASS } from '../config/balance';
-import type { Building, Hen, Robot, Worker, WorkerSkill } from '../sim/types';
-import { ROLES } from '../config/staff';
+import { eggRefNow, goldEggValue, phoenixEggValue } from '../sim/realMarkets';
+import { hopperCount, nextUpgradePrice, robotCapacity, sellRobot, upgradeRobot } from '../sim/robots';
+import { season, seasonIndex } from '../sim/seasons';
 import { SHOW_HOUR, eligible, enterShow, nextShowDay, showScore } from '../sim/show';
-import { GeneStars } from './Show';
+import type { Building, BuildingType, EggType, Hen, Robot, Worker, WorkerSkill } from '../sim/types';
+import { wildPlants } from '../sim/wild';
 import { basketCount, buyWorkerSkill, endLabel, fire, startLabel } from '../sim/workers';
-import { RestockToggle, workerStats, workerStatus } from './Team';
-import { Bar, Btn, Chip, EggDot, Icon, WorkerFace, n1, useGame } from './common';
+import { Bar, Btn, Icon, n1, useGame } from './common';
+import { Pic, euros, int, mainBreed } from './Page';
 import { SellerCard } from './PetShop';
+import { Acts, Ask, Fact, Facts, Line, Lines, Note, Now, Offer, Part, Points, Priced, Sheet, Stock, Switch, Tag, Upgrade, Vital, Vitals, type Art, type Change } from './Sheet';
+import { GeneStars } from './Show';
+import { RestockToggle, workerStats, workerStatus } from './Team';
 
 export function Inspector() {
   const game = useGame();
+  const s = game.state;
   const sel = game.selection;
   if (!sel || game.placing) return null;
-  let body = null;
+  let body: ComponentChildren = null;
   if (sel.kind === 'hen') {
-    const h = getHen(game.state, sel.id);
-    if (h) body = <HenCard h={h} />;
+    const h = getHen(s, sel.id);
+    if (h) body = <HenSheet h={h} />;
   } else if (sel.kind === 'building') {
-    const b = getBuilding(game.state, sel.id);
-    if (b) body = <BuildingCard b={b} />;
+    const b = getBuilding(s, sel.id);
+    if (b) body = <BuildingSheet b={b} />;
   } else if (sel.kind === 'worker') {
-    const w = game.state.workers.find((x) => x.id === sel.id);
-    if (w) body = <WorkerCard w={w} />;
-  } else if (sel.kind === 'dog') {
-    body = game.state.dog ? <DogCard /> : <HouseDogCard />;
-  } else if (sel.kind === 'robot') {
-    const r = game.state.robots.find((x) => x.id === sel.id);
-    if (r) body = <RobotCard r={r} />;
-  } else if (sel.kind === 'parcel') body = <ParcelCard keyId={sel.key} />;
+    const w = s.workers.find((x) => x.id === sel.id);
+    if (w) body = <WorkerSheet w={w} />;
+  } else if (sel.kind === 'dog') body = s.dog ? <DogSheet /> : <HouseDogSheet />;
+  else if (sel.kind === 'robot') {
+    const r = s.robots.find((x) => x.id === sel.id);
+    if (r) body = <RobotSheet r={r} />;
+  } else if (sel.kind === 'parcel') body = s.parcels.includes(sel.key) ? <LandSheet at={sel.key} /> : <LandForSale at={sel.key} />;
   else if (sel.kind === 'petbird') {
-    const h = game.state.petShop.birds.find((x) => x.id === sel.id);
-    if (h) body = <PetBirdCard h={h} />;
-  } else if (sel.kind === 'petplot') body = petShopOf(game.state) ? null : <PetPlotCard />;
+    const h = s.petShop.birds.find((x) => x.id === sel.id);
+    if (h) body = <PetBirdSheet h={h} />;
+  } else if (sel.kind === 'petplot') body = petShopOf(s) ? null : <PetPlotSheet />;
   if (!body) return null;
+  // (chaque élément a sa fiche à lui : une vente ou un démontage à confirmer ne passe jamais au suivant)
+  const key = `${sel.kind}:${'id' in sel ? sel.id : 'key' in sel ? sel.key : ''}`;
   return (
-    <div class={`inspector card ${sel.kind === 'parcel' ? 'compact' : ''}`}>
-      <button class="close" onClick={() => game.select(null)} title="Fermer">
-        <Icon name="close" size={16} />
-      </button>
-      {body}
-    </div>
+    <section class="inspector" aria-label="Fiche de la sélection">
+      <div class="in-sheet" key={key}>
+        {body}
+      </div>
+    </section>
   );
 }
 
-/** Le chien de la maison, pas encore adopté comme chien de garde. */
-function HouseDogCard() {
-  const game = useGame();
-  const s = game.state;
-  const chk = checkBuyDog(s);
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="insp-pic" src={dogThumb()} alt="" />
-        <div>
-          <h3>Le chien de la maison</h3>
-          <div class="chips">
-            <Chip>Somnole devant le perron</Chip>
-          </div>
-        </div>
-      </div>
-      <p class="desc">Adoptez-le comme chien de garde : il fera sa ronde tout autour de l’enclos, à l’extérieur, et chassera les renards et les buses avant qu’ils n’approchent des poules.</p>
-      <ul class="boosts">
-        <li>Renards et buses ne s’approchent presque plus</li>
-        <li>S’il en surgit un, il fonce en aboyant et le fait détaler</li>
-        <li>Croquettes : {fmtMoney(DOG.upkeepPerDay)} par jour</li>
-      </ul>
-      <div class="actions">
-        <Btn kind="primary" disabled={!chk.ok} title={chk.reason} onClick={() => game.act(() => buyDog(s), 'buy')}>
-          Adopter · {fmtMoney(DOG.price)}
-        </Btn>
-      </div>
-      {!chk.ok && chk.reason && <p class="hint">{chk.reason}</p>}
-    </div>
-  );
-}
+// -------------------------------------------------------------------- Images ----
+const birdArt = (h: Pick<Hen, 'breed' | 'rooster' | 'young' | 'skin' | 'black' | 'golden' | 'legendary'>): Art => ({ id: lookOf(h), of: () => birdPortrait(h) });
+const buildingArt = (type: BuildingType, level: number): Art => ({ id: `in:${type}:${level}`, of: () => buildingThumb(type, level, true) });
+const eggArt = (type: EggType): Art => ({ id: `in:egg:${type}`, of: () => eggPortrait(type) });
+const EGGS: Art = { id: 'eggs', of: eggPairThumb };
+const GRAIN: Art = { id: 'in:sack', of: () => sackThumb('medium', true) };
+const WATER: Art = { id: 'in:tank', of: () => waterThumb('w1000', true) };
+/** L'œuf que pond cette poule. */
+const eggOf = (h: Hen): EggType => (h.legendary ? 'phenix' : h.golden ? 'or' : BREEDS[h.breed].egg);
 
-function DogCard() {
-  const game = useGame();
-  const s = game.state;
-  const d = s.dog!;
-  const what = d.act === 'chase' ? 'Fonce sur le prédateur en aboyant !' : d.act === 'sleep' ? 'Dort devant sa niche' : d.act === 'sit' ? 'Assis, il surveille les abords' : 'Fait sa ronde autour de l’enclos';
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="insp-pic" src={dogThumb()} alt="" />
-        <div>
-          <h3>{d.name}</h3>
-          <div class="chips">
-            <Chip tone="blue">Chien de garde</Chip>
-            <Chip>Croquettes {fmtMoney(DOG.upkeepPerDay)}/j</Chip>
-          </div>
-        </div>
-      </div>
-      <div class="activity">
-        <span>{what}</span>
-        <FollowBtn />
-      </div>
-      <ul class="boosts">
-        <li>Renards et buses ne s’approchent presque plus de la ferme</li>
-        <li>Il fait sa ronde autour de l’enclos, toujours à l’extérieur</li>
-        <li>S’il en surgit un, il fonce en aboyant et le fait détaler (il lâche sa proie)</li>
-        <li>Adopté le jour {d.boughtDay}</li>
-      </ul>
-    </div>
-  );
-}
+const s_ = (n: number, one: string, many = `${one}s`) => `${int(n)} ${n > 1 ? many : one}`;
+const pc = (v: number) => `${Math.round(v * 100)} %`;
 
-const ROBOT_TASKS: Record<Robot['task'], string> = {
-  idle: 'En attente',
-  egg: 'Va ramasser un œuf au sol',
-  nest: 'Vide un pondoir',
-  unload: 'Décharge au stockage',
-  dock: 'Retour à la borne',
-};
-
-function RobotCard({ r }: { r: Robot }) {
-  const game = useGame();
-  const s = game.state;
-  const [confirm, setConfirm] = useState(false);
-  const n = hopperCount(r);
-  const up = nextUpgradePrice(r);
-  const charging = r.task === 'dock' && !r.path.length;
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="insp-pic" src={robotThumb()} alt="" />
-        <div>
-          <h3>Robot ramasseur</h3>
-          <div class="chips">
-            <Chip tone="blue">{r.level === 3 ? 'Niveau 3 · avale au vol' : r.level === 2 ? 'Niveau 2 · rapide' : 'Niveau 1'}</Chip>
-            <Chip>Électricité {fmtMoney(ROBOT.upkeepPerDay)}/j</Chip>
-          </div>
-        </div>
-      </div>
-      <div class="activity">
-        <span>{charging ? (r.battery >= 99 ? 'Sur sa borne, prêt à repartir' : 'En charge sur sa borne') : ROBOT_TASKS[r.task]}</span>
-        <FollowBtn />
-      </div>
-      <Need label="Batterie" value={r.battery} />
-      <div class="kv">
-        <span>Bac</span>
-        <b>
-          {n} / {robotCapacity(r)} œufs
-        </b>
-      </div>
-      <div class="kv">
-        <span>Ramassés depuis l’achat (jour {r.boughtDay})</span>
-        <b>{r.total} œufs</b>
-      </div>
-      <p class="hint">Il ramasse d’abord les œufs pondus au sol (avant qu’ils ne pourrissent), puis vide les pondoirs et décharge au stockage. Il reste à l’intérieur des clôtures, ne touche jamais une poule (il s’arrête, elle s’écarte, ou il la contourne) et retourne se recharger seul.</p>
-      {up !== null && (
-        <div class="actions">
-          <Btn kind="primary" disabled={s.money < up} title={s.money < up ? 'Fonds insuffisants' : undefined} onClick={() => game.act(() => upgradeRobot(s, r.id), 'build')}>
-            Niveau {r.level === 2 ? 3 : 2} · {fmtMoney(up)}
-          </Btn>
-          <small class="hint">
-            {r.level === 2
-              ? `Niveau 3 : il fonce à travers les œufs et les avale tous au vol, plusieurs à la fois, sans quasiment jamais s’arrêter ; encore plus rapide, il porte ${ROBOT.capacity3} œufs.`
-              : `Niveau 2 : il file droit vers les œufs en virant sans s’arrêter, roule presque deux fois plus vite, avale les œufs deux fois plus vite et porte ${ROBOT.capacity2} œufs.`}
-          </small>
-        </div>
-      )}
-      <div class="actions small">
-        {confirm ? (
-          <>
-            <Btn kind="danger" onClick={() => game.act(() => sellRobot(s, r.id), 'coin')}>
-              Confirmer · +{fmtMoney(Math.round(ROBOT.price * ROBOT.resale))}
-            </Btn>
-            <Btn kind="ghost" onClick={() => setConfirm(false)}>
-              Annuler
-            </Btn>
-          </>
-        ) : (
-          <Btn kind="ghost" onClick={() => setConfirm(true)}>
-            Revendre
-          </Btn>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FollowBtn() {
-  const game = useGame();
-  return (
-    <button
-      class={`follow ${game.follow ? 'on' : ''}`}
-      title="La caméra suit la sélection"
-      onClick={() => {
-        game.follow = !game.follow;
-        game.changed();
-      }}
-    >
-      <Icon name="follow" size={14} /> {game.follow ? 'Suivie' : 'Suivre'}
-    </button>
-  );
-}
-
-/** Une volaille dans son parc, à la vente de poules pondeuses. */
-function PetBirdCard({ h }: { h: Hen }) {
-  const game = useGame();
-  const s = game.state;
-  const def = BREEDS[h.breed];
-  const goose = isGoose(h.breed);
-  const who = `${h.rooster ? 'Ce' : 'Cette'} ${birdWord(goose, 1, !!h.rooster)}`;
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="avatar bld pic" src={birdThumb(h)} alt="" />
-        <div>
-          <h3>{h.name}</h3>
-          <div class="chips">
-            <Chip tone="blue">{def.name}</Chip>
-            <Chip>À vendre</Chip>
-          </div>
-        </div>
-      </div>
-      {h.genes && <GeneStars h={h} />}
-      <div class="kv">
-        <span>{h.black ? 'Valeur, pour un revendeur' : 'Prix en boutique'}</span>
-        <b>{fmtMoney(birdPrice(s, h))}</b>
-      </div>
-      <p class="hint">{h.ship ? `${who} part avec le camion du revendeur.` : h.black ? `${h.rooster ? 'Ce coq noir' : 'Cette poule noire'} attend le camion d’un revendeur, le seul à payer ce qu’${h.rooster ? 'il' : 'elle'} vaut. Vous pouvez encore changer d’avis.` : `${who} attend un client dans son parc. Vous pouvez encore changer d’avis.`}</p>
-      <div class="actions">
-        <Btn
-          kind="primary"
-          disabled={!!h.ship}
-          onClick={() => {
-            if (game.act(() => unstockBird(s, h.id), 'pop')) game.select(null);
-          }}
-        >
-          <Icon name="close" size={15} /> Reprendre à la ferme
-        </Btn>
-        <Btn kind="soft" onClick={() => game.openPanel('market', 'pets')}>
-          Gérer les prix
-        </Btn>
-      </div>
-    </div>
-  );
-}
-
-/** L'emplacement à droite du parking : on y fait construire la vente de poules, au niveau 15 et une fois la parcelle D3 achetée. */
-function PetPlotCard() {
-  const game = useGame();
-  const s = game.state;
-  const L = BUILDINGS.petshop.levels[0];
-  const chk = A.checkBuild(s, 'petshop');
-  const lv = farmLevel(s);
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="avatar bld pic" src={buildingThumb('petshop', 1)} alt="" />
-        <div>
-          <h3>Emplacement de la vente de poules pondeuses</h3>
-          <div class="chips">
-            <Chip tone={chk.ok ? 'good' : 'warn'}>{lv < L.reqLevel ? `Niveau ${L.reqLevel} requis` : !s.parcels.includes(BIRD_ORDERS.parcel) ? `Parcelle ${BIRD_ORDERS.parcelName} à acheter` : 'Disponible'}</Chip>
-          </div>
-        </div>
-      </div>
-      <p class="hint">{BUILDINGS.petshop.description}</p>
-      <div class="kv">
-        <span>Pour commencer</span>
-        <b>{L.capacity} volailles</b>
-      </div>
-      <div class="kv">
-        <span>Au dernier niveau</span>
-        <b>{BUILDINGS.petshop.levels[BUILDINGS.petshop.levels.length - 1].capacity} volailles</b>
-      </div>
-      <div class="actions">
-        <Btn
-          kind="primary"
-          disabled={!chk.ok}
-          title={chk.reason}
-          onClick={() => {
-            if (game.act(() => A.openPetShop(s), 'build')) {
-              const b = petShopOf(s);
-              if (b) game.select({ kind: 'building', id: b.id });
-              game.toast('La vente de poules pondeuses est construite : embauchez un vendeur pour l’ouvrir, puis mettez-y des volailles.', 'good', { building: 'petshop', level: 1 });
-            }
-          }}
-        >
-          <Icon name="hammer" size={15} /> Construire · {fmtMoney(L.cost)}
-        </Btn>
-      </div>
-      {!chk.ok && chk.reason && <small class="hint warn">{chk.reason}</small>}
-      {!s.parcels.includes(BIRD_ORDERS.parcel) && (
-        <div class="actions">
-          <Btn
-            kind="soft"
-            onClick={() => {
-              game.select({ kind: 'parcel', key: BIRD_ORDERS.parcel });
-              game.renderer.focusOn(70, 20);
-            }}
-          >
-            Voir la parcelle {BIRD_ORDERS.parcelName}
-          </Btn>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Les droits qu'on peut acheter pour un commis : une fois pour toutes, il s'en occupe ensuite tout seul. */
-function WorkerSkills({ w }: { w: Worker }) {
-  const game = useGame();
-  const s = game.state;
-  return (
-    <div class="worker-skills">
-      <h5>Options</h5>
-      {(Object.keys(WORKER_SKILLS) as WorkerSkill[]).map((k) => {
-        const d = WORKER_SKILLS[k];
-        const has = !!w.skills?.includes(k);
-        return (
-          <div class={`worker-skill ${has ? 'on' : ''}`} key={k}>
-            <span>
-              <b>{d.name}</b>
-              <small>{d.desc}</small>
-            </span>
-            {has ? (
-              <Chip tone="good">Acquise</Chip>
-            ) : (
-              <Btn kind="primary" small disabled={s.money < d.price} title={s.money < d.price ? 'Fonds insuffisants' : undefined} onClick={() => game.act(() => buyWorkerSkill(s, w.id, k), 'coin')}>
-                {fmtMoney(d.price)}
-              </Btn>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function WorkerCard({ w }: { w: Worker }) {
-  const game = useGame();
-  const s = game.state;
-  const def = ROLES[w.role];
-  const st = workerStatus(w);
-  const [confirm, setConfirm] = useState(false);
-  const carried = basketCount(w);
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <div class="avatar bld" style={{ background: '#' + def.outfit.shirt.toString(16).padStart(6, '0') + '40' }}>
-          <WorkerFace role={w.role} look={w.look} name={w.name} size={22} />
-        </div>
-        <div>
-          <h3>{w.name}</h3>
-          <div class="chips">
-            <Chip tone="blue">{def.title}</Chip>
-            <Chip>{fmtMoney(def.wage)}/j</Chip>
-          </div>
-        </div>
-      </div>
-      <div class="activity">
-        <span>{st.label}</span>
-        <FollowBtn />
-      </div>
-      {carried > 0 && (
-        <div class="kv">
-          <span>Panier</span>
-          <b>{carried} œufs</b>
-        </div>
-      )}
-      <div class="kv">
-        <span>Aujourd’hui</span>
-        <b>{workerStats(w, 'today') || '—'}</b>
-      </div>
-      <div class="kv">
-        <span>Depuis l’embauche (jour {w.hiredDay})</span>
-        <b>{workerStats(w, 'total') || '—'}</b>
-      </div>
-      <ul class="boosts">
-        {def.boosts.map((b) => (
-          <li key={b}>{b}</li>
-        ))}
-      </ul>
-      <p class="hint">
-        Horaires : {startLabel(w.role)} – {endLabel(w.role)}.
-        {w.role === 'farmhand' ? ' Il ouvre les trappes à l’aube et ne rentre qu’après avoir enfermé les poules.' : ' Le soir, retour à la maison.'}
-      </p>
-      {w.role === 'farmhand' && <RestockToggle />}
-      {w.role === 'farmhand' && <WorkerSkills w={w} />}
-      <div class="actions small">
-        {!confirm ? (
-          <Btn kind="ghost" small onClick={() => setConfirm(true)}>
-            Licencier
-          </Btn>
-        ) : (
-          <Btn kind="danger" small onClick={() => game.act(() => fire(s, w.id))}>
-            Confirmer le licenciement
-          </Btn>
-        )}
-        <Btn kind="soft" small onClick={() => game.openPanel('team')}>
-          Toute l’équipe
-        </Btn>
-      </div>
-    </div>
-  );
-}
-
-function Need({ label, value, hint }: { label: string; value: number; hint?: string }) {
-  return (
-    <div class="need" title={hint}>
-      <span>{label}</span>
-      <Bar value={value} tone="auto" />
-      <b>{Math.round(value)}</b>
-    </div>
-  );
-}
-
+// ------------------------------------------------------------------ Volailles ----
 function ageLabel(age: number) {
-  if (age < LAYING.rampDays) return 'Jeune pondeuse';
-  if (age <= LAYING.declineStart) return 'Pleine ponte';
-  if (age <= LAYING.declineEnd) return 'Vieille poule · ponte en baisse';
-  return 'Poule âgée';
+  if (age < LAYING.rampDays) return 'jeune pondeuse';
+  if (age <= LAYING.declineStart) return 'pleine ponte';
+  if (age <= LAYING.declineEnd) return 'pond de moins en moins';
+  return 'poule âgée';
 }
 
 /** Coq, coquelet, poussin, poulette ; jars, oie, oison pour les oies. */
@@ -451,6 +104,804 @@ export function birdRole(h: Hen) {
   return h.rooster ? 'Coq' : 'Poule';
 }
 
+/** Les œufs d'une race, sauf si son trait le dit déjà (« Œufs bleus »). */
+function eggsOf(breed: Hen['breed']) {
+  const eggs = EGG_TYPES[BREEDS[breed].egg].many;
+  return eggs === BREEDS[breed].trait.toLowerCase() ? undefined : eggs;
+}
+/** « Coq, Marans », « Rousse des prés, Isa Brown » : ce qu'elle est, sa race, son plumage. */
+function kindOf(h: Hen) {
+  const goose = isGoose(h.breed);
+  const parts = [goose || h.rooster || h.young ? birdRole(h) : '', goose ? '' : BREEDS[h.breed].name, h.skin && !h.black && !h.golden && !h.legendary ? skinName(h.breed, h.skin)?.replace(/^Rousse /, '') : ''];
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Ce qui la rend unique. */
+function Rare({ h }: { h: Hen }) {
+  if (h.legendary) return <Note tone="gold">Poule légendaire : elle est immortelle et pond un œuf légendaire tous les 4 jours.</Note>;
+  if (h.golden) return <Note tone="gold">Poule aux œufs d’or : elle pond un œuf d’or tous les 2 jours.</Note>;
+  if (h.black) return <Note tone="gold">{h.rooster ? 'Un coq entièrement noir' : 'Une poule entièrement noire'} : rarissime.</Note>;
+  return null;
+}
+
+function HenSheet({ h }: { h: Hen }) {
+  const game = useGame();
+  const s = game.state;
+  const st = henStatus(h);
+  const [confirm, setConfirm] = useState(false);
+  const goose = isGoose(h.breed);
+  const coop = getBuilding(s, h.coopId);
+  const ill = h.sick || h.health < HEALTH.warnAt;
+  const layer = !h.rooster && !h.young;
+  const dads = dadCount(s, goose);
+  const heal = (
+    <Btn kind={ill ? 'primary' : 'soft'} block={ill} onClick={() => game.act(() => A.healHen(s, h.id), 'buy')}>
+      <Icon name="heart" size={16} /> Soigner · {fmtMoney(HEALTH.vetCost)}
+    </Btn>
+  );
+  const shop = petShopOf(s) && sellable(h);
+  const price = shop ? birdPrice(s, h) : 0;
+  return (
+    <Sheet
+      title={h.name}
+      sub={kindOf(h)}
+      art={birdArt(h)}
+      small={!!h.young && growthStage(h) < 3}
+      rename={(name) => game.act(() => A.renameHen(s, h.id, name))}
+      tags={
+        <>
+          <Tag tone={st.tone}>{st.label}</Tag>
+          {goose && growthStage(h) >= 3 && <span class={`sex-chip ${h.rooster ? 'male' : 'female'}`}>{h.rooster ? '♂ Mâle' : '♀ Femelle'}</span>}
+        </>
+      }
+      foot={
+        confirm ? (
+          <Ask text={`Vendre ${h.name} pour ${fmtMoney(henValue(h))} ?`} yes="Vendre" onYes={() => game.act(() => A.sellHen(s, h.id), 'coin')} onNo={() => setConfirm(false)} />
+        ) : (
+          <>
+            {shop && (
+              <Btn kind="soft" disabled={petRoom(s) <= 0} title={petRoom(s) <= 0 ? 'Les parcs sont pleins' : h.black ? 'Il attendra dans son parc le camion d’un revendeur' : 'Elle attendra un client à la vente de poules pondeuses'} onClick={() => game.act(() => stockBird(s, h.id), 'pop')}>
+                <Priced what="Mettre en vente" price={fmtMoney(price)} />
+              </Btn>
+            )}
+            <Btn kind="ghost" title="Revente directe à prix cassé : la vente de poules pondeuses rapporte bien plus" onClick={() => setConfirm(true)}>
+              <Priced what={shop ? 'Revente directe' : 'Vendre'} price={fmtMoney(henValue(h))} />
+            </Btn>
+          </>
+        )
+      }
+    >
+      <Now>{actLabel(h)}</Now>
+      <Rare h={h} />
+      {/* une poule qui va mal : la soigner est la première chose à faire, le bouton passe tout en haut */}
+      {ill && heal}
+      <Vitals>
+        <Vital glyph="health" label="Santé" value={h.health} />
+        <Vital glyph="heart" label="Bien-être" value={h.wellbeing} title="Confort du poulailler, propreté, herbe, espace" />
+        <Vital glyph="grain" label="Satiété" value={h.satiety} title="L’inverse de la faim : à 100 %, elle est repue" />
+        <Vital glyph="drop" label="Hydratation" value={h.hydration} title="L’inverse de la soif : à 100 %, elle est désaltérée" />
+        <Vital glyph="worm" label="Protéines" value={h.protein ?? 0} title="Vers et insectes du compost : bien-être, ponte et qualité des œufs" />
+        {h.young ? (
+          <Vital glyph="sprout" label="Croissance" value={(1 - h.young / BREEDING.growthDays) * 100} tone="blue" />
+        ) : h.rooster ? (
+          <Vital glyph="egg" label="Fécondité" value={fertility(s, goose) * 100} tone="blue" title="La part des œufs fécondés à la ferme" />
+        ) : (
+          <Vital glyph="egg" label="Prochain œuf" value={Math.min(1, h.layProgress) * 100} tone="blue" />
+        )}
+      </Vitals>
+      {!!h.young && <Note>{growthLabel(h)}.</Note>}
+      <Part title="Qualités" aside={!h.young && <span title="Note estimée au concours agricole">Concours : {showScore(h)} pts</span>}>
+        <GeneStars h={h} />
+        <Note>{goose ? (h.rooster ? 'Il les transmet à ses oisons.' : 'Elle les transmet à ses oisons, avec le jars.') : h.rooster ? 'Il les transmet à ses poussins.' : 'Elle les transmet à ses poussins, avec le coq.'}</Note>
+      </Part>
+      <Part>
+        <Facts>
+          <Fact label="Âge" value={`${int(h.age)} j`} sub={h.young ? (h.rooster ? 'né à la ferme' : 'née à la ferme') : h.rooster ? 'reproducteur' : ageLabel(h.age)} />
+          {h.young ? (
+            <Fact label="Adulte dans" value={`${Math.ceil(h.young)} j`} sub={h.rooster ? (goose ? 'deviendra un jars' : 'deviendra un coq') : 'puis elle pondra'} />
+          ) : h.rooster ? (
+            <Fact label={goose ? 'Jars à la ferme' : 'Coqs à la ferme'} value={dads} sub={`un pour ${BREEDING.hensPerRooster} ${goose ? 'oies' : 'poules'} environ`} />
+          ) : (
+            <Fact label="Productivité" value={pc(productivity(h))} sub={`environ ${n1(eggsPerDayOf(h))} œufs / jour`} />
+          )}
+          {layer ? <Fact label="Œufs pondus" value={int(h.eggsLaid)} sub={EGG_TYPES[eggOf(h)].many} /> : <Fact label="Race" value={BREEDS[h.breed].trait} sub={eggsOf(h.breed)} />}
+          <Fact label="Valeur" value={euros(henValue(h))} sub={coop ? lvl(coop).name : 'sans abri'} />
+        </Facts>
+      </Part>
+      {!h.rooster && <EggValue h={h} />}
+      <Acts>
+        {!h.young &&
+          (s.show.entryId === h.id ? (
+            <Note tone="good">{h.rooster ? 'Inscrit' : 'Inscrite'} au concours du jour {nextShowDay(s)}.</Note>
+          ) : (
+            <Btn kind="soft" disabled={!eligible(h)} title={eligible(h) ? `Prochain concours : jour ${nextShowDay(s)}, ${SHOW_HOUR} h` : 'Elle doit être en bonne santé'} onClick={() => game.act(() => enterShow(s, h.id), 'buy')}>
+              <Icon name="trophy" size={16} /> Inscrire au concours
+            </Btn>
+          ))}
+        {!ill && h.health < 95 && heal}
+        {!h.young && h.age >= LAYING.declineStart && (
+          <Btn kind="soft" title="Elle pond moins : une association ou des particuliers seront heureux de l’accueillir" onClick={() => game.act(() => A.rehomeHen(s, h.id), 'pop')}>
+            Confier à une association
+          </Btn>
+        )}
+      </Acts>
+    </Sheet>
+  );
+}
+
+/** Ce que valent ses œufs : valeur de l'œuf (indexée sur l'inflation réelle) et marché du jour. */
+function EggValue({ h }: { h: Hen }) {
+  const s = useGame().state;
+  const type = eggOf(h);
+  const rare = h.legendary ? { label: 'chez le collectionneur', cents: phoenixEggValue() } : h.golden ? { label: '60 g d’or, au cours du jour', cents: goldEggValue() } : null;
+  return (
+    <div class={`in-egg egg-${type}`}>
+      <Pic id={`in:egg:${type}`} of={() => eggPortrait(type)} />
+      {rare ? (
+        <div>
+          <span>Un de ses œufs</span>
+          <b>{euros(rare.cents)}</b>
+          <small>{rare.label}</small>
+        </div>
+      ) : (
+        <>
+          <div>
+            <span>Un œuf vaut</span>
+            <b>{euros(eggRefNow(type))}</b>
+          </div>
+          <div>
+            <span>Marché du jour</span>
+            <b>{euros(refPrice(s, type))}</b>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Une volaille dans son parc, à la vente de poules pondeuses. */
+function PetBirdSheet({ h }: { h: Hen }) {
+  const game = useGame();
+  const s = game.state;
+  const who = `${h.rooster ? 'Ce' : 'Cette'} ${birdWord(isGoose(h.breed), 1, !!h.rooster)}`;
+  return (
+    <Sheet
+      title={h.name}
+      sub={kindOf(h)}
+      art={birdArt(h)}
+      tags={<Tag tone="good">{h.ship ? 'Part en camion' : 'À vendre'}</Tag>}
+      foot={
+        <Btn
+          kind="primary"
+          disabled={!!h.ship}
+          onClick={() => {
+            if (game.act(() => unstockBird(s, h.id), 'pop')) game.select(null);
+          }}
+        >
+          <Icon name="home" size={16} /> Reprendre à la ferme
+        </Btn>
+      }
+    >
+      <div class="in-price">
+        <span>{h.black ? 'Valeur, pour un revendeur' : 'Prix en boutique'}</span>
+        <b>{euros(birdPrice(s, h))}</b>
+      </div>
+      {h.genes && (
+        <Part title="Qualités">
+          <GeneStars h={h} />
+        </Part>
+      )}
+      <Note>
+        {h.ship
+          ? `${who} part avec le camion du revendeur.`
+          : h.black
+            ? `${h.rooster ? 'Ce coq noir' : 'Cette poule noire'} attend le camion d’un revendeur, le seul à payer ce qu’${h.rooster ? 'il' : 'elle'} vaut. Vous pouvez encore changer d’avis.`
+            : `${who} attend un client dans son parc. Vous pouvez encore changer d’avis.`}
+      </Note>
+      <Acts>
+        <Btn kind="soft" onClick={() => game.openPanel('market', 'pets')}>
+          Gérer les prix
+        </Btn>
+      </Acts>
+    </Sheet>
+  );
+}
+
+// --------------------------------------------------------- Chien, robot, salariés ----
+const DOG_ART: Art = { id: 'in:dog', of: () => dogThumb(true) };
+
+/** Le chien de la maison, pas encore adopté comme chien de garde. */
+function HouseDogSheet() {
+  const game = useGame();
+  const s = game.state;
+  const chk = checkBuyDog(s);
+  return (
+    <Sheet
+      title="Le chien de la maison"
+      sub="Somnole devant le perron"
+      art={DOG_ART}
+      foot={
+        <Btn kind="primary" disabled={!chk.ok} title={chk.reason} onClick={() => game.act(() => buyDog(s), 'buy')}>
+          {chk.ok || chk.reason === 'Fonds insuffisants' ? `Adopter · ${fmtMoney(DOG.price)}` : chk.reason}
+        </Btn>
+      }
+    >
+      <p class="in-text">Adoptez-le comme chien de garde : il fera sa ronde autour de l’enclos et chassera les renards et les buses avant qu’ils n’approchent des poules.</p>
+      <Points>
+        <li>Renards et buses ne s’approchent presque plus</li>
+        <li>S’il en surgit un, il fonce en aboyant et le fait détaler</li>
+      </Points>
+      <Lines>
+        <Line label="Croquettes">{fmtMoney(DOG.upkeepPerDay)} / jour</Line>
+      </Lines>
+      {!chk.ok && chk.reason === 'Fonds insuffisants' && <Note tone="warn">Il vous manque {fmtMoney(DOG.price - s.money)}.</Note>}
+    </Sheet>
+  );
+}
+
+function DogSheet() {
+  const s = useGame().state;
+  const d = s.dog!;
+  const what = d.act === 'chase' ? 'Fonce sur le prédateur en aboyant !' : d.act === 'sleep' ? 'Dort devant sa niche' : d.act === 'sit' ? 'Assis, il surveille les abords' : 'Fait sa ronde autour de l’enclos';
+  return (
+    <Sheet title={d.name} sub="Chien de garde" art={DOG_ART} tags={<Tag tone="good">Depuis le jour {d.boughtDay}</Tag>}>
+      <Now>{what}</Now>
+      <Points>
+        <li>Renards et buses ne s’approchent presque plus de la ferme</li>
+        <li>Il fait sa ronde autour de l’enclos, toujours à l’extérieur</li>
+        <li>S’il en surgit un, il fonce en aboyant et le fait détaler (il lâche sa proie)</li>
+      </Points>
+      <Lines>
+        <Line label="Croquettes">{fmtMoney(DOG.upkeepPerDay)} / jour</Line>
+      </Lines>
+    </Sheet>
+  );
+}
+
+const ROBOT_TASKS: Record<Robot['task'], string> = {
+  idle: 'En attente',
+  egg: 'Va ramasser un œuf au sol',
+  nest: 'Vide un pondoir',
+  unload: 'Décharge au stockage',
+  dock: 'Retour à la borne',
+};
+
+function RobotSheet({ r }: { r: Robot }) {
+  const game = useGame();
+  const s = game.state;
+  const [confirm, setConfirm] = useState(false);
+  const n = hopperCount(r);
+  const cap = robotCapacity(r);
+  const up = nextUpgradePrice(r);
+  const charging = r.task === 'dock' && !r.path.length;
+  const refund = Math.round(ROBOT.price * ROBOT.resale);
+  const art: Art = { id: 'in:robot', of: () => robotThumb(true) };
+  return (
+    <Sheet
+      title="Robot ramasseur"
+      sub={r.level === 3 ? 'Il avale les œufs au vol' : r.level === 2 ? 'Modèle rapide' : 'Premier modèle'}
+      art={art}
+      level={[r.level ?? 1, 3]}
+      foot={
+        confirm ? (
+          <Ask text={`Revendre ce robot pour ${fmtMoney(refund)} ?`} yes="Revendre" onYes={() => game.act(() => sellRobot(s, r.id), 'coin')} onNo={() => setConfirm(false)} />
+        ) : (
+          <Btn kind="ghost" onClick={() => setConfirm(true)}>
+            Revendre · {fmtMoney(refund)}
+          </Btn>
+        )
+      }
+    >
+      <Now>{charging ? (r.battery >= 99 ? 'Sur sa borne, prêt à repartir' : 'En charge sur sa borne') : ROBOT_TASKS[r.task]}</Now>
+      <Stock pic={EGGS} tint="eggs" label="Bac" value={n} of={cap} unit="œufs" ratio={n / Math.max(1, cap)} />
+      <Vitals>
+        <Vital glyph="battery" label="Batterie" value={r.battery} />
+      </Vitals>
+      <Lines>
+        <Line label={`Ramassés depuis le jour ${r.boughtDay}`}>{s_(r.total, 'œuf')}</Line>
+        <Line label="Électricité">{fmtMoney(ROBOT.upkeepPerDay)} / jour</Line>
+      </Lines>
+      {up !== null && (
+        <Upgrade
+          level={r.level === 2 ? 3 : 2}
+          name={r.level === 2 ? 'Il avale les œufs au vol' : 'Modèle rapide'}
+          art={art}
+          changes={[{ what: 'Bac', from: `${cap}`, to: `${r.level === 2 ? ROBOT.capacity3 : ROBOT.capacity2} œufs` }]}
+          perks={[
+            r.level === 2
+              ? 'Il fonce à travers les œufs et en avale plusieurs à la fois, sans presque jamais s’arrêter. Encore plus rapide.'
+              : 'Il file droit vers les œufs en virant sans s’arrêter, roule presque deux fois plus vite et avale les œufs deux fois plus vite.',
+          ]}
+          label={`Améliorer · ${fmtMoney(up)}`}
+          disabled={s.money < up}
+          missing={s.money < up ? `Il vous manque ${fmtMoney(up - s.money)}` : undefined}
+          onClick={() => game.act(() => upgradeRobot(s, r.id), 'build')}
+        />
+      )}
+      <Note>Il ramasse d’abord les œufs pondus au sol, avant qu’ils ne pourrissent, puis vide les pondoirs et décharge au stockage. Il reste à l’intérieur des clôtures, ne touche jamais une poule et retourne se recharger seul.</Note>
+    </Sheet>
+  );
+}
+
+function WorkerSheet({ w }: { w: Worker }) {
+  const game = useGame();
+  const s = game.state;
+  const def = ROLES[w.role];
+  const st = workerStatus(w);
+  const [confirm, setConfirm] = useState(false);
+  const carried = basketCount(w);
+  const fem = femName(w.name);
+  return (
+    <Sheet
+      title={w.name}
+      sub={def.title}
+      art={{ id: `in:worker:${w.role}:${w.look}:${fem}`, of: () => crewScene([{ role: w.role, look: w.look, fem }]) }}
+      tall
+      tags={<Tag>{fmtMoney(def.wage)} / jour</Tag>}
+      foot={
+        confirm ? (
+          <Ask text={`Licencier ${w.name} ?`} yes="Licencier" onYes={() => game.act(() => fire(s, w.id))} onNo={() => setConfirm(false)} />
+        ) : (
+          <>
+            <Btn kind="soft" onClick={() => game.openPanel('team')}>
+              Toute l’équipe
+            </Btn>
+            <Btn kind="ghost" onClick={() => setConfirm(true)}>
+              Licencier
+            </Btn>
+          </>
+        )
+      }
+    >
+      <Now>{st.label}</Now>
+      <Lines>
+        {carried > 0 && <Line label="Dans son panier">{s_(carried, 'œuf')}</Line>}
+        <Line label="Aujourd’hui">{workerStats(w, 'today') || '—'}</Line>
+        <Line label={`Depuis le jour ${w.hiredDay}`}>{workerStats(w, 'total') || '—'}</Line>
+        <Line label="Horaires">
+          {startLabel(w.role)} – {endLabel(w.role)}
+        </Line>
+      </Lines>
+      <Part title="Ce que ça change">
+        <Points>
+          {def.boosts.map((b) => (
+            <li key={b}>{b}</li>
+          ))}
+        </Points>
+        <Note>{w.role === 'farmhand' ? 'Il ouvre les trappes à l’aube et ne rentre qu’après avoir enfermé les poules.' : 'Le soir, retour à la maison.'}</Note>
+      </Part>
+      {w.role === 'farmhand' && <RestockToggle />}
+      {w.role === 'farmhand' && <WorkerSkills w={w} />}
+    </Sheet>
+  );
+}
+
+/** Les droits qu'on peut acheter pour un commis : une fois pour toutes, il s'en occupe ensuite tout seul. */
+function WorkerSkills({ w }: { w: Worker }) {
+  const game = useGame();
+  const s = game.state;
+  return (
+    <Part title="Options">
+      {(Object.keys(WORKER_SKILLS) as WorkerSkill[]).map((k) => {
+        const d = WORKER_SKILLS[k];
+        const has = !!w.skills?.includes(k);
+        return (
+          <Offer key={k} title={d.name} text={d.desc} tone={has ? 'got' : ''}>
+            {has ? (
+              <Tag tone="good">Acquise</Tag>
+            ) : (
+              <Btn kind="primary" small disabled={s.money < d.price} title={s.money < d.price ? 'Fonds insuffisants' : undefined} onClick={() => game.act(() => buyWorkerSkill(s, w.id, k), 'coin')}>
+                {fmtMoney(d.price)}
+              </Btn>
+            )}
+          </Offer>
+        );
+      })}
+    </Part>
+  );
+}
+
+// ------------------------------------------------------------------- Bâtiments ----
+/** Ce qui change d'un niveau au suivant. */
+function changesOf(type: BuildingType, cur: BuildingLevel, next: BuildingLevel): Change[] {
+  const out: Change[] = [];
+  const add = (what: string, from: string | number | undefined, to: string | number) => out.push({ what, from: from === undefined ? undefined : String(from), to: String(to) });
+  const cap = (unit: string, what = 'Capacité') => add(what, int(cur.capacity), `${int(next.capacity)} ${unit}`);
+  if (type === 'coop' || type === 'goosehouse') {
+    cap(type === 'goosehouse' ? 'oies' : 'poules');
+    add('Confort', pc(cur.comfort ?? 0), pc(next.comfort ?? 0));
+  }
+  if (type === 'nest') {
+    cap('œufs');
+    add('Qualité des œufs', `+${pc(cur.quality ?? 0)}`, `+${pc(next.quality ?? 0)}`);
+  }
+  if (type === 'feeder') {
+    cap('rations');
+    add('Gaspillage', pc(cur.waste ?? 0), pc(next.waste ?? 0));
+    add('Places', cur.slots, `${next.slots}`);
+  }
+  if (type === 'drinker') {
+    cap('L');
+    add('Places', cur.slots, `${next.slots}`);
+  }
+  if (type === 'storage') {
+    cap('œufs');
+    add('Vieillissement', `×${n1(cur.decay ?? 1)}`, `×${n1(next.decay ?? 1)}`);
+  }
+  if (type === 'dustbath') {
+    add('Bien-être', `+${cur.wellbeing}`, `+${next.wellbeing}`);
+    add('Places', cur.slots, `${next.slots}`);
+  }
+  if (type === 'pond') {
+    cap('L', 'Réserve');
+    add('Pluie', `+${cur.regen}`, `+${next.regen} L / jour`);
+    add('Bien-être', `+${cur.wellbeing}`, `+${next.wellbeing}`);
+  }
+  if (type === 'incubator' || type === 'gooseincubator') {
+    cap('œufs');
+    add('Éclosions', `+${pc(cur.quality ?? 0)}`, `+${pc(next.quality ?? 0)}`);
+  }
+  if (type === 'petshop') {
+    cap('volailles', 'Parcs');
+    add('Clients', n1(cur.flow ?? 0), `${n1(next.flow ?? 0)} / h`);
+  }
+  if (type === 'nursery') {
+    add('Couveuses', 1, '2 emplacements');
+    cap('poussins');
+    add('Croissance', `+${pc((cur.growth ?? 1) - 1)}`, `+${pc((next.growth ?? 1) - 1)}`);
+  }
+  if (type === 'compost') {
+    cap('portions');
+    add('Production', `+${cur.regen}`, `+${next.regen} / jour`);
+  }
+  if (type === 'stand') {
+    add('Clients', n1(cur.flow ?? 0), `${n1(next.flow ?? 0)} / h`);
+    add('Paniers', `×${n1(cur.qtyMult ?? 1)}`, `×${n1(next.qtyMult ?? 1)}`);
+    if ((next.counters ?? 1) > (cur.counters ?? 1)) add('Guichets', cur.counters ?? 1, `${next.counters}`);
+  }
+  const at = (L: BuildingLevel) => [L.w ?? BUILDINGS[type].w, L.d ?? BUILDINGS[type].d];
+  const [w0, d0] = at(cur);
+  const [w1, d1] = at(next);
+  if (w1 !== w0 || d1 !== d0) add('Taille', `${w0} × ${d0}`, `${w1} × ${d1} cases`);
+  if (cur.upkeep || next.upkeep) add('Entretien', fmtMoney(cur.upkeep), `${fmtMoney(next.upkeep)} / j`);
+  return out;
+}
+const grows = (type: BuildingType, cur: BuildingLevel, next: BuildingLevel) => (next.w ?? BUILDINGS[type].w) !== (cur.w ?? BUILDINGS[type].w) || (next.d ?? BUILDINGS[type].d) !== (cur.d ?? BUILDINGS[type].d);
+/** Ils tiennent au ras du sol : leur photo reste petite sur la colline. */
+const LOW: BuildingType[] = ['bush', 'dustbath', 'flowerbed', 'pond'];
+
+function BuildingSheet({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const def = BUILDINGS[b.type];
+  const L = lvl(b);
+  const next = def.levels[b.level];
+  const top = def.levels.length;
+  const up = A.checkUpgrade(s, b.id);
+  const poor = up.reason === 'Fonds insuffisants';
+  return (
+    <Sheet
+      title={L.name}
+      sub={L.name.toLowerCase().includes(def.name.toLowerCase()) ? undefined : def.name}
+      art={buildingArt(b.type, b.level)}
+      tall={b.type === 'scarecrow'}
+      small={LOW.includes(b.type) || (b.level === 1 && (b.type === 'drinker' || b.type === 'feeder'))}
+      level={[b.level, top]}
+      tags={L.upkeep > 0 && <Tag title="Prélevé chaque nuit">Entretien {fmtMoney(L.upkeep)} / jour</Tag>}
+      foot={<Tools b={b} />}
+    >
+      <BuildingBody b={b} />
+      {next && (
+        <Upgrade
+          level={b.level + 1}
+          name={next.name}
+          art={buildingArt(b.type, b.level + 1)}
+          changes={changesOf(b.type, L, next)}
+          perks={[...(next.perk ? [`${next.perk}.`] : []), ...(grows(b.type, L, next) ? ['S’il manque de la place, il se décale tout seul.'] : [])]}
+          label={up.ok || poor ? `Améliorer · ${fmtMoney(next.cost)}` : (up.reason ?? 'Améliorer')}
+          disabled={!up.ok}
+          title={up.reason}
+          missing={!up.ok && poor ? `Il vous manque ${fmtMoney(next.cost - s.money)}` : undefined}
+          onClick={() => game.act(() => A.upgrade(s, b.id), 'build')}
+        />
+      )}
+      <Part>
+        {L.upkeep > 0 && top > 1 && (
+          <Line label="Entretien" tone="upkeep">
+            {fmtMoney(L.upkeep)} / jour
+          </Line>
+        )}
+        <Note>{def.description}</Note>
+      </Part>
+    </Sheet>
+  );
+}
+
+/** Déplacer, pivoter, démonter : toujours en bas de la fiche d'un bâtiment. */
+function Tools({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const def = BUILDINGS[b.type];
+  const [confirm, setConfirm] = useState(false);
+  const clear = A.clearingCost(b);
+  const back = A.demolishRefund(s, b.id);
+  const dem = A.checkDemolish(s, b.id);
+  if (confirm)
+    return (
+      <Ask
+        text={clear ? `L’enlever coûte ${fmtMoney(clear)}.` : back > 0 ? `Le démonter vous rend ${fmtMoney(back)}.` : 'Le démonter ne rapporte rien.'}
+        yes={clear ? 'Enlever' : 'Démonter'}
+        onYes={() => game.act(() => A.demolish(s, b.id), 'build')}
+        onNo={() => setConfirm(false)}
+      />
+    );
+  if (!def.movable && def.unique) return null;
+  return (
+    <div class="in-tools">
+      {def.movable && (
+        <button onClick={() => game.startPlacing(b.type, b.id)}>
+          <Icon name="move" size={18} /> Déplacer
+        </button>
+      )}
+      {def.movable && !clear && (
+        <button onClick={() => game.act(() => A.rotate(s, b.id), 'build')} title="Pivoter d’un quart de tour (4 appuis : un tour complet)">
+          <Icon name="rotate" size={18} /> Pivoter
+        </button>
+      )}
+      {!def.unique && (
+        <button disabled={!dem.ok} title={dem.reason ?? (clear ? `L’enlever coûte ${fmtMoney(clear)}` : back > 0 ? `Le démonter rend ${fmtMoney(back)}` : undefined)} onClick={() => setConfirm(true)}>
+          <Icon name="bin" size={18} /> {clear ? 'Enlever' : 'Démonter'}
+          {(clear || back) > 0 && <small>{clear ? fmtMoney(clear) : `+${fmtMoney(back)}`}</small>}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Ce qu'il y a à savoir et à faire, selon le bâtiment. */
+function BuildingBody({ b }: { b: Building }) {
+  if (isIncubator(b)) return <IncubatorBody b={b} />;
+  switch (b.type) {
+    case 'coop':
+    case 'goosehouse':
+      return <CoopBody b={b} />;
+    case 'nursery':
+      return <NurseryBody b={b} />;
+    case 'nest':
+      return <NestBody b={b} />;
+    case 'feeder':
+    case 'drinker':
+      return <TroughBody b={b} />;
+    case 'storage':
+      return <StorageBody />;
+    case 'stand':
+      return <StandBody />;
+    case 'petshop':
+      return <PetShopBody b={b} />;
+    case 'compost':
+      return <CompostBody b={b} />;
+    case 'pond':
+      return <PondBody b={b} />;
+    default:
+      return <Benefits b={b} />;
+  }
+}
+
+function CoopBody({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const L = lvl(b);
+  const goose = b.type === 'goosehouse';
+  const birds = goose ? 'oies' : 'poules';
+  const n = coopOccupancy(s, b.id);
+  const home = s.hens.filter((h) => h.coopId === b.id && h.act === 'sleep').length;
+  const breed = goose ? 'oie' : mainBreed(s);
+  return (
+    <>
+      <Stock pic={{ id: `bird:${breed}`, of: () => birdPortrait({ breed }) }} label={goose ? 'Oies' : 'Poules'} value={int(n)} of={int(L.capacity)} ratio={n / Math.max(1, L.capacity)} />
+      <Vitals>
+        <Vital glyph="clean" label="Propreté" value={b.cleanliness} />
+        <Vital glyph="cosy" label="Confort" value={(L.comfort ?? 0) * 100} tone="blue" />
+      </Vitals>
+      <Acts>
+        <Btn kind={b.cleanliness < 50 ? 'primary' : 'soft'} disabled={b.cleanliness > 92} title={b.cleanliness > 92 ? 'Il est déjà propre' : undefined} onClick={() => game.act(() => A.cleanCoop(s, b.id), 'build')}>
+          <Icon name="broom" size={16} /> {b.cleanliness > 92 ? 'Déjà propre' : `Nettoyer · ${fmtMoney(cleaningCost(b))}`}
+        </Btn>
+        <Btn kind="ghost" onClick={() => game.act(() => A.toggleCoopDoor(s, b.id))} title="La nuit, une trappe fermée protège les poules endormies du renard">
+          <Icon name={b.closed ? 'unlock' : 'lock'} size={16} /> {b.closed ? 'Ouvrir la trappe' : 'Fermer la trappe'}
+        </Btn>
+      </Acts>
+      <Lines>
+        <Line label={b.autoDoor ? 'Trappe automatique' : 'Trappe'}>{b.closed ? 'fermée' : 'ouverte'}</Line>
+        <Line label="À l’abri en ce moment">
+          {int(home)} {birds}
+        </Line>
+      </Lines>
+      {b.autoDoor ? (
+        <Note tone="good">La trappe s’ouvre seule au lever du jour et se ferme la nuit, dès que toutes les {birds} sont rentrées.</Note>
+      ) : (
+        <Offer title="Trappe automatique" text={`Elle s’ouvre au lever du jour et se ferme la nuit, ${birds} rentrées : à l’abri du renard sans y penser.`}>
+          <Btn kind="primary" small disabled={s.money < AUTO_DOOR.cost} onClick={() => game.act(() => A.buyAutoDoor(s, b.id), 'build')}>
+            Poser · {fmtMoney(AUTO_DOOR.cost)}
+          </Btn>
+        </Offer>
+      )}
+    </>
+  );
+}
+
+function NestBody({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const L = lvl(b);
+  const n = b.eggIds.length;
+  const full = n >= L.capacity;
+  return (
+    <>
+      <Stock pic={EGGS} tint="eggs" label="Œufs au nid" value={n} of={L.capacity} ratio={n / Math.max(1, L.capacity)} tone={full ? 'bad' : 'warn'} />
+      {full && <Note tone="warn">Pondoir plein : les poules pondent au sol !</Note>}
+      <Btn kind="primary" block disabled={!n} onClick={() => game.act(() => A.collectFromNest(s, b.id), 'pop')} tut="nest">
+        <Icon name="basket" size={17} /> {n ? `Ramasser ${s_(n, 'œuf')}` : 'Rien à ramasser'}
+      </Btn>
+      {L.autoCollect && <Note tone="good">Chaque heure, les œufs roulent tout seuls jusqu’au stockage.</Note>}
+    </>
+  );
+}
+
+/** Mangeoire ou abreuvoir : ce qu'il contient, ce que la réserve peut encore donner. */
+function TroughBody({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const L = lvl(b);
+  const grain = b.type === 'feeder';
+  const ratio = b.stock / Math.max(1, L.capacity);
+  const left = grain ? s.grain : s.water;
+  return (
+    <>
+      <Stock pic={grain ? GRAIN : WATER} tint={grain ? 'eggs' : 'water'} label={grain ? 'Grain' : 'Eau'} value={n1(b.stock)} of={L.capacity} unit={grain ? 'rations' : 'L'} ratio={ratio} tone="auto" />
+      <Acts>
+        {!L.auto && (
+          <Btn kind={ratio < 0.4 ? 'primary' : 'soft'} onClick={() => game.act(() => (grain ? A.refillFeeder(s, b.id) : A.refillDrinker(s, b.id)), grain ? 'grain' : 'water')} tut={grain ? 'feeder' : undefined}>
+            <Icon name={grain ? 'wheat' : 'drop'} size={16} /> Remplir
+          </Btn>
+        )}
+        <Btn kind="ghost" onClick={() => game.openPanel('shop', 'grain')}>
+          {grain ? 'Acheter du grain' : 'Acheter de l’eau'}
+        </Btn>
+      </Acts>
+      <Lines>
+        <Line label={grain ? 'Réserve de grain' : 'Cuve d’eau'} tone={left < 1 ? 'bad' : ''}>
+          {int(left)} {grain ? 'rations' : 'L'}
+        </Line>
+        <Line label="Places">{L.slots}</Line>
+        {grain && <Line label="Gaspillage">{pc(L.waste ?? 0)}</Line>}
+        <Line label="Remplissage">{L.auto ? 'tout seul' : 'à la main'}</Line>
+        {!grain && <Line label="Prix de l’eau">≈ {fmtMoney(WATER_COST.pricePerLiter(1))} / L</Line>}
+      </Lines>
+    </>
+  );
+}
+
+function StandBody() {
+  const game = useGame();
+  const s = game.state;
+  const lost = lostToday(s);
+  return (
+    <>
+      <Facts>
+        <Fact label="Clients attendus" value={Math.round(customersPerDay(s))} sub="par jour" />
+        <Fact label="File d’attente" value={queueLength(s)} sub={s_(standCounters(s), 'guichet')} />
+        <Fact label="Réputation" value={`★ ${Math.round(s.reputation)}`} sub="sur 100" />
+        <Fact label="Partis sans acheter" value={lost ? <span class="neg">{lost}</span> : 0} sub="aujourd’hui" />
+      </Facts>
+      <Btn kind="primary" block onClick={() => game.openPanel('market')} tut="stand">
+        <Icon name="sell" size={16} /> Gérer les prix et les ventes
+      </Btn>
+    </>
+  );
+}
+
+function PetShopBody({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const L = lvl(b);
+  const birds = s.petShop.birds;
+  const geese = birds.filter((x) => isGoose(x.breed)).length;
+  const breed = mainBreed(s);
+  return (
+    <>
+      <Stock pic={{ id: `bird:${breed}`, of: () => birdPortrait({ breed }) }} label="En vente" value={int(birds.length)} of={int(L.capacity)} ratio={birds.length / Math.max(1, L.capacity)} sub={geese ? `${s_(birds.length - geese, 'poule')} et ${s_(geese, 'oie')}` : undefined} />
+      <Btn kind="primary" block onClick={() => game.openPanel('market', 'pets')}>
+        <Icon name="sell" size={16} /> Gérer les ventes et les prix
+      </Btn>
+      <SellerCard />
+    </>
+  );
+}
+
+function CompostBody({ b }: { b: Building }) {
+  const L = lvl(b);
+  return (
+    <>
+      <Stock pic={buildingArt('compost', b.level)} tint="eggs" label="Vers et insectes" value={int(b.stock)} of={L.capacity} unit="portions" ratio={b.stock / Math.max(1, L.capacity)} tone="auto" />
+      <Lines>
+        <Line label="Production">+{L.regen} portions / jour</Line>
+      </Lines>
+      <Part title="Pour les poules qui s’y régalent" aside="environ 2 jours">
+        <Points>
+          <li>
+            <b>Ponte +{pc(COMPOST.laying)}</b> et œufs plus riches
+          </li>
+          <li>
+            <b>Grain −{pc(COMPOST.grainSaving)}</b> : les vers remplacent une partie de la ration
+          </li>
+          <li>
+            <b>Bien-être +{COMPOST.wellbeing}</b>
+          </li>
+        </Points>
+      </Part>
+    </>
+  );
+}
+
+function PondBody({ b }: { b: Building }) {
+  const s = useGame().state;
+  const L = lvl(b);
+  return (
+    <>
+      <Stock pic={WATER} tint="water" label="Eau de pluie" value={n1(b.stock)} of={L.capacity} unit="L" ratio={b.stock / Math.max(1, L.capacity)} />
+      <Lines>
+        <Line label={`Pluie (${season(s).name.toLowerCase()})`}>+{Math.round((L.regen ?? 0) * NATURE.rainBySeason[seasonIndex(s)])} L / jour</Line>
+      </Lines>
+      <Points>
+        <li>
+          <b>Eau gratuite</b> : les poules qui y boivent n’entament pas la cuve
+        </li>
+        <li>
+          <b>Soif −{pc(NATURE.pondThirst[b.level] ?? 0)}</b> et <b>bien-être +{L.wellbeing}</b> sur la parcelle
+        </li>
+      </Points>
+    </>
+  );
+}
+
+/** Arbres, bains, fleurs, épouvantail… : ce qu'ils apportent à la parcelle. */
+function Benefits({ b }: { b: Building }) {
+  const L = lvl(b);
+  if (b.type === 'tree')
+    return (
+      <Points>
+        <li>
+          <b>Bien-être +{L.wellbeing}</b> par arbre sur la parcelle (jusqu’à +{NATURE.shadeMax})
+        </li>
+        <li>
+          <b>Soif −{pc(NATURE.treeThirst)}</b> par arbre, davantage en été (jusqu’à −{pc(NATURE.treeThirstMax)})
+        </li>
+        <li>
+          <b>Abri contre les buses</b> : une poule sous ses branches ne peut pas être attrapée, et elles y courent quand une buse pique
+        </li>
+      </Points>
+    );
+  if (b.type === 'dustbath')
+    return (
+      <Points>
+        <li>
+          <b>Bien-être +{L.wellbeing}</b> pour les poules de la parcelle
+        </li>
+        <li>
+          <b>Maladies −{pc(1 - (NATURE.dustSick[b.level] ?? 1))}</b> : les poules du poulailler voisin se débarrassent des parasites
+        </li>
+      </Points>
+    );
+  if (!L.perk) return null;
+  return (
+    <Points>
+      <li>{L.perk}</li>
+    </Points>
+  );
+}
+
+// -------------------------------------------------- Poussinière, couveuse, stockage ----
 /** Jour et heure de jeu d'un instant (ex. « jour 47, 14 h »). */
 function whenLabel(t: number) {
   t = Math.max(0, t);
@@ -459,9 +910,74 @@ function whenLabel(t: number) {
   return `jour ${day}, ${h} h`;
 }
 
-/** Fiche de la poussinière : qui y grandit, et quand ils rejoindront le troupeau. */
+/** Des œufs ou des poussins qui avancent ensemble : l'image, combien, où ils en sont. */
+function Batch({ pic, title, sub, ratio, left, onClick }: { pic: Art; title: string; sub?: string; ratio: number; left: string; onClick?: () => void }) {
+  const inside = (
+    <>
+      <span class="in-pic">
+        <Pic id={pic.id} of={pic.of} />
+      </span>
+      <b>{title}</b>
+      <em>{left}</em>
+      <Bar value={ratio} max={1} tone="blue" />
+      {sub && <small>{sub}</small>}
+    </>
+  );
+  return onClick ? (
+    <button type="button" class="in-batch" onClick={onClick}>
+      {inside}
+    </button>
+  ) : (
+    <div class="in-batch">{inside}</div>
+  );
+}
+
+/** Les poussins de la poussinière : qui y grandit, et quand ils rejoindront le troupeau ; puis ses couveuses. */
+function NurseryBody({ b }: { b: Building }) {
+  const game = useGame();
+  const s = game.state;
+  const L = lvl(b);
+  const chicks = s.hens.filter((h) => h.nursery && h.coopId === b.id);
+  const speed = L.growth ?? 1;
+  // jours (de jeu) avant la sortie, regroupés : ceux qui sont nés ensemble sortiront ensemble
+  const rows = new Map<number, Hen[]>();
+  for (const h of chicks) {
+    const left = readyToLeave(h) ? 0 : Math.ceil(((h.young ?? 0) - BREEDING.nurseryLeaveDays) / speed);
+    rows.set(left, [...(rows.get(left) ?? []), h]);
+  }
+  const sorted = [...rows.entries()].sort((a, c) => a[0] - c[0]);
+  const total = (BREEDING.growthDays - BREEDING.nurseryLeaveDays) / speed;
+  const n = nurseryCount(s, b);
+  return (
+    <>
+      <Stock pic={birdArt({ breed: mainBreed(s), young: BREEDING.growthDays })} tint="eggs" label="Poussins" value={int(n)} of={int(L.capacity)} ratio={n / Math.max(1, L.capacity)} tone={n > L.capacity ? 'bad' : 'blue'} />
+      <Lines>
+        <Line label="Croissance">+{pc(speed - 1)}</Line>
+      </Lines>
+      {(s.grain <= 0 || s.water <= 0) && <Note tone="warn">{s.grain <= 0 ? 'Plus de grain en réserve' : 'Plus d’eau en réserve'} : les poussins ont besoin de la réserve de la ferme.</Note>}
+      {sorted.length > 0 ? (
+        <Part title="Qui grandit ici">
+          {sorted.map(([left, list]) => (
+            <Batch key={left} pic={birdArt(list[0])} title={s_(list.length, 'poussin')} ratio={1 - left / total} left={left <= 0 ? 'Sortie imminente' : `Sortie dans ${left} j`} />
+          ))}
+        </Part>
+      ) : (
+        <Note>Aucun poussin pour l’instant. Ceux qui éclosent dans ses couveuses naissent ici directement.</Note>
+      )}
+      <Seats b={b} />
+      <Switch
+        on={!!b.letOut}
+        set={(on) => game.act(() => A.setNurseryLetOut(s, b.id, on))}
+        title="Laisser sortir l’excédent"
+        text={b.letOut ? 'Quand elle est pleine, les plus grands poussins en trop rejoignent les poules : les autres ne se marchent plus dessus.' : `Au-delà de ${L.capacity} poussins, les plus grands sortiraient rejoindre les poules au lieu de rester entassés (bien-être et santé en baisse).`}
+      />
+      <Note>À l’abri du grillage : ni poules, ni prédateurs. Grain et eau sont pris dans la réserve. Quand il leur reste {BREEDING.nurseryLeaveDays} jours avant de pondre, les poussins sortent seuls rejoindre le troupeau.</Note>
+    </>
+  );
+}
+
 /** Les emplacements de couveuse d'une poussinière : ce qui y est installé, et de quoi compléter. */
-function NurserySeats({ b }: { b: Building }) {
+function Seats({ b }: { b: Building }) {
   const game = useGame();
   const s = game.state;
   const seats = nurseryPlan(b.level).seats.length;
@@ -469,102 +985,40 @@ function NurserySeats({ b }: { b: Building }) {
   const price = BUILDINGS.incubator.levels[0].cost;
   const next = BUILDINGS.nursery.levels[b.level];
   return (
-    <>
-      <div class="kv">
-        <span>Couveuses</span>
-        <b>
-          {incs.length} / {seats} emplacement{seats > 1 ? 's' : ''}
-        </b>
-      </div>
-      {incs.length > 0 && (
-        <div class="inc-list">
-          {incs.map((inc) => {
-            const L = lvl(inc);
-            const n = inc.hatch?.length ?? 0;
-            const left = nextHatchIn(s, inc);
-            return (
-              <button type="button" class="inc-row seat" key={inc.id} onClick={() => game.select({ kind: 'building', id: inc.id })} title="Voir cette couveuse">
-                <div class="inc-main">
-                  <b>{L.name}</b>
-                  <Bar value={n / Math.max(1, L.capacity)} max={1} tone="blue" thin />
-                </div>
-                <span class="inc-left">{n ? `${n}/${L.capacity} œufs${left !== null ? ` · ${left < 1 ? 'imminent' : `${Math.ceil(left)} j`}` : ''}` : 'Vide'}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+    <Part title="Couveuses" aside={`${incs.length} sur ${s_(seats, 'emplacement')}`}>
+      {incs.map((inc) => {
+        const L = lvl(inc);
+        const n = inc.hatch?.length ?? 0;
+        const left = nextHatchIn(s, inc);
+        return (
+          <Batch
+            key={inc.id}
+            pic={buildingArt('incubator', inc.level)}
+            title={L.name}
+            ratio={n / Math.max(1, L.capacity)}
+            left={n ? `${n} / ${L.capacity} œufs` : 'Vide'}
+            sub={left !== null ? `Prochaine éclosion ${left < 1 ? 'imminente' : `dans ${Math.ceil(left)} j`}` : undefined}
+            onClick={() => game.select({ kind: 'building', id: inc.id })}
+          />
+        );
+      })}
       {incs.length < seats && (
-        <div class="auto-door">
-          <div>
-            <b>Emplacement libre</b>
-            <small>Une couveuse posée ici : ses poussins naîtront directement dans cette poussinière.</small>
-          </div>
+        <Offer title="Emplacement libre" text="Une couveuse posée ici : ses poussins naîtront directement dans cette poussinière.">
           <Btn kind="primary" small disabled={s.money < price} onClick={() => game.act(() => A.installIncubator(s, b.id), 'build')}>
-            <Icon name="hammer" size={15} /> Installer · {fmtMoney(price)}
+            Installer · {fmtMoney(price)}
           </Btn>
-        </div>
+        </Offer>
       )}
-      {incs.length >= seats && next && <p class="hint">Tous les emplacements sont pris : {next.name.toLowerCase()} en offre {nurseryPlan(b.level + 1).seats.length}.</p>}
-    </>
+      {incs.length >= seats && next && (
+        <Note>
+          Tous les emplacements sont pris : {next.name.toLowerCase()} en offre {nurseryPlan(b.level + 1).seats.length}.
+        </Note>
+      )}
+    </Part>
   );
 }
 
-function NurseryInfo({ b }: { b: Building }) {
-  const game = useGame();
-  const s = game.state;
-  const L = lvl(b);
-  const chicks = s.hens.filter((h) => h.nursery && h.coopId === b.id);
-  const speed = L.growth ?? 1;
-  // jours (de jeu) avant la sortie, regroupés : ceux qui sont nés ensemble sortiront ensemble
-  const rows = new Map<number, number>();
-  for (const h of chicks) {
-    const left = readyToLeave(h) ? 0 : Math.ceil(((h.young ?? 0) - BREEDING.nurseryLeaveDays) / speed);
-    rows.set(left, (rows.get(left) ?? 0) + 1);
-  }
-  const sorted = [...rows.entries()].sort((a, c) => a[0] - c[0]);
-  const total = (BREEDING.growthDays - BREEDING.nurseryLeaveDays) / speed;
-  return (
-    <>
-      <div class="kv">
-        <span>Poussins</span>
-        <b>
-          {nurseryCount(s, b)} / {L.capacity}
-        </b>
-      </div>
-      <div class="kv">
-        <span>Croissance</span>
-        <b>+{Math.round((speed - 1) * 100)} %</b>
-      </div>
-      {sorted.length > 0 && (
-        <div class="inc-list">
-          {sorted.map(([left, n]) => (
-            <div class="inc-row" key={left}>
-              <div class="inc-main">
-                <b>{n > 1 ? `${n} poussins` : '1 poussin'}</b>
-                <Bar value={1 - left / total} max={1} tone="blue" thin />
-              </div>
-              <span class="inc-left">{left <= 0 ? 'Sortie imminente' : `Sortie dans ${left} j`}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      <NurserySeats b={b} />
-      <label class="nursery-out">
-        <input type="checkbox" checked={!!b.letOut} onChange={(e) => game.act(() => A.setNurseryLetOut(s, b.id, (e.target as HTMLInputElement).checked))} />
-        <span>
-          <b>Laisser sortir l’excédent</b>
-          <small>{b.letOut ? 'Quand elle est pleine, les plus grands poussins en trop sortent rejoindre les poules : les autres ne se marchent plus dessus.' : `Cochez pour que les poussins au-delà de ${L.capacity} sortent rejoindre les poules, au lieu de rester entassés (bien-être et santé en baisse).`}</small>
-        </span>
-      </label>
-      {!sorted.length && <p class="hint">Aucun poussin pour l’instant. Ceux qui éclosent dans ses couveuses naissent ici directement.</p>}
-      {(s.grain <= 0 || s.water <= 0) && <p class="hint warn">{s.grain <= 0 ? 'Plus de grain en réserve' : 'Plus d’eau en réserve'} : les poussins ont besoin de la réserve de la ferme.</p>}
-      <p class="hint">Grain et eau sont pris dans la réserve. À l’abri du grillage, ni poules ni prédateurs. Quand il leur reste {BREEDING.nurseryLeaveDays} jours avant de pondre, ils sortent seuls rejoindre le troupeau.</p>
-    </>
-  );
-}
-
-function IncubatorInfo({ b }: { b: Building }) {
+function IncubatorBody({ b }: { b: Building }) {
   const game = useGame();
   const s = game.state;
   const L = lvl(b);
@@ -583,580 +1037,69 @@ function IncubatorInfo({ b }: { b: Building }) {
     rows.set(k, r);
   }
   const sorted = [...rows.values()].sort((a, c) => a.t - c.t);
-  const seatHost = incubatorSeat(s, b)?.host;
+  const host = incubatorSeat(s, b)?.host;
   return (
     <>
-      {seatHost && (
-        <button type="button" class="seat-host" onClick={() => game.select({ kind: 'building', id: seatHost.id })}>
-          <Icon name="home" size={14} /> Installée dans : <b>{lvl(seatHost).name}</b>
+      {host && (
+        <button type="button" class="in-host" onClick={() => game.select({ kind: 'building', id: host.id })}>
+          <Icon name="home" size={16} />
+          <span>
+            Installée dans <b>{lvl(host).name}</b>
+          </span>
+          <Icon name="arrow" size={15} />
         </button>
       )}
-      <div class="kv">
-        <span>En couvaison</span>
-        <b>
-          {list.length} / {L.capacity} œufs
-        </b>
-      </div>
+      <Stock pic={EGGS} tint="eggs" label="En couvaison" value={list.length} of={L.capacity} unit="œufs" ratio={list.length / Math.max(1, L.capacity)} />
+      <Btn kind={canLoad > 0 ? 'primary' : 'soft'} block disabled={canLoad <= 0} onClick={() => game.act(() => loadIncubator(s, b))} title={canLoad <= 0 ? (stock ? 'La couveuse est pleine' : 'Aucun œuf fécondé au garde-manger') : undefined}>
+        {canLoad > 0 ? `Mettre ${s_(canLoad, 'œuf')} en couveuse` : stock ? 'Couveuse pleine' : 'Aucun œuf fécondé'}
+      </Btn>
       {sorted.length > 0 && (
-        <div class="inc-list">
+        <Part title="Éclosions">
           {sorted.map((r) => {
             const left = eggHatchIn(s, r);
-            return (
-              <div class="inc-row" key={`${r.breed}${r.t}`}>
-                <EggDot type={BREEDS[r.breed].egg} />
-                <div class="inc-main">
-                  <b>
-                    {r.n > 1 ? `${r.n} œufs` : '1 œuf'} · {BREEDS[r.breed].name}
-                  </b>
-                  <small>Mis {whenLabel(r.t)}</small>
-                  <Bar value={1 - left / BREEDING.incubationDays} max={1} tone="blue" thin />
-                </div>
-                <span class="inc-left">{left < 1 ? 'Éclosion imminente' : `${Math.ceil(left)} j`}</span>
-              </div>
-            );
+            return <Batch key={`${r.breed}${r.t}`} pic={eggArt(BREEDS[r.breed].egg)} title={`${s_(r.n, 'œuf')}, ${BREEDS[r.breed].name}`} ratio={1 - left / BREEDING.incubationDays} left={left < 1 ? 'Imminente' : `${Math.ceil(left)} j`} sub={`Mis ${whenLabel(r.t)}`} />;
           })}
-        </div>
+        </Part>
       )}
-      <div class="kv">
-        <span>{goose ? 'Œufs d’oie fécondés au garde-manger' : 'Œufs fécondés au garde-manger'}</span>
-        <b>{stock}</b>
-      </div>
-      <div class="kv">
-        <span>Fécondation</span>
-        <b>
-          {dads ? `${Math.round(fertility(s, goose) * 100)} % des œufs · ${dads} ${goose ? 'jars' : `coq${dads > 1 ? 's' : ''}`}` : goose ? 'aucun jars' : 'aucun coq'}
-        </b>
-      </div>
-      {!dads && <p class="hint warn">{goose ? 'Sans jars, aucun œuf d’oie n’est fécondé : achetez-en un dans la boutique (rubrique Coqs et jars).' : 'Sans coq, aucun œuf n’est fécondé : achetez-en un dans la boutique (rubrique Poules).'}</p>}
-      {goose && !s.buildings.some((o) => o.type === 'goosehouse') && <p class="hint warn">Il faut un abri à oies pour que les oisons aient où vivre.</p>}
-      {goose && crowd > 0 && <p class="hint warn">Les abris à oies seront trop petits pour {crowd} futur{crowd > 1 ? 's' : ''} oison{crowd > 1 ? 's' : ''} : agrandissez-les bientôt.</p>}
+      <Lines>
+        <Line label={goose ? 'Œufs d’oie fécondés en stock' : 'Œufs fécondés en stock'}>{int(stock)}</Line>
+        <Line label="Fécondation" tone={dads ? '' : 'bad'}>
+          {dads ? `${pc(fertility(s, goose))} des œufs, ${goose ? `${dads} jars` : s_(dads, 'coq')}` : goose ? 'aucun jars' : 'aucun coq'}
+        </Line>
+      </Lines>
+      {!dads && <Note tone="warn">{goose ? 'Sans jars, aucun œuf d’oie n’est fécondé : achetez-en un dans la Boutique (rubrique Coqs et jars).' : 'Sans coq, aucun œuf n’est fécondé : achetez-en un dans la Boutique (rubrique Poules).'}</Note>}
+      {goose && !s.buildings.some((o) => o.type === 'goosehouse') && <Note tone="warn">Il faut un abri à oies pour que les oisons aient où vivre.</Note>}
+      {goose && crowd > 0 && (
+        <Note tone="warn">
+          Les abris à oies seront trop petits pour {s_(crowd, 'futur oison', 'futurs oisons')} : agrandissez-les bientôt.
+        </Note>
+      )}
       {!goose && crowd > 0 && (
-        <p class="hint warn">
-          La ferme est pleine : {crowd} futur{crowd > 1 ? 's' : ''} poussin{crowd > 1 ? 's' : ''} {crowd > 1 ? 'seront' : 'sera'} à l’étroit (bien-être en baisse). Achetez une parcelle ou agrandissez un poulailler.
-        </p>
+        <Note tone="warn">
+          La ferme est pleine : {s_(crowd, 'futur poussin', 'futurs poussins')} {crowd > 1 ? 'seront' : 'sera'} à l’étroit (bien-être en baisse). Achetez une parcelle ou agrandissez un poulailler.
+        </Note>
       )}
-      <div class="actions">
-        <Btn kind={canLoad > 0 ? 'primary' : 'soft'} disabled={canLoad <= 0} onClick={() => game.act(() => loadIncubator(s, b))} title={canLoad <= 0 ? (stock ? 'La couveuse est pleine' : 'Aucun œuf fécondé au garde-manger') : undefined}>
-          {canLoad > 0 ? `Mettre ${canLoad} œuf${canLoad > 1 ? 's' : ''} en couveuse` : stock ? 'Couveuse pleine' : 'Aucun œuf fécondé'}
-        </Btn>
-        <Btn kind="ghost" onClick={() => game.act(() => toggleIncubatorAuto(s, b))} title="Les œufs fécondés ramassés partent directement en couveuse">
-          {b.auto !== false ? '✓ Remplissage auto' : 'Remplissage auto : non'}
-        </Btn>
-      </div>
-      <p class="desc">
+      <Switch on={b.auto !== false} set={() => game.act(() => toggleIncubatorAuto(s, b))} title="Remplissage automatique" text="Les œufs fécondés ramassés partent directement en couveuse." />
+      <Note>
         {goose
           ? `Chaque œuf éclot ${BREEDING.incubationDays} jours après sa mise en couveuse (les plus frais éclosent le mieux). L’oison sort tout seul, suit les oies et il est adulte à ${BREEDING.growthDays} jours.`
           : `Chaque œuf éclot ${BREEDING.incubationDays} jours après sa mise en couveuse (les plus frais éclosent le mieux). Les poussins naissent directement à la poussinière et pondent à ${BREEDING.growthDays} jours.`}
-      </p>
+      </Note>
     </>
   );
 }
 
-function HenCard({ h }: { h: Hen }) {
-  const game = useGame();
-  const s = game.state;
-  const b = BREEDS[h.breed];
-  const st = henStatus(h);
-  const [confirm, setConfirm] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const coop = getBuilding(s, h.coopId);
-  const ill = h.sick || h.health < HEALTH.warnAt;
-  const heal = (
-    <Btn kind={ill ? 'primary' : 'soft'} block={ill} onClick={() => game.act(() => A.healHen(s, h.id), 'buy')}>
-      Soigner · {fmtMoney(HEALTH.vetCost)}
-    </Btn>
-  );
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="avatar bld pic" src={birdThumb(h)} alt="" />
-        <div>
-          {editing ? (
-            <input
-              class="name-input"
-              value={h.name}
-              maxLength={18}
-              autoFocus
-              onBlur={(e) => {
-                A.renameHen(s, h.id, (e.target as HTMLInputElement).value);
-                setEditing(false);
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            />
-          ) : (
-            <h3 onClick={() => setEditing(true)} title="Cliquer pour renommer">
-              {h.name} <small>✎</small>
-            </h3>
-          )}
-          <div class="chips">
-            {!isGoose(h.breed) && <Chip>{b.name}</Chip>}
-            {h.legendary ? <Chip tone="warn">Poule légendaire · immortelle, un œuf légendaire tous les 4 jours</Chip> : h.golden ? <Chip tone="warn">Poule aux œufs d’or · un œuf d’or tous les 2 jours</Chip> : h.black ? <Chip tone="warn">{h.rooster ? 'Entièrement noir' : 'Entièrement noire'} · rarissime</Chip> : h.skin ? <Chip>{skinName(h.breed, h.skin)}</Chip> : null}
-            {isGoose(h.breed) && growthStage(h) >= 3 ? <span class={`sex-chip ${h.rooster ? 'male' : 'female'}`}>{h.rooster ? '♂' : '♀'} {birdRole(h)}</span> : (h.rooster || h.young) && <Chip tone="blue">{birdRole(h)}</Chip>}
-            <Chip tone={st.tone}>{st.label}</Chip>
-          </div>
-        </div>
-      </div>
-      <div class="activity">
-        <span>{actLabel(h)}</span>
-        <FollowBtn />
-      </div>
-      {/* une poule qui va mal : la soigner est la première chose à faire, le bouton passe tout en haut */}
-      {ill && heal}
-      <Need label="Santé" value={h.health} />
-      <Need label="Satiété" value={h.satiety} hint="Inverse de la faim : 100 = repue" />
-      <Need label="Hydratation" value={h.hydration} hint="Inverse de la soif : 100 = désaltérée" />
-      <Need label="Bien-être" value={h.wellbeing} hint="Confort du poulailler, propreté, herbe, espace" />
-      <Need label="Protéines" value={h.protein ?? 0} hint="Vers et insectes du compost : bien-être, ponte et qualité des œufs" />
-      <div class="gene-box">
-        <div class="gb-head">
-          <span>Qualités héréditaires</span>
-          {!h.young && (
-            <small title="Note estimée au concours agricole">
-              Concours : <b>{showScore(h)}</b> pts
-            </small>
-          )}
-        </div>
-        <GeneStars h={h} />
-        <small class="gb-note">{isGoose(h.breed) ? (h.rooster ? 'Il les transmet à ses oisons.' : 'Elle les transmet à ses oisons (avec le jars).') : h.rooster ? 'Il les transmet à ses poussins.' : 'Elle les transmet à ses poussins (avec le coq).'}</small>
-      </div>
-      <div class="grid2">
-        <div>
-          <span>Âge</span>
-          <b>{Math.floor(h.age)} j</b>
-          <small>{h.young ? 'Né à la ferme' : h.rooster ? 'Reproducteur' : ageLabel(h.age)}</small>
-        </div>
-        {h.young ? (
-          <div>
-            <span>Adulte dans</span>
-            <b>{Math.ceil(h.young)} j</b>
-            <small>{h.rooster ? (isGoose(h.breed) ? 'deviendra un jars' : 'deviendra un coq') : 'puis elle pondra'}</small>
-          </div>
-        ) : h.rooster ? (
-          <div>
-            <span>Œufs fécondés</span>
-            <b>{Math.round(fertility(s) * 100)} %</b>
-            <small>{isGoose(h.breed) ? `${dadCount(s, true)} jars` : `${dadCount(s, false)} coq${dadCount(s, false) > 1 ? 's' : ''}`} · 1 pour ~{BREEDING.hensPerRooster}</small>
-          </div>
-        ) : (
-          <div>
-            <span>Productivité</span>
-            <b>{Math.round(productivity(h) * 100)} %</b>
-            <small>≈ {n1(eggsPerDayOf(h))} œufs/jour</small>
-          </div>
-        )}
-        <div>
-          <span>{h.rooster || h.young ? 'Race' : 'Œufs pondus'}</span>
-          <b>{h.rooster || h.young ? b.trait : h.eggsLaid}</b>
-          <small>
-            <EggDot type={h.legendary ? 'phenix' : h.golden ? 'or' : b.egg} /> {EGG_TYPES[h.legendary ? 'phenix' : h.golden ? 'or' : b.egg].short}
-          </small>
-        </div>
-        <div>
-          <span>Valeur</span>
-          <b>{fmtMoney(henValue(h))}</b>
-          <small>{coop ? lvl(coop).name : '—'}</small>
-        </div>
-      </div>
-      {!h.rooster && <HenEggValue h={h} />}
-      {h.young ? (
-        <div class="lay">
-          <span>{growthLabel(h)}</span>
-          <Bar value={1 - h.young / BREEDING.growthDays} max={1} tone="blue" thin />
-        </div>
-      ) : (
-        !h.rooster && (
-          <div class="lay">
-            <span>Prochain œuf</span>
-            <Bar value={Math.min(1, h.layProgress)} max={1} tone="blue" thin />
-          </div>
-        )
-      )}
-      <div class="actions">
-        {!h.young &&
-          (s.show.entryId === h.id ? (
-            <Chip tone="good">Inscrite au concours</Chip>
-          ) : (
-            <Btn kind="soft" disabled={!eligible(h)} title={eligible(h) ? `Prochain concours : jour ${nextShowDay(s)}, ${SHOW_HOUR} h` : 'Elle doit être en bonne santé'} onClick={() => game.act(() => enterShow(s, h.id), 'buy')}>
-              <Icon name="trophy" size={15} /> Inscrire au concours
-            </Btn>
-          ))}
-        {!ill && h.health < 95 && heal}
-        {!h.young && h.age >= LAYING.declineStart && (
-          <Btn kind="soft" title="Elle pond moins : une association ou des particuliers seront heureux de l'accueillir" onClick={() => game.act(() => A.rehomeHen(s, h.id), 'pop')}>
-            Confier à une association
-          </Btn>
-        )}
-        {petShopOf(s) && sellable(h) && (
-          <Btn kind="soft" disabled={petRoom(s) <= 0} title={petRoom(s) <= 0 ? 'Les parcs sont pleins' : h.black ? 'Il attendra dans son parc le camion d’un revendeur' : `${fmtMoney(birdPrice(s, h))} à la vente de poules pondeuses`} onClick={() => game.act(() => stockBird(s, h.id), 'pop')}>
-            Mettre en vente · {fmtMoney(birdPrice(s, h))}
-          </Btn>
-        )}
-        {!confirm ? (
-          <Btn kind="ghost" title="Revente directe à prix cassé : la vente de poules pondeuses rapporte bien plus" onClick={() => setConfirm(true)}>
-            Vendre · {fmtMoney(henValue(h))}
-          </Btn>
-        ) : (
-          <Btn kind="danger" onClick={() => game.act(() => A.sellHen(s, h.id), 'coin')}>
-            Confirmer la vente
-          </Btn>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function levelDiff(type: Building['type'], cur: BuildingLevel, next: BuildingLevel): string[] {
-  const out: string[] = [];
-  if (type === 'coop' || type === 'goosehouse') out.push(`Capacité ${cur.capacity} → ${next.capacity} ${type === 'goosehouse' ? 'oies' : 'poules'}`, `Confort ${Math.round((cur.comfort ?? 0) * 100)} → ${Math.round((next.comfort ?? 0) * 100)} %`);
-  if (type === 'nest') out.push(`Capacité ${cur.capacity} → ${next.capacity} œufs`, `Qualité +${Math.round((next.quality ?? 0) * 100)} %`);
-  if (type === 'feeder') out.push(`Capacité ${cur.capacity} → ${next.capacity} rations`, `Gaspillage ${Math.round((cur.waste ?? 0) * 100)} → ${Math.round((next.waste ?? 0) * 100)} %`, `${next.slots} places`);
-  if (type === 'drinker') out.push(`Capacité ${cur.capacity} → ${next.capacity} L`, `${next.slots} places`);
-  if (type === 'storage') out.push(`Capacité ${cur.capacity} → ${next.capacity} œufs`, `Vieillissement ×${cur.decay} → ×${next.decay}`);
-  if (type === 'dustbath') out.push(`Bien-être +${cur.wellbeing} → +${next.wellbeing}`, `${cur.slots} → ${next.slots} places`);
-  if (type === 'pond') out.push(`Réserve ${cur.capacity} → ${next.capacity} L`, `Pluie +${cur.regen} → +${next.regen} L/jour`, `Bien-être +${cur.wellbeing} → +${next.wellbeing}`);
-  if (type === 'incubator' || type === 'gooseincubator') out.push(`Capacité ${cur.capacity} → ${next.capacity} œufs`, `Éclosion +${Math.round((next.quality ?? 0) * 100)} %`);
-  if (type === 'petshop') out.push(`Parcs ${cur.capacity} → ${next.capacity} volailles`, `Clients ${cur.flow}/h → ${next.flow}/h`);
-  if (type === 'nursery') out.push('Couveuses : 1 → 2 emplacements', `Capacité ${cur.capacity} → ${next.capacity} poussins`, `Croissance +${Math.round(((cur.growth ?? 1) - 1) * 100)} % → +${Math.round(((next.growth ?? 1) - 1) * 100)} %`);
-  if (type === 'stand') out.push(`Clients ${cur.flow}/h → ${next.flow}/h`, `Paniers ×${cur.qtyMult} → ×${next.qtyMult}`);
-  if (type === 'stand' && (next.counters ?? 1) > (cur.counters ?? 1)) out.push(`Guichets ${cur.counters ?? 1} → ${next.counters}`);
-  if (next.perk) out.push(next.perk);
-  const w0 = cur.w ?? BUILDINGS[type].w;
-  const w1 = next.w ?? BUILDINGS[type].w;
-  const d0 = cur.d ?? BUILDINGS[type].d;
-  const d1 = next.d ?? BUILDINGS[type].d;
-  if (d1 !== d0) out.push(`S’agrandit : ${w0} × ${d0} → ${w1} × ${d1} cases (décalé si besoin)`);
-  else if (w1 !== w0) out.push(`S’allonge : ${w0} → ${w1} cases de long (décalé si besoin)`);
-  out.push(`Entretien ${fmtMoney(cur.upkeep)} → ${fmtMoney(next.upkeep)}/j`);
-  return out;
-}
-
-function BuildingCard({ b }: { b: Building }) {
-  const game = useGame();
-  const s = game.state;
-  const def = BUILDINGS[b.type];
-  const L = lvl(b);
-  const next = def.levels[b.level];
-  const [confirm, setConfirm] = useState(false);
-  const up = A.checkUpgrade(s, b.id);
-  const dem = A.checkDemolish(s, b.id);
-  const ratio = L.capacity ? b.stock / L.capacity : 0;
-  return (
-    <div class="insp">
-      <div class="insp-head">
-        <img class="avatar bld pic" src={buildingThumb(b.type, b.level)} alt="" />
-        <div>
-          <h3>{L.name}</h3>
-          <div class="chips">
-            <Chip tone="blue">
-              Niveau {b.level}/{def.levels.length}
-            </Chip>
-            <Chip>Entretien {fmtMoney(L.upkeep)}/j</Chip>
-          </div>
-        </div>
-      </div>
-      <p class="desc">{def.description}</p>
-
-      {(b.type === 'coop' || b.type === 'goosehouse') && (
-        <>
-          <div class="kv">
-            <span>Occupation</span>
-            <b>
-              {coopOccupancy(s, b.id)} / {L.capacity} {b.type === 'goosehouse' ? 'oies' : 'poules'}
-            </b>
-          </div>
-          <div class="kv">
-            <span>Confort</span>
-            <b>{Math.round((L.comfort ?? 0) * 100)} %</b>
-          </div>
-          <Need label="Propreté" value={b.cleanliness} />
-          <div class="kv">
-            <span>Trappe{b.autoDoor ? ' automatique' : ''}</span>
-            <b>
-              {b.closed ? 'fermée' : 'ouverte'} · {s.hens.filter((h) => h.coopId === b.id && h.act === 'sleep').length} à l’abri
-            </b>
-          </div>
-          {b.autoDoor ? (
-            <p class="hint good">Trappe automatique : elle s’ouvre seule au lever du jour et se ferme la nuit, dès que {b.type === 'goosehouse' ? 'toutes les oies sont rentrées' : 'toutes les poules sont rentrées'}.</p>
-          ) : (
-            <div class="auto-door">
-              <div>
-                <b>Trappe automatique</b>
-                <small>Elle s’ouvre au lever du jour et se ferme la nuit, {b.type === 'goosehouse' ? 'oies' : 'poules'} rentrées : à l’abri du renard sans y penser.</small>
-              </div>
-              <Btn kind="primary" small disabled={s.money < AUTO_DOOR.cost} onClick={() => game.act(() => A.buyAutoDoor(s, b.id), 'build')}>
-                <Icon name="auto" size={15} /> Poser · {fmtMoney(AUTO_DOOR.cost)}
-              </Btn>
-            </div>
-          )}
-          <div class="actions">
-            <Btn kind={b.cleanliness < 50 ? 'primary' : 'soft'} disabled={b.cleanliness > 92} onClick={() => game.act(() => A.cleanCoop(s, b.id), 'build')}>
-              <Icon name="broom" size={15} /> Nettoyer · {fmtMoney(cleaningCost(b))}
-            </Btn>
-            <Btn kind="ghost" onClick={() => game.act(() => A.toggleCoopDoor(s, b.id))} title="La nuit, une trappe fermée protège les poules endormies du renard">
-              <Icon name={b.closed ? 'unlock' : 'lock'} size={15} /> {b.closed ? 'Ouvrir la trappe' : 'Fermer la trappe'}
-            </Btn>
-          </div>
-        </>
-      )}
-      {isIncubator(b) && <IncubatorInfo b={b} />}
-      {b.type === 'nursery' && <NurseryInfo b={b} />}
-      {b.type === 'petshop' && (
-        <>
-          <div class="kv">
-            <span>En vente</span>
-            <b>
-              {s.petShop.birds.length} / {L.capacity} volailles
-            </b>
-          </div>
-          <div class="kv">
-            <span>Poules · oies</span>
-            <b>
-              {s.petShop.birds.filter((x) => !isGoose(x.breed)).length} · {s.petShop.birds.filter((x) => isGoose(x.breed)).length}
-            </b>
-          </div>
-          <SellerCard />
-          <div class="actions">
-            <Btn kind="primary" onClick={() => game.openPanel('market', 'pets')}>
-              <Icon name="sell" size={15} /> Gérer les ventes et les prix
-            </Btn>
-          </div>
-        </>
-      )}
-      {b.type === 'compost' && (
-        <>
-          <div class="kv">
-            <span>Vers et insectes</span>
-            <b>
-              {Math.floor(b.stock)} / {L.capacity} portions
-            </b>
-          </div>
-          <Need label="Garni" value={(b.stock / Math.max(1, L.capacity)) * 100} />
-          <div class="kv">
-            <span>Production</span>
-            <b>+{L.regen} portions / jour</b>
-          </div>
-          <p class="desc">
-            Les poules qui s’y régalent de vers et d’insectes en profitent pendant environ deux jours :
-          </p>
-          <ul class="effects">
-            <li>
-              <b>Ponte +{Math.round(COMPOST.laying * 100)} %</b> et œufs plus riches
-            </li>
-            <li>
-              <b>Grain −{Math.round(COMPOST.grainSaving * 100)} %</b> : les vers remplacent une partie de la ration
-            </li>
-            <li>
-              <b>Bien-être +{COMPOST.wellbeing}</b>
-            </li>
-          </ul>
-        </>
-      )}
-      {b.type === 'nest' && (
-        <>
-          <div class="kv">
-            <span>Œufs au nid</span>
-            <b>
-              {b.eggIds.length} / {L.capacity}
-            </b>
-          </div>
-          <Bar value={b.eggIds.length} max={L.capacity} tone={b.eggIds.length >= L.capacity ? 'bad' : 'blue'} />
-          {L.autoCollect && <p class="hint">Les œufs roulent automatiquement vers le stockage chaque heure.</p>}
-          {b.eggIds.length >= L.capacity && <p class="hint warn">Pondoir plein : les poules pondent au sol !</p>}
-          <div class="actions">
-            <Btn kind="primary" disabled={!b.eggIds.length} onClick={() => game.act(() => A.collectFromNest(s, b.id), 'pop')} tut="nest">
-              <Icon name="basket" size={15} /> Ramasser {b.eggIds.length || ''}
-            </Btn>
-          </div>
-        </>
-      )}
-      {b.type === 'feeder' && (
-        <>
-          <div class="kv">
-            <span>Grain</span>
-            <b>
-              {n1(b.stock)} / {L.capacity} rations
-            </b>
-          </div>
-          <Bar value={ratio} max={1} tone="auto" />
-          <div class="kv">
-            <span>Réserve de grain</span>
-            <b>{Math.floor(s.grain)} rations</b>
-          </div>
-          <p class="hint">
-            {L.auto ? 'Se remplit seule depuis le stock de grain.' : 'Remplissage manuel depuis le stock de grain.'} Gaspillage {Math.round((L.waste ?? 0) * 100)} % · {L.slots} places.
-          </p>
-          <div class="actions">
-            {!L.auto && (
-              <Btn kind={ratio < 0.4 ? 'primary' : 'soft'} onClick={() => game.act(() => A.refillFeeder(s, b.id), 'grain')} tut="feeder">
-                <Icon name="wheat" size={15} /> Remplir
-              </Btn>
-            )}
-            <Btn kind="ghost" onClick={() => game.openPanel('shop', 'grain')}>
-              Acheter du grain
-            </Btn>
-          </div>
-        </>
-      )}
-      {b.type === 'drinker' && (
-        <>
-          <div class="kv">
-            <span>Eau</span>
-            <b>
-              {n1(b.stock)} / {L.capacity} L
-            </b>
-          </div>
-          <Bar value={ratio} max={1} tone="auto" />
-          <div class="kv">
-            <span>Cuve d’eau</span>
-            <b class={s.water < 1 ? 'neg' : ''}>{Math.floor(s.water)} L</b>
-          </div>
-          <p class="hint">{L.auto ? 'Se remplit seul depuis la cuve d’eau.' : 'Seau à remplir à la main depuis la cuve d’eau.'} L’eau s’achète en boutique (≈ 0,04 €/L).</p>
-          <div class="actions">
-            {!L.auto && (
-              <Btn kind={ratio < 0.4 ? 'primary' : 'soft'} onClick={() => game.act(() => A.refillDrinker(s, b.id), 'water')}>
-                <Icon name="drop" size={15} /> Remplir
-              </Btn>
-            )}
-            <Btn kind="ghost" onClick={() => game.openPanel('shop', 'grain')}>
-              Acheter de l’eau
-            </Btn>
-          </div>
-        </>
-      )}
-      {b.type === 'storage' && <StorageInfo />}
-      {b.type === 'stand' && (
-        <>
-          <div class="kv">
-            <span>Clients attendus</span>
-            <b>≈ {Math.round(customersPerDay(s))} / jour</b>
-          </div>
-          <div class="kv">
-            <span>File d’attente</span>
-            <b>
-              {queueLength(s)} en attente · {standCounters(s)} guichet{standCounters(s) > 1 ? 's' : ''}
-            </b>
-          </div>
-          {lostToday(s) > 0 && (
-            <div class="kv">
-              <span>Partis sans acheter</span>
-              <b class="neg">{lostToday(s)} aujourd’hui</b>
-            </div>
-          )}
-          <div class="kv">
-            <span>Réputation</span>
-            <b>★ {Math.round(s.reputation)} / 100</b>
-          </div>
-          <div class="actions">
-            <Btn kind="primary" onClick={() => game.openPanel('market')} tut="stand">
-              Gérer les prix et ventes
-            </Btn>
-          </div>
-        </>
-      )}
-      {b.type === 'pond' && (
-        <>
-          <div class="kv">
-            <span>Eau de pluie</span>
-            <b>
-              {n1(b.stock)} / {L.capacity} L
-            </b>
-          </div>
-          <Bar value={b.stock / Math.max(1, L.capacity)} max={1} tone="blue" />
-          <div class="kv">
-            <span>Remplissage</span>
-            <b>+{Math.round((L.regen ?? 0) * NATURE.rainBySeason[seasonIndex(s)])} L / jour ({season(s).name.toLowerCase()})</b>
-          </div>
-          <ul class="effects">
-            <li>
-              <b>Eau gratuite</b> : les poules qui y boivent n’entament pas la cuve
-            </li>
-            <li>
-              <b>Soif −{Math.round((NATURE.pondThirst[b.level] ?? 0) * 100)} %</b> et <b>bien-être +{L.wellbeing}</b> sur la parcelle (fraîcheur)
-            </li>
-          </ul>
-        </>
-      )}
-      {b.type === 'tree' && (
-        <ul class="effects">
-          <li>
-            <b>Bien-être +{L.wellbeing}</b> par arbre sur la parcelle (jusqu’à +{NATURE.shadeMax})
-          </li>
-          <li>
-            <b>Soif −{Math.round(NATURE.treeThirst * 100)} %</b> par arbre, davantage en été (jusqu’à −{Math.round(NATURE.treeThirstMax * 100)} %)
-          </li>
-          <li>
-            <b>Abri contre les buses</b> : une poule sous ses branches ne peut pas être attrapée, et elles y courent quand une buse pique
-          </li>
-        </ul>
-      )}
-      {b.type === 'dustbath' && (
-        <ul class="effects">
-          <li>
-            <b>Bien-être +{L.wellbeing}</b> pour les poules de la parcelle
-          </li>
-          <li>
-            <b>Maladies −{Math.round((1 - (NATURE.dustSick[b.level] ?? 1)) * 100)} %</b> : les poules du poulailler voisin se débarrassent des parasites
-          </li>
-        </ul>
-      )}
-
-      {next ? (
-        <div class="upgrade">
-          <div class="up-title">
-            Amélioration → <b>{next.name}</b>
-          </div>
-          <ul>
-            {levelDiff(b.type, L, next).map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-          <Btn kind="primary" block disabled={!up.ok} onClick={() => game.act(() => A.upgrade(s, b.id), 'build')} title={up.reason}>
-            {up.ok || up.reason === 'Fonds insuffisants' ? `Améliorer · ${fmtMoney(next.cost)}` : up.reason}
-          </Btn>
-          {!up.ok && up.reason === 'Fonds insuffisants' && <small class="muted">Il vous manque {fmtMoney(next.cost - s.money)}</small>}
-        </div>
-      ) : (
-        <p class="hint good">Niveau maximum atteint.</p>
-      )}
-      <div class="actions small">
-        {def.movable && (
-          <Btn kind="ghost" small onClick={() => game.startPlacing(b.type, b.id)}>
-            <Icon name="move" size={14} /> Déplacer
-          </Btn>
-        )}
-        {def.movable && !A.clearingCost(b) && (
-          <Btn kind="ghost" small onClick={() => game.act(() => A.rotate(s, b.id), 'build')} title="Pivoter d’un quart de tour (4 appuis = un tour complet)">
-            <Icon name="rotate" size={14} /> Pivoter
-          </Btn>
-        )}
-        {!def.unique &&
-          (!confirm ? (
-            <Btn kind="ghost" small disabled={!dem.ok} title={dem.reason} onClick={() => setConfirm(true)}>
-              {A.clearingCost(b) ? `Enlever · ${fmtMoney(A.clearingCost(b))}` : A.demolishRefund(s, b.id) > 0 ? `Démonter (+${fmtMoney(A.demolishRefund(s, b.id))})` : 'Démonter'}
-            </Btn>
-          ) : (
-            <Btn kind="danger" small onClick={() => game.act(() => A.demolish(s, b.id), 'build')}>
-              {A.clearingCost(b) ? `Confirmer · ${fmtMoney(A.clearingCost(b))}` : 'Confirmer le démontage'}
-            </Btn>
-          ))}
-      </div>
-    </div>
-  );
-}
-
-function StorageInfo() {
+function StorageBody() {
   const game = useGame();
   const s = game.state;
   const n = storedCount(s);
   const cap = storageCapacity(s);
   const fertile = fertileStock(s);
-  const chickStock = fertileStock(s, false);
-  const gooseStock = fertileStock(s, true);
-  const noChickInc = chickStock > 0 && !buildingsOf(s, 'incubator').length;
-  const noGooseInc = gooseStock > 0 && !buildingsOf(s, 'gooseincubator').length;
+  const noChickInc = fertileStock(s, false) > 0 && !buildingsOf(s, 'incubator').length;
+  const noGooseInc = fertileStock(s, true) > 0 && !buildingsOf(s, 'gooseincubator').length;
   const hatching = incubatingCount(s);
   const placeable = incubatable(s);
-  const groups = new Map<string, { type: keyof typeof EGG_TYPES; grade: keyof typeof GRADES; count: number; fresh: number; fertile: boolean }>();
+  const groups = new Map<string, { type: EggType; grade: keyof typeof GRADES; count: number; fresh: number; fertile: boolean }>();
   for (const l of s.lots) {
     const k = `${l.type}-${l.grade}-${l.fertile ? 'f' : ''}`;
     const g = groups.get(k) ?? { type: l.type, grade: l.grade, count: 0, fresh: 0, fertile: !!l.fertile };
@@ -1167,206 +1110,226 @@ function StorageInfo() {
   const list = [...groups.values()].sort((a, b) => Number(a.fertile) - Number(b.fertile));
   return (
     <>
-      <div class="kv">
-        <span>Œufs stockés</span>
-        <b>
-          {n} / {cap}
-        </b>
-      </div>
-      <Bar value={n} max={cap} tone={n >= cap ? 'bad' : 'blue'} />
-      <div class="egg-split">
+      <Stock pic={EGGS} tint="eggs" label="Œufs stockés" value={int(n)} of={int(cap)} ratio={n / Math.max(1, cap)} tone={n >= cap ? 'bad' : 'warn'} />
+      <Btn kind="primary" block onClick={() => game.openPanel('market')}>
+        <Icon name="sell" size={16} /> Vendre des œufs
+      </Btn>
+      <div class="in-facts three">
         <div>
           <span>À vendre</span>
-          <b>{n - fertile}</b>
-          <small>œufs ordinaires</small>
+          <b>{int(n - fertile)}</b>
+          <small>ordinaires</small>
         </div>
-        <div class={fertile ? 'fert' : ''}>
+        <div>
           <span>Fécondés</span>
-          <b>{fertile}</b>
-          <small>{roosterCount(s) ? 'pour la couveuse' : 'il faut un coq'}</small>
+          <b>{int(fertile)}</b>
+          <small>{roosterCount(s) ? 'à couver' : 'il faut un coq'}</small>
         </div>
         <div>
           <span>En couveuse</span>
-          <b>{hatching}</b>
-          <small>{hatching ? 'en train de couver' : 'vide'}</small>
+          <b>{int(hatching)}</b>
+          <small>{hatching ? 'au chaud' : 'vide'}</small>
         </div>
       </div>
       {fertile > 0 && buildingsOf(s, 'incubator').length + buildingsOf(s, 'gooseincubator').length > 0 && (
-          <>
-            <Btn kind="primary" block disabled={placeable <= 0} onClick={() => game.act(() => incubateAll(s), 'pop')}>
-              <Icon name="egg" size={15} />{' '}
-              {placeable <= 0
-                ? 'Mettre en couveuse'
-                : placeable === fertile
-                  ? `Mettre ${fertile > 1 ? `les ${fertile} œufs fécondés` : 'l’œuf fécondé'} en couveuse`
-                  : `Mettre ${placeable} œuf${placeable > 1 ? 's' : ''} sur ${fertile} en couveuse`}
-            </Btn>
-            {placeable < fertile && !noChickInc && !noGooseInc && <p class="hint warn">{placeable ? 'Il ne reste pas assez de place dans' : 'Plus de place dans'} la couveuse : améliorez-la ou construisez-en une autre.</p>}
-          </>
-        )}
+        <>
+          <Btn kind="soft" block disabled={placeable <= 0} onClick={() => game.act(() => incubateAll(s), 'pop')}>
+            <Icon name="egg" size={16} /> {placeable <= 0 ? 'Mettre en couveuse' : placeable === fertile ? `Mettre ${fertile > 1 ? `les ${int(fertile)} œufs fécondés` : 'l’œuf fécondé'} en couveuse` : `Mettre ${s_(placeable, 'œuf')} sur ${int(fertile)} en couveuse`}
+          </Btn>
+          {placeable < fertile && !noChickInc && !noGooseInc && <Note tone="warn">{placeable ? 'Il ne reste pas assez de place dans' : 'Plus de place dans'} la couveuse : améliorez-la ou construisez-en une autre.</Note>}
+        </>
+      )}
       {(noChickInc || noGooseInc) && (
-        <div class="hint warn">
+        <Note tone="warn">
           {noChickInc && noGooseInc
-            ? 'Ces œufs peuvent éclore : installez une couveuse dans une poussinière pour les poules, et construisez une couveuse à oies (Boutique → Bâtiments).'
+            ? 'Ces œufs peuvent éclore : installez une couveuse dans une poussinière pour les poules, et construisez une couveuse à oies.'
             : noGooseInc
-              ? 'Ces œufs d’oie peuvent donner des oisons : construisez une couveuse à oies (Boutique → Bâtiments).'
-              : 'Ces œufs peuvent donner des poussins : installez une couveuse dans une poussinière (Boutique → Bâtiments).'}{' '}
+              ? 'Ces œufs d’oie peuvent donner des oisons : construisez une couveuse à oies.'
+              : 'Ces œufs peuvent donner des poussins : installez une couveuse dans une poussinière.'}{' '}
           <button class="link" onClick={() => game.openPanel('shop', 'buildings')}>
             Voir les couveuses
           </button>
-        </div>
+        </Note>
       )}
-      <div class="lots">
+      <Part title="Dans les rayons" aside={list.length > 0 && 'fraîcheur'}>
         {list.map((g) => (
-          <div class={`lot ${g.fertile ? 'fert' : ''}`} key={`${g.type}${g.grade}${g.fertile}`}>
-            <EggDot type={g.type} />
+          <div class="in-lot" key={`${g.type}${g.grade}${g.fertile}`}>
+            <Pic id={`in:egg:${g.type}`} of={() => eggPortrait(g.type)} />
+            <b>{int(g.count)}</b>
             <span>
               {EGG_TYPES[g.type].short}
-              {g.fertile && <em class="fert-tag">fécondé</em>}
+              <small>
+                {GRADES[g.grade].name}
+                {g.fertile && ', fécondés'}
+              </small>
             </span>
-            <Chip tone={g.grade === 'extra' ? 'good' : g.grade === 'B' ? 'warn' : 'neutral'}>{GRADES[g.grade].name}</Chip>
-            <b>{g.count}</b>
-            <small title="Fraîcheur">fraîcheur {Math.round(g.fresh)} %</small>
+            <em>{Math.round(g.fresh)} %</em>
           </div>
         ))}
-        {groups.size === 0 && <p class="hint">Aucun œuf en stock.</p>}
-      </div>
-      <div class="actions">
-        <Btn kind="primary" onClick={() => game.openPanel('market')}>
-          Vendre des œufs
-        </Btn>
-      </div>
+        {!list.length && <Note>Aucun œuf en stock.</Note>}
+      </Part>
     </>
   );
 }
 
-function ParcelCard({ keyId }: { keyId: string }) {
+// --------------------------------------------------------------------- Terrain ----
+const LAND: Art = { id: 'in:land', of: () => parcelThumb(true) };
+const landName = (at: string) => {
+  const [c, r] = at.split(',').map(Number);
+  return `Parcelle ${String.fromCharCode(65 + c)}${r + 1}`;
+};
+const LAND_SIZE = `${WORLD.PARCEL} × ${WORLD.PARCEL} m`;
+
+/** Une parcelle à soi : son herbe, qui s'y trouve, ce que ses aménagements apportent. */
+function LandSheet({ at }: { at: string }) {
   const game = useGame();
   const s = game.state;
-  const owned = s.parcels.includes(keyId);
-  const [c, r] = keyId.split(',').map(Number);
-  const name = `Parcelle ${String.fromCharCode(65 + c)}${r + 1}`;
-  if (owned) {
-    const g = parcelGrass(s, keyId);
-    const hens = s.hens.filter((h) => parcelKeyOfCell(Math.floor(h.x), Math.floor(h.z)) === keyId).length;
-    const pk = parcelPerks(s, keyId);
-    const effects: string[] = [];
-    if (pk.wellbeing) effects.push(`Bien-être +${pk.wellbeing}`);
-    if (pk.sick < 1) effects.push(`Maladies −${Math.round((1 - pk.sick) * 100)} %`);
-    if (pk.thirst < 1) effects.push(`Soif −${Math.round((1 - pk.thirst) * 100)} %`);
-    if (pk.trees) effects.push(`Abri des buses (${pk.trees} arbre${pk.trees > 1 ? 's' : ''})`);
-    return (
-      <div class="insp parcel-mini">
-        <div class="insp-head">
-          <div class="avatar bld">
-            <Icon name="sprout" size={18} />
-          </div>
-          <div>
-            <h3>{name}</h3>
-            <div class="chips">
-              <Chip tone="good">Votre terrain</Chip>
-              <Chip>{WORLD.PARCEL} × {WORLD.PARCEL} m</Chip>
-            </div>
-          </div>
-        </div>
-        <Need label="Herbe" value={g * 100} hint="Nourriture naturelle : les poules la picorent, elle repousse lentement" />
-        <div class="pm-line">
-          <span>
-            <b>{hens}</b> poule{hens > 1 ? 's' : ''} ici
-          </span>
-          <span>
-            capacité <b>+{PARCELS.hensPerParcel}</b>
-          </span>
-        </div>
-        {effects.length > 0 ? (
-          <div class="pm-effects">
-            {effects.map((e) => (
-              <span key={e}>{e}</span>
-            ))}
-          </div>
-        ) : (
-          <small class="pm-tip">Bains, mares, arbres et compost rendent les poules de la parcelle plus heureuses et productives.</small>
-        )}
-        <div class="actions">
-          <Btn small kind={g < 0.4 ? 'primary' : 'soft'} onClick={() => game.act(() => A.reseed(s, keyId), 'grain')}>
-            <Icon name="sprout" size={14} /> Ressemer · {fmtMoney(GRASS.reseedCost)}
-          </Btn>
-          <Btn small kind="ghost" onClick={() => game.openPanel('shop', 'buildings')}>
-            <Icon name="hammer" size={14} /> Aménager
-          </Btn>
-        </div>
-      </div>
-    );
-  }
-  const chk = A.checkBuyParcel(s, keyId);
-  const price = parcelPrice(s.parcels.length);
-  const total = parcelCost(s.parcels.length);
+  const g = parcelGrass(s, at);
+  const hens = s.hens.filter((h) => parcelKeyOfCell(Math.floor(h.x), Math.floor(h.z)) === at).length;
+  const pk = parcelPerks(s, at);
+  const effects: Array<[string, string]> = [];
+  if (pk.wellbeing) effects.push(['Bien-être', `+${pk.wellbeing}`]);
+  if (pk.sick < 1) effects.push(['Maladies', `−${pc(1 - pk.sick)}`]);
+  if (pk.thirst < 1) effects.push(['Soif', `−${pc(1 - pk.thirst)}`]);
+  if (pk.trees) effects.push(['Abri contre les buses', s_(pk.trees, 'arbre')]);
   return (
-    <div class="insp">
-      <div class="insp-head">
-        <div class="avatar bld">
-          <Icon name="map" size={22} />
-        </div>
-        <div>
-          <h3>{name}</h3>
-          <div class="chips">
-            <Chip tone="blue">À vendre</Chip>
-            <Chip>{WORLD.PARCEL} × {WORLD.PARCEL} m</Chip>
-          </div>
-        </div>
-      </div>
-      <p class="desc">Une prairie verdoyante : +{PARCELS.hensPerParcel} poules de capacité, de l’herbe fraîche et de la place pour construire.</p>
-      {keyId === BIRD_ORDERS.parcel && <p class="hint">Le chemin de terre arrive ici, au grand portail : il faut cette parcelle pour vendre vos poules pondeuses.</p>}
-      {(() => {
-        const wild = wildPlants(c, r);
-        const trees = wild.filter((p) => p.kind === 'tree').length;
-        const bushes = wild.length - trees;
-        return (
-          <p class="hint">
-            Elle garde ses {trees} arbres et ses {bushes} buissons : les arbres profitent déjà aux poules (ombre, fraîcheur, abri contre les buses). Pour construire à leur place, un arbre s’enlève pour {fmtMoney(CLEARING.tree)}, un buisson pour {fmtMoney(CLEARING.bush)}.
-          </p>
-        );
-      })()}
-      <div class="kv">
-        <span>Prix du terrain</span>
-        <b>{fmtMoney(price)}</b>
-      </div>
-      <div class="kv">
-        <span>Frais de notaire ({Math.round(PARCELS.notaryRate * 100)} %)</span>
-        <b>{fmtMoney(notaryFee(s.parcels.length))}</b>
-      </div>
-      <div class="kv total">
-        <span>Total à payer</span>
-        <b>{fmtMoney(total)}</b>
-      </div>
-      <div class="kv">
-        <span>Taxe foncière</span>
-        <b>{fmtMoney(30)} / jour</b>
-      </div>
-      <div class="kv">
-        <span>Parcelles</span>
-        <b>
-          {s.parcels.length} / {maxParcelsOf(s)}
-        </b>
-      </div>
-      <div class="actions">
-        <Btn kind="primary" block disabled={!chk.ok} onClick={() => game.act(() => A.buyParcel(s, keyId), 'level')}>
-          {chk.ok ? `Acheter · ${fmtMoney(total)}` : chk.reason}
-        </Btn>
-      </div>
-    </div>
+    <Sheet
+      title={landName(at)}
+      sub={LAND_SIZE}
+      art={LAND}
+      tags={<Tag tone="good">Votre terrain</Tag>}
+      foot={
+        <>
+          <Btn kind={g < 0.4 ? 'primary' : 'soft'} onClick={() => game.act(() => A.reseed(s, at), 'grain')}>
+            <Priced what="Ressemer l’herbe" price={fmtMoney(GRASS.reseedCost)} />
+          </Btn>
+          <Btn kind="ghost" onClick={() => game.openPanel('shop', 'buildings')}>
+            <Icon name="hammer" size={16} /> Aménager
+          </Btn>
+        </>
+      }
+    >
+      <Vitals>
+        <Vital glyph="grass" label="Herbe" value={g * 100} title="Nourriture naturelle : les poules la picorent, elle repousse lentement" />
+      </Vitals>
+      <Facts>
+        <Fact label="Ici en ce moment" value={int(hens)} sub={hens > 1 ? 'volailles' : 'volaille'} />
+        <Fact label="Capacité du terrain" value={`+${PARCELS.hensPerParcel}`} sub="poules" />
+      </Facts>
+      {effects.length > 0 ? (
+        <Part title="Grâce aux aménagements">
+          <Lines>
+            {effects.map(([label, v]) => (
+              <Line key={label} label={label} tone="good">
+                {v}
+              </Line>
+            ))}
+          </Lines>
+        </Part>
+      ) : (
+        <Note>Bains, mares, arbres et compost rendent les poules de la parcelle plus heureuses et productives.</Note>
+      )}
+    </Sheet>
   );
 }
 
-/** Ce que valent les œufs de cette poule : valeur de l'œuf (indexée sur l'inflation réelle) et marché du jour. */
-function HenEggValue({ h }: { h: Hen }) {
-  const s = useGame().state;
-  if (h.legendary) return <p class="hen-eggval">Ses œufs légendaires : <b>{fmtMoney(phoenixEggValue())}</b> pièce chez le collectionneur.</p>;
-  if (h.golden) return <p class="hen-eggval">Ses œufs d’or (60 g d’or) : <b>{fmtMoney(goldEggValue())}</b> pièce au cours du jour.</p>;
-  const type = BREEDS[h.breed].egg;
+function LandForSale({ at }: { at: string }) {
+  const game = useGame();
+  const s = game.state;
+  const [c, r] = at.split(',').map(Number);
+  const chk = A.checkBuyParcel(s, at);
+  const n = s.parcels.length;
+  const total = parcelCost(n);
+  const poor = !chk.ok && chk.reason === 'Fonds insuffisants';
+  const wild = wildPlants(c, r);
+  const trees = wild.filter((p) => p.kind === 'tree').length;
   return (
-    <p class="hen-eggval">
-      Ses œufs ({EGG_TYPES[type].short.toLowerCase()}) : valeur <b>{fmtMoney(eggRefNow(type))}</b> · le marché les paie <b>{fmtMoney(refPrice(s, type))}</b> aujourd’hui
-    </p>
+    <Sheet
+      title={landName(at)}
+      sub={LAND_SIZE}
+      art={LAND}
+      tags={<Tag tone="blue">À vendre</Tag>}
+      foot={
+        <Btn kind="primary" block disabled={!chk.ok} onClick={() => game.act(() => A.buyParcel(s, at), 'level')}>
+          {chk.ok || poor ? `Acheter · ${fmtMoney(total)}` : chk.reason}
+        </Btn>
+      }
+    >
+      <Facts>
+        <Fact label="Capacité du terrain" value={`+${PARCELS.hensPerParcel}`} sub="poules" />
+        <Fact label="Vos parcelles" value={n} sub={`sur ${maxParcelsOf(s)} permises`} />
+      </Facts>
+      {at === BIRD_ORDERS.parcel && <Note tone="gold">Le chemin de terre arrive ici, au grand portail : il faut cette parcelle pour vendre vos poules pondeuses.</Note>}
+      {poor && <Note tone="warn">Il vous manque {fmtMoney(total - s.money)}.</Note>}
+      <Part title="Ce que vous payez">
+        <Lines>
+          <Line label="Terrain">{fmtMoney(parcelPrice(n))}</Line>
+          <Line label={`Frais de notaire (${Math.round(PARCELS.notaryRate * 100)} %)`}>{fmtMoney(notaryFee(n))}</Line>
+          <Line label="Total" tone="total">
+            {euros(total)}
+          </Line>
+          <Line label="Puis taxe foncière">{fmtMoney(30)} / jour</Line>
+        </Lines>
+      </Part>
+      <Part>
+        <Note>
+          De l’herbe fraîche et de la place pour construire. Elle garde ses {trees} arbres et ses {wild.length - trees} buissons : les arbres donnent déjà de l’ombre et un abri contre les buses. Pour construire à leur place, un arbre s’enlève pour {fmtMoney(CLEARING.tree)}, un buisson pour {fmtMoney(CLEARING.bush)}.
+        </Note>
+      </Part>
+    </Sheet>
+  );
+}
+
+/** L'emplacement à droite du parking : on y fait construire la vente de poules, au niveau 15 et une fois la parcelle D3 achetée. */
+function PetPlotSheet() {
+  const game = useGame();
+  const s = game.state;
+  const def = BUILDINGS.petshop;
+  const L = def.levels[0];
+  const chk = A.checkBuild(s, 'petshop');
+  const land = s.parcels.includes(BIRD_ORDERS.parcel);
+  return (
+    <Sheet
+      title={def.name}
+      sub="Emplacement à construire"
+      art={buildingArt('petshop', 1)}
+      tags={<Tag tone={chk.ok ? 'good' : 'warn'}>{farmLevel(s) < L.reqLevel ? `Niveau ${L.reqLevel} requis` : !land ? `Parcelle ${BIRD_ORDERS.parcelName} à acheter` : 'Disponible'}</Tag>}
+      foot={
+        <Btn
+          kind="primary"
+          disabled={!chk.ok}
+          title={chk.reason}
+          onClick={() => {
+            if (game.act(() => A.openPetShop(s), 'build')) {
+              const b = petShopOf(s);
+              if (b) game.select({ kind: 'building', id: b.id });
+              game.toast('La vente de poules pondeuses est construite : embauchez un vendeur pour l’ouvrir, puis mettez-y des volailles.', 'good', { building: 'petshop', level: 1 });
+            }
+          }}
+        >
+          <Icon name="hammer" size={16} /> Construire · {fmtMoney(L.cost)}
+        </Btn>
+      }
+    >
+      <p class="in-text">{def.description}</p>
+      <Facts>
+        <Fact label="Pour commencer" value={L.capacity} sub="volailles" />
+        <Fact label="Au dernier niveau" value={def.levels[def.levels.length - 1].capacity} sub="volailles" />
+      </Facts>
+      {!chk.ok && chk.reason && <Note tone="warn">{chk.reason}.</Note>}
+      {!land && (
+        <Acts>
+          <Btn
+            kind="soft"
+            onClick={() => {
+              game.select({ kind: 'parcel', key: BIRD_ORDERS.parcel });
+              game.renderer.focusOn(70, 20);
+            }}
+          >
+            Voir la parcelle {BIRD_ORDERS.parcelName}
+          </Btn>
+        </Acts>
+      )}
+    </Sheet>
   );
 }

@@ -1,0 +1,314 @@
+/* Les fermes sur la Terre (FarmMap.tsx). Tout est petit exprès : c'est la Terre qu'on regarde. De loin, un
+   blason pour sa ferme et des points pour les autres ; de plus près, les noms ; puis la commune. */
+.farm-map {
+  --figure: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --barn: #e2492f;
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.25s, visibility 0s 0.25s;
+}
+.farm-map.on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.25s;
+}
+.fm-dot,
+.fm-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.2s, visibility 0s 0.2s;
+}
+.fm-dot.on,
+.fm-pin.on {
+  visibility: inherit;
+  opacity: 1;
+  transition: opacity 0.2s;
+}
+
+/* la ferme d'un autre joueur : un point, qu'on attrape facilement même s'il est petit */
+.fm-dot {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.farm-map:not(.quiet) .fm-dot.on {
+  pointer-events: auto;
+}
+.fm-dot::before {
+  content: '';
+  position: absolute;
+  inset: -13px;
+  border-radius: 50%;
+}
+.fm-dot > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--barn);
+  box-shadow: 0 1px 4px rgba(8, 20, 48, 0.5);
+  font-family: var(--figure);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  translate: -50% -50%;
+  transition: scale 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fm-dot .logo {
+  display: none;
+}
+/* plusieurs fermes au même endroit : leur nombre */
+.fm-dot.many > i {
+  width: 18px;
+  height: 18px;
+}
+.fm-dot.own > i {
+  background: var(--blue);
+}
+.fm-dot:hover > i,
+.fm-dot.open > i {
+  scale: 1.25;
+}
+.fm-dot:focus-visible {
+  outline: none;
+}
+.fm-dot:focus-visible > i {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+.farm-map.close:not(.quiet) .fm-dot:not(.many) > i {
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: #fff;
+}
+.farm-map.close:not(.quiet) .fm-dot.own > i {
+  box-shadow: 0 0 0 2.5px var(--blue), 0 1px 5px rgba(8, 20, 48, 0.5);
+}
+.farm-map.close:not(.quiet) .fm-dot .logo {
+  display: grid;
+  filter: none;
+  animation: none;
+}
+/* son nom : au survol de loin, toujours là de plus près tant qu'il ne gêne personne */
+.fm-dot > b {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  max-width: 190px;
+  overflow: hidden;
+  padding: 2px 3px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 3px rgba(10, 25, 45, 0.95), 0 1px 5px rgba(10, 25, 45, 0.8);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  translate: 0 -50%;
+  transition: opacity 0.16s;
+}
+.fm-dot.named > b,
+.fm-dot:hover > b,
+.fm-dot:focus-visible > b {
+  opacity: 1;
+}
+.fm-dot:hover,
+.fm-dot.own {
+  z-index: 1;
+}
+
+/* la ferme où l'on est : son blason dans une petite pastille blanche, la pointe sur l'endroit */
+.fm-pin {
+  z-index: 2;
+}
+.fm-pin button {
+  position: absolute;
+  bottom: 5px;
+  left: -13px;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(8, 20, 48, 0.42);
+  color: var(--ink);
+  cursor: pointer;
+  transition: scale 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: 13px calc(100% + 5px);
+}
+.fm-pin.on button {
+  pointer-events: auto;
+}
+.fm-pin button:hover {
+  scale: 1.08;
+}
+.fm-pin button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.fm-pin button::after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #fff;
+  rotate: 45deg;
+}
+.fm-pin i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+.fm-pin .logo {
+  filter: none;
+  animation: none;
+}
+.fm-pin span {
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 11px 0 1px;
+  white-space: nowrap;
+}
+.farm-map.close .fm-pin span,
+.fm-pin button:hover span,
+.fm-pin button:focus-visible span {
+  display: flex;
+}
+.fm-pin b {
+  font-family: var(--figure);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.fm-pin small {
+  display: none;
+  color: #6d7280;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.farm-map.near .fm-pin button {
+  height: 36px;
+}
+.farm-map.near .fm-pin i {
+  width: 32px;
+}
+.farm-map.near .fm-pin small {
+  display: block;
+}
+
+/* un clic sur un point : quelle ferme c'est, et le bouton pour y aller */
+.fm-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: max-content;
+  min-width: 230px;
+  max-width: min(330px, calc(100vw - 20px));
+  padding: 10px 10px 10px 14px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(8, 20, 48, 0.36);
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.14s;
+}
+.fm-card.on {
+  opacity: 1;
+}
+.fm-card h4 {
+  margin: 3px 0 4px;
+  font-family: var(--figure);
+  font-size: 16px;
+  font-weight: 600;
+}
+.fm-card ul {
+  max-height: 212px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+/* (assez de fermes pour que la liste défile : sa barre ne passe pas sur les boutons) */
+.fm-card li:nth-last-child(n + 5):first-child ~ li,
+.fm-card li:nth-last-child(n + 5):first-child {
+  padding-right: 10px;
+}
+.fm-card li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.fm-card li .logo {
+  flex: none;
+  filter: none;
+  animation: none;
+}
+.fm-card li > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fm-card li b {
+  overflow: hidden;
+  font-family: var(--figure);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-card li small {
+  color: #6d7280;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.fm-card .btn {
+  flex: none;
+}
+@media (pointer: coarse) {
+  .fm-dot::before {
+    inset: -17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-dot > i,
+  .fm-pin button {
+    transition: none;
+  }
+}

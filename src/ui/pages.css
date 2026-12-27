@@ -26,8 +26,9 @@
     animation: none;
   }
 }
-.page {
-  --pg-x: 22px;
+/* (les fiches de droite partagent ces couleurs, et plus bas les boutons, champs et interrupteurs : sheet.css) */
+.page,
+.inspector {
   --tile: #f1f5fb;
   --soft: #f5f7fb;
   --text2: #6d7280;
@@ -35,6 +36,9 @@
   --ko: #cc3338;
   --care: #a85d00;
   --figure: 'Fredoka', 'Nunito', system-ui, sans-serif;
+}
+.page {
+  --pg-x: 22px;
   /* (les blocs se rangent selon la largeur de la page, pas celle de l'écran) */
   container: page / inline-size;
   position: relative;
@@ -45,9 +49,9 @@
   background: #fff;
   box-shadow: 0 0 0 1px rgba(70, 55, 30, 0.07), 6px 0 28px rgba(70, 55, 30, 0.16);
 }
-.page button:focus-visible,
-.page select:focus-visible,
-.page input:focus-visible,
+:is(.page, .inspector) button:focus-visible,
+:is(.page, .inspector) select:focus-visible,
+:is(.page, .inspector) input:focus-visible,
 .page summary:focus-visible,
 .page a:focus-visible {
   outline: 3px solid var(--blue);
@@ -365,7 +369,7 @@
   font-size: 13.5px;
   color: var(--text2);
 }
-.page .link {
+:is(.page, .inspector) .link {
   padding: 0;
   color: var(--blue-d);
   font-size: inherit;
@@ -458,7 +462,7 @@
 }
 
 /* les boutons : une tranche plus sombre dessous, ils s'enfoncent quand on appuie */
-:is(.page, .nt-card, .greet, .announce, .places) .btn {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn {
   --face: #eeece6;
   --slice: #dcd8cd;
   min-height: 42px;
@@ -471,47 +475,47 @@
   font-weight: 800;
   transition: transform 0.08s, filter 0.15s;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn:hover:not(:disabled) {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn:hover:not(:disabled) {
   background: var(--face);
   filter: brightness(1.05);
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.ghost:hover:not(:disabled) {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.ghost:hover:not(:disabled) {
   filter: brightness(0.97);
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn:active:not(:disabled) {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn:active:not(:disabled) {
   transform: translateY(2px);
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.small {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.small {
   min-height: 36px;
   padding: 0 13px 3px;
   border-radius: 11px;
   font-size: 13.5px;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.block {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.block {
   padding-top: 8px;
   padding-bottom: 11px;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.primary {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.primary {
   --face: var(--blue);
   --slice: #1b49c4;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.good {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.good {
   --face: #2f9a50;
   --slice: #1f7439;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.soft {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.soft {
   --face: #dde8ff;
   --slice: #b8ccfa;
   color: #1b47b9;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn.danger {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn.danger {
   --face: #e0474c;
   --slice: #b32d32;
   color: #fff;
 }
-:is(.page, .nt-card, .greet, .announce, .places) .btn:disabled {
+:is(.page, .inspector, .nt-card, .greet, .announce, .places) .btn:disabled {
   opacity: 1;
   background: rgba(110, 95, 60, 0.12);
   box-shadow: none;
@@ -637,7 +641,7 @@
 }
 
 /* interrupteurs */
-.page input[type='checkbox'] {
+:is(.page, .inspector) input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
@@ -650,7 +654,7 @@
   cursor: pointer;
   transition: background 0.18s;
 }
-.page input[type='checkbox']::after {
+:is(.page, .inspector) input[type='checkbox']::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -662,37 +666,37 @@
   box-shadow: 0 1px 3px rgba(40, 30, 10, 0.32);
   transition: transform 0.18s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-.page input[type='checkbox']:checked {
+:is(.page, .inspector) input[type='checkbox']:checked {
   background: #2f9a50;
 }
-.page input[type='checkbox']:checked::after {
+:is(.page, .inspector) input[type='checkbox']:checked::after {
   transform: translateX(19px);
 }
-.page .toggle {
+:is(.page, .inspector) .toggle {
   gap: 13px;
   min-height: 40px;
   font-size: 14.5px;
   font-weight: 700;
   line-height: 1.35;
 }
-.page .toggle.restock {
+:is(.page, .inspector) .toggle.restock {
   align-items: center;
   padding: 13px 15px;
   border: none;
   border-radius: 16px;
   background: #eaf5fd;
 }
-.page .toggle.restock b {
+:is(.page, .inspector) .toggle.restock b {
   font-size: 14.5px;
   font-weight: 800;
 }
-.page .toggle.restock small {
+:is(.page, .inspector) .toggle.restock small {
   font-size: 13px;
   color: #4d6272;
 }
-.page select,
-.page input[type='text'],
-.page input[type='number'],
+:is(.page, .inspector) select,
+:is(.page, .inspector) input[type='text'],
+:is(.page, .inspector) input[type='number'],
 .page .search {
   min-height: 40px;
   padding: 0 12px;
@@ -713,7 +717,7 @@
   font-size: 12px;
   font-weight: 800;
 }
-.page .bar {
+:is(.page, .inspector) .bar {
   height: 9px;
   background: #ebe9e3;
 }
@@ -1178,35 +1182,35 @@
 .page .pet-open .btn {
   margin-top: 14px;
 }
-.page .seller {
+:is(.page, .inspector) .seller {
   gap: 12px;
   margin: 0;
   padding: 16px 18px;
   border-radius: 20px;
   background: #eaf6ec;
 }
-.page .seller-top b,
-.page .seller-auto b {
+:is(.page, .inspector) .seller-top b,
+:is(.page, .inspector) .seller-auto b {
   font-size: 16px;
   font-weight: 800;
 }
-.page .seller small {
+:is(.page, .inspector) .seller small {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
   opacity: 1;
   color: #4c6653;
 }
-.page .seller .toggle.restock {
+:is(.page, .inspector) .seller .toggle.restock {
   padding: 0;
   background: none;
 }
-.page .seller-keep {
+:is(.page, .inspector) .seller-keep {
   font-size: 14px;
   font-weight: 700;
 }
-.page .seller-keep select,
-.page .seller-keep input {
+:is(.page, .inspector) .seller-keep select,
+:is(.page, .inspector) .seller-keep input {
   background-color: #fff;
 }
 .page .pet-load {

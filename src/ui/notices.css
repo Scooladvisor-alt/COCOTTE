@@ -435,6 +435,13 @@ p.nt-text {
     width: min(436px, calc(100% - 356px));
   }
 }
+/* (petite fenêtre : le tableau de bord ouvert à côté montre déjà l'argent, la carte prend sa place dans
+   l'en-tête et s'arrête avant la croix ; sinon un message avec bouton n'aurait plus la place d'être lu) */
+@media (min-width: 821px) and (max-width: 1079px) {
+  .hud:has(> .page-wrap):has(> .left-panel:not(.collapsed)) > .notices {
+    width: min(436px, calc(100% - var(--lp-w) - 186px));
+  }
+}
 .hud:has(> .page-wrap) p.nt-text {
   -webkit-line-clamp: 3;
   line-clamp: 3;

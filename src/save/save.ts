@@ -1,13 +1,13 @@
 // Sauvegarde locale robuste : double emplacement (principal + secours), versionnage,
 // et assainissement complet des données lues (valeurs manquantes, corrompues ou obsolètes).
-import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, SAVE_VERSION, TIME, TURBO, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
+import { BOOST, DELIVERY, EGG_ORDER, EGG_TYPES, GRAIN_BINS, GRID_H, GRID_W, GRID_Z0, GRID_Z1, HOUR, OLD_AGE, SAVE_VERSION, TIME, TURBO, WATER, WATER_TANKS, WORLD, clamp } from '../config/balance';
 import { BREEDS, isGoose } from '../config/breeds';
 import { BUILDINGS, PET_POS } from '../config/buildings';
 import { MISSIONS } from '../config/missions';
 import { coopDoor, invalidateLayout, isShelterType, notify } from '../sim/core';
 import { resettle } from '../sim/hens';
 import { createNewGame, makeBuilding } from '../sim/state';
-import type { BreedId, Building, Delivery, BuildingType, EggType, GameState, Grade, Hen, HenAct, Worker, WorkerRole, WorkerSkill } from '../sim/types';
+import type { BreedId, Building, Carcass, Delivery, BuildingType, EggType, GameState, Grade, Hen, HenAct, Worker, WorkerRole, WorkerSkill } from '../sim/types';
 import { ROLES } from '../config/staff';
 import { createWorker } from '../sim/workers';
 import { refitNests, rehouseGeese, settleIncubators } from '../sim/actions';
@@ -640,6 +640,29 @@ export function sanitize(input: unknown): GameState | null {
     if (s.deliveries.some((d) => (d.wave ?? 0) === wave && d.x === undefined)) parkWave(s, wave);
     syncWaveLeave(s, wave);
   }
+  // Les volailles mortes qui attendent l'équarrisseur, et son passage
+  for (const rc of arr(raw.carcasses).slice(0, 2000)) {
+    const c = obj(rc);
+    const breed = c.breed as BreedId;
+    if (!BREEDS[breed]) continue;
+    const body: Carcass = { id: int(c.id, s.nextId++), name: str(c.name, 'Poulette', 18), breed, x: num(c.x, 14.5, 0, GRID_W), z: num(c.z, 26, GRID_Z0, GRID_Z1), heading: num(c.heading, 0), t: num(c.t, s.clock.t, 0, s.clock.t), cause: str(c.cause, 'de vieillesse', 60) };
+    for (const k of ['rooster', 'black', 'golden'] as const) if (bool(c[k], false)) body[k] = true;
+    const skin = int(c.skin, 0, 0, Math.max(0, (BREEDS[breed].skins?.length ?? 1) - 1));
+    if (skin) body.skin = skin;
+    const young = num(c.young, 0, 0, 365);
+    if (young) body.young = young;
+    s.carcasses.push(body);
+  }
+  const visit = obj(raw.knacker);
+  if (typeof visit.eta === 'number' && visit.leave === undefined) {
+    // (rechargée pendant sa tournée : son camion est là, il redescend finir le travail)
+    const eta = num(visit.man ? s.clock.t : visit.eta, s.clock.t, 0, s.clock.t + TIME.DAY * 3);
+    s.knacker = { id: int(visit.id, s.nextId++), eta, until: Math.max(eta + 20, num(visit.until, eta, 0)), bag: int(visit.bag, 0, 0, 2000), got: int(visit.got, 0, 0, 2000) };
+  }
+  // (partie d'avant l'équarrissage : ses très vieilles poules ont quelques jours de répit)
+  if (raw.carcasses === undefined) s.elderDay = Math.floor(s.clock.t / TIME.DAY) + 1 + OLD_AGE.graceDays;
+  else if (typeof raw.elderDay === 'number') s.elderDay = int(raw.elderDay, 0, 0, 1e7);
+
   // Œufs d'or en réserve
   s.goldEggs = int(raw.goldEggs, 0, 0, 100000);
   s.legendEggs = int(raw.legendEggs, 0, 0, 100000);
@@ -776,6 +799,7 @@ export function sanitize(input: unknown): GameState | null {
     autoGrainThreshold: int(set.autoGrainThreshold, 20, 0, 5000),
     autoGrainSack: str(set.autoGrainSack, 'small', 12),
     autoWater: bool(set.autoWater, false),
+    autoKnacker: bool(set.autoKnacker, false),
     staffRestock: bool(set.staffRestock, true),
     ...(typeof set.lowGraphics === 'boolean' ? { lowGraphics: set.lowGraphics } : {}),
     autoWaterThreshold: int(set.autoWaterThreshold, 25, 0, 100),
@@ -793,7 +817,7 @@ export function sanitize(input: unknown): GameState | null {
 
   // Identifiants : le prochain doit dépasser tous ceux existants
   let maxId = int(raw.nextId, 1, 1);
-  for (const x of [...s.hens, ...s.petShop.birds, ...s.birdOrders, ...s.buildings, ...s.worldEggs, ...s.lots, ...s.orders, ...s.contracts, ...s.workers, ...s.robots, ...s.loans]) maxId = Math.max(maxId, x.id + 1);
+  for (const x of [...s.hens, ...s.petShop.birds, ...s.birdOrders, ...s.buildings, ...s.worldEggs, ...s.lots, ...s.orders, ...s.contracts, ...s.workers, ...s.robots, ...s.loans, ...s.carcasses, ...(s.knacker ? [s.knacker] : [])]) maxId = Math.max(maxId, x.id + 1);
   s.nextId = maxId;
   // v7 -> v8 : poulaillers deux fois plus grands, reposés là où ils tiennent
   if (fromVersion < 8) refitCoops(s);

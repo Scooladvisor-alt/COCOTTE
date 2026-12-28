@@ -26,13 +26,14 @@ export const EXPENSE_LABELS: Record<ExpenseCat, string> = {
   notaire: 'Frais de notaire',
   soins: 'Vétérinaire',
   litiere: 'Litière',
+  equarrissage: 'Équarrissage',
   penalites: 'Pénalités',
   agios: 'Agios',
   interets: 'Intérêts d’emprunt',
   capital: 'Remboursement du capital',
 };
 /** Charges de fonctionnement (vs investissements). */
-export const OPERATING: ExpenseCat[] = ['grain', 'eau', 'entretien', 'foncier', 'salaires', 'soins', 'litiere', 'penalites', 'agios', 'interets'];
+export const OPERATING: ExpenseCat[] = ['grain', 'eau', 'entretien', 'foncier', 'salaires', 'soins', 'litiere', 'equarrissage', 'penalites', 'agios', 'interets'];
 /**
  * Mouvements de financement (argent emprunté, capital remboursé) : ils passent par le compte
  * mais ne sont ni des revenus ni des dépenses de la ferme (les intérêts, eux, sont une charge).

@@ -3,7 +3,7 @@
 import { REWARDED_ADS } from '../ads';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { AD_REWARD, BREEDING, COMPOST, COSTS, DELIVERY, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, HEN_PACKS, NATURE, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, sackPrice, waterPrice, type StoreLevel } from '../config/balance';
+import { AD_REWARD, BREEDING, COMPOST, COSTS, DELIVERY, DOG, EGG_TYPES, GRAIN_BINS, GRAIN_SACKS, KNACKER, HEN_PACKS, NATURE, PARCELS, ROBOT, UNLOCKS, WATER, WATER_PACKS, WATER_TANKS, WORLD, notaryFee, parcelCost, sackPrice, waterPrice, type StoreLevel } from '../config/balance';
 import { grainBinDef, grainPerDay, waterPerDay, waterTankDef } from '../sim/stocks';
 import { BREEDS, BREED_ORDER, ROOSTER_TITLES, isGoose } from '../config/breeds';
 import { BUILDINGS, BUILD_ORDER, DECO_ORDER } from '../config/buildings';
@@ -644,6 +644,9 @@ function GrainTab() {
           La remplir sous{' '}
           <NumField label="Seuil de la cuve, en pour cent" max={100} value={s.settings.autoWaterThreshold} set={(n) => (s.settings.autoWaterThreshold = n)} />{' '}
           % de sa capacité
+        </AutoRow>
+        <AutoRow on={s.settings.autoKnacker} locked={0} title="Appeler l’équarrisseur" onToggle={(v) => (s.settings.autoKnacker = v)}>
+          Dès qu’une volaille meurt : {euros(KNACKER.travel)} le passage, plus {euros(KNACKER.perBird)} par corps
         </AutoRow>
       </div>
     </>

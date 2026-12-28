@@ -8,12 +8,13 @@ import { actLabel, eggsPerDayOf, henStatus, henValue, isLayer, productivity } fr
 import { birdRole } from './Inspector';
 import { GeneStars } from './Show';
 import { geneTotal, genesOf } from '../sim/genetics';
+import { arrival, checkCallKnacker, isRotten, knackerPrice } from '../sim/knacker';
 import type { BreedId, GameState, Hen } from '../sim/types';
 import { Btn, EggDot, n1, useGame } from './common';
 import { HistoryChart } from './Charts';
-import { birdPortrait, eggPairThumb, flockScene, skinOf, type Sitter } from '../render/pageThumbs';
+import { birdPortrait, eggPairThumb, flockScene, knackerThumb, skinOf, type Sitter } from '../render/pageThumbs';
 import { henThumb } from '../render/thumbs';
-import { BirdPic, Fig, Figs, Page, int, mainBreed } from './Page';
+import { BirdPic, Fig, Figs, Page, Pic, euros, int, mainBreed } from './Page';
 
 type SortKey = 'name' | 'breed' | 'age' | 'health' | 'satiety' | 'hydration' | 'wellbeing' | 'prod' | 'eggs' | 'value' | 'genes';
 type Filter = 'all' | 'watch' | 'sick' | 'old' | 'roosters' | 'young' | BreedId;
@@ -115,7 +116,7 @@ export function HenListPanel() {
   const jeunes = young > 0 || roosters > 0;
   const flock = flockPortrait(s);
   return (
-    <Page id="hens" title="Mes poules" sub={total ? `${int(total)} volaille${total > 1 ? 's' : ''}, ${toWatch ? `${int(toWatch)} à surveiller` : 'toutes en forme'}` : 'La ferme attend sa première poule'} art={{ id: `flock:${flock.map((b) => `${b.breed}${b.skin}${b.rooster}`).join()}`, of: () => flockScene(flock) }}>
+    <Page id="hens" title="Mes poules" sub={total ? `${int(total)} volaille${total > 1 ? 's' : ''}, ${toWatch ? `${int(toWatch)} à surveiller` : 'toutes en forme'}` : s.stats.hensDied ? 'Plus aucune volaille dans la ferme' : 'La ferme attend sa première poule'} art={{ id: `flock:${flock.map((b) => `${b.breed}${b.skin}${b.rooster}`).join()}`, of: () => flockScene(flock) }}>
       <Figs>
         <Fig pic={{ id: `bird:${mainBreed(s)}`, of: () => birdPortrait({ breed: mainBreed(s) }) }} label="Pondeuses" value={int(layers.length)} />
         {jeunes && <Fig pic={{ id: 'bird:coq', of: () => birdPortrait({ breed: 'rousse', rooster: true }) }} label={hasJars ? 'Coqs et jars · Jeunes' : 'Coqs · Jeunes'} value={`${int(roosters)} · ${int(young)}`} />}
@@ -123,6 +124,7 @@ export function HenListPanel() {
         <Fig icon="chart" label="Productivité moyenne" value={`${Math.round(avgProd * 100)} %`} />
         <Fig icon="heart" label="À surveiller" value={int(toWatch)} tone={toWatch ? 'warn' : ''} />
       </Figs>
+      <KnackerCard />
       <LayingChart current={avgProd} />
       <div class="list-bar">
         <div class="seg">
@@ -323,6 +325,55 @@ function flockPortrait(s: GameState): Sitter[] {
 }
 
 /** Taux de ponte moyen des pondeuses jour après jour, et œufs pondus chaque jour (barres). */
+/** Des corps attendent dans la ferme : où l'on en est, et l'équarrisseur à appeler. */
+function KnackerCard() {
+  const game = useGame();
+  const s = game.state;
+  const n = s.carcasses.length;
+  if (!n) return null;
+  const rotten = s.carcasses.filter((c) => isRotten(s, c)).length;
+  const chk = checkCallKnacker(s);
+  const [first] = [...s.carcasses].sort((a, b) => a.t - b.t);
+  return (
+    <section class={`kn-card ${rotten && !s.knacker ? 'bad' : ''}`}>
+      <span class="kn-pic" aria-hidden="true">
+        <Pic id="nt:knacker" of={knackerThumb} />
+      </span>
+      <div>
+        <h5>{n > 1 ? `${int(n)} volailles mortes à faire enlever` : `${first.name} est ${first.rooster ? 'mort' : 'morte'} ${first.cause}`}</h5>
+        <p>
+          {s.knacker
+            ? `L’équarrisseur est prévenu : ${arrival(s, s.knacker)}.`
+            : rotten
+              ? `${rotten > 1 ? `${int(rotten)} corps se décomposent : leurs` : 'Un corps se décompose : ses'} bactéries rendent malades les volailles qui passent à côté.`
+              : 'Aucun danger pendant une demi-journée. Ensuite, les bactéries se propagent aux volailles proches.'}
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={s.settings.autoKnacker}
+            onChange={(e) => {
+              s.settings.autoKnacker = (e.target as HTMLInputElement).checked;
+              game.changed();
+            }}
+          />
+          L’appeler automatiquement
+        </label>
+      </div>
+      <div class="kn-do">
+        <Btn kind="ghost" onClick={() => game.seeBody(first.id)}>
+          Voir
+        </Btn>
+        {!s.knacker && (
+          <Btn kind="primary" disabled={!chk.ok} title={chk.reason} onClick={() => game.callKnacker()}>
+            Appeler l’équarrisseur · {euros(knackerPrice(s))}
+          </Btn>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function LayingChart({ current }: { current: number }) {
   const game = useGame();
   const s = game.state;

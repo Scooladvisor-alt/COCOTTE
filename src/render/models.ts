@@ -2304,7 +2304,7 @@ function part(geo: THREE.BufferGeometry, cast = true, xray = false) {
 }
 
 export function createWorkerView(
-  role: 'farmhand' | 'seller' | 'caretaker' | 'gardener',
+  role: 'farmhand' | 'seller' | 'caretaker' | 'gardener' | 'knacker',
   outfit: { shirt: number; pants: number; hat: number | null; apron?: number },
   look: number,
   fem?: boolean,
@@ -2319,6 +2319,8 @@ export function createWorkerView(
     seller: { shirt: outfit.shirt, pants: outfit.pants, shoes: 0xe9e6df },
     caretaker: { shirt: outfit.shirt, pants: outfit.pants, shoes: 0xf2f2f2 },
     gardener: { shirt: outfit.shirt, pants: outfit.pants, shoes: 0x6b4a2f, rolled: true, boots: true, gloves: 0xc9a46a },
+    // l'équarrisseur : combinaison blanche, gants bleus et bottes
+    knacker: { shirt: outfit.shirt, pants: outfit.pants, shoes: 0x3f4b52, boots: true, gloves: 0x3f7fa6 },
   }[role];
   // jambes (pivot à la hanche)
   const legGeo = merge(legParts(wear));
@@ -2399,6 +2401,12 @@ export function createWorkerView(
     tp.push(box(0.012, 0.07, 0.012, 0xd9534f, [0.07, 0.02, 0.13]));
     tp.push(box(0.012, 0.05, 0.012, 0xa5a9b0, [0.055, 0.04, 0.13], [0, 0, 0.3]));
   }
+  if (role === 'knacker') {
+    // fermeture éclair, bande réfléchissante, badge
+    tp.push(box(0.01, 0.34, 0.006, 0xb8c0c4, [0, 0.22, 0.106]));
+    tp.push(cyl(0.135, 0.135, 0.03, 12, 0xd6e04a, [0, 0.14, 0], undefined, [1, 1, 0.78]));
+    tp.push(box(0.05, 0.03, 0.006, 0x2c5a70, [0.06, 0.29, 0.104]));
+  }
   const torsoMesh = part(merge(tp), true, true);
   torsoMesh.scale.x = l.build;
   torso.add(torsoMesh);
@@ -2413,6 +2421,10 @@ export function createWorkerView(
     hp.push(cyl(0.083, 0.1, 0.085, 14, outfit.hat!, [0, 0.165, 0]));
     hp.push(cyl(0.085, 0.085, 0.01, 14, shadeHex(outfit.hat!, 0.9), [0, 0.208, 0]));
     hp.push(cyl(0.101, 0.101, 0.024, 14, 0xb5452f, [0, 0.135, 0]));
+  } else if (role === 'knacker') {
+    // charlotte de protection
+    hp.push(cyl(0.085, 0.112, 0.085, 14, outfit.hat!, [0, 0.155, -0.008]));
+    hp.push(cyl(0.113, 0.113, 0.018, 14, shadeHex(outfit.hat!, 0.85), [0, 0.115, -0.006]));
   } else if (hat) {
     // bob de jardinier : calotte et bord tombant
     hp.push(cyl(0.1, 0.112, 0.075, 14, outfit.hat!, [0, 0.16, -0.005]));

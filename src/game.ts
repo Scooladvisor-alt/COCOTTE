@@ -25,6 +25,7 @@ import { cruiseSpeed } from './sim/boost';
 import { createShowcase } from './sim/showcase';
 import { fertileStock, hatchesGeese, isIncubator } from './sim/breeding';
 import { isTreasure } from './sim/eggs';
+import { callKnacker, isRotten } from './sim/knacker';
 import { REWARDED_ADS, loadAds, requestAd, tellAdSound, watchConsent, type AdRequest } from './ads';
 import { startMarketWatch } from './markets';
 import { henOfNotice } from './ui/notice';
@@ -34,6 +35,7 @@ import type { ActionResult, AdReward, BuildingType, EggType, FarmPlace, GameEven
 
 export type Selection =
   | { kind: 'hen'; id: number }
+  | { kind: 'body'; id: number }
   | { kind: 'robot'; id: number }
   | { kind: 'dog' }
   | { kind: 'worker'; id: number }
@@ -494,6 +496,7 @@ export class Game {
     // (graphismes allégés seulement si le joueur le demande : jamais d'office, même sur téléphone)
     this.renderer.setLowGraphics(!!this.state.settings.lowGraphics);
     this.renderer.selectedHen = this.selection?.kind === 'hen' ? this.selection.id : -1;
+    this.renderer.selectedBody = this.selection?.kind === 'body' ? this.selection.id : -1;
     this.renderer.selectedPetBird = this.selection?.kind === 'petbird' ? this.selection.id : -1;
     this.renderer.selectedBuilding = this.selection?.kind === 'building' ? this.selection.id : -1;
     this.renderer.selectedWorker = this.selection?.kind === 'worker' ? this.selection.id : -1;
@@ -507,7 +510,11 @@ export class Game {
     this.renderer.render(dt);
 
     // validation de la sélection (poule vendue/morte, bâtiment démoli)
-    if (this.selection?.kind === 'hen' && !this.state.hens.some((h) => h.id === (this.selection as { id: number }).id)) this.selection = null;
+    if (this.selection?.kind === 'hen' || this.selection?.kind === 'body') {
+      const { id } = this.selection;
+      // (elle vient de mourir sous nos yeux : sa fiche dit de quoi, et propose l'équarrisseur)
+      if (this.selection.kind === 'body' || !this.state.hens.some((h) => h.id === id)) this.selection = this.state.carcasses.some((c) => c.id === id) ? { kind: 'body', id } : null;
+    }
     if (this.selection?.kind === 'building' && !getBuilding(this.state, this.selection.id)) this.selection = null;
     if (this.selection?.kind === 'worker') {
       const id = this.selection.id;
@@ -671,6 +678,8 @@ export class Game {
       this.changed();
       return;
     }
+    // (le prix de l'équarrisseur suit le nombre de corps : tous les messages qui le proposent disent le même)
+    if (action?.kind === 'callKnacker') for (const t of this.toasts) if (t.action?.kind === action.kind) t.action = action;
     this.toasts.push({ id: this.toastId++, text, tone, about, born: now, count: 1, action });
     // au-delà de 6 en attente, on oublie d'abord les plus anciennes informations (les alertes restent)
     while (this.toasts.length > 6) {
@@ -686,7 +695,13 @@ export class Game {
       const id = t.action.id;
       this.act(() => deliverOrder(this.state, id), 'coin');
     } else if (t.action?.kind === 'startBoost') this.setSpeed(BOOST.speed);
+    else if (t.action?.kind === 'callKnacker') this.callKnacker();
     this.dismissToast(t.id);
+  }
+
+  /** Fait venir l'équarrisseur : les messages qui le proposaient n'ont plus lieu d'être. */
+  callKnacker() {
+    if (this.act(() => callKnacker(this.state), 'buy')) this.toasts = this.toasts.filter((t) => t.action?.kind !== 'callKnacker');
   }
 
   dismissToast(id: number) {
@@ -1085,6 +1100,16 @@ export class Game {
       const y = b.type === 'goosehouse' ? 2.1 + b.level * 0.25 : b.type === 'coop' ? (2.3 + b.level * 0.15) * COOP_SCALE : b.type === 'storage' ? 1.9 * STORAGE_SCALE : b.type === 'feeder' && b.level === 3 ? 2.2 : 1.05;
       L.set(`b${b.id}`, c.x, y, c.z, `<i></i>${text}`, `todo ${urgent ? 'urgent' : ''}`);
     }
+    // les corps à faire enlever : un panneau par endroit, tant que l'équarrisseur n'est pas prévenu
+    const signs: Array<[number, number]> = [];
+    if (!s.knacker)
+      for (const c of [...s.carcasses].sort((a, b) => a.t - b.t)) {
+        if (signs.length >= 6) break;
+        if ((this.selection?.kind === 'body' && this.selection.id === c.id) || signs.some(([x, z]) => Math.hypot(x - c.x, z - c.z) < 3)) continue;
+        signs.push([c.x, c.z]);
+        const rotten = isRotten(s, c);
+        L.set(`k${c.id}`, c.x, 0.55, c.z, `<i></i>${rotten ? 'Bactéries · à enlever' : 'À faire enlever'}`, `todo ${rotten ? 'urgent' : ''}`);
+      }
     // œufs pondus au sol qui vont bientôt pourrir
     for (const e of s.worldEggs) {
       if (e.where !== 'ground' || isTreasure(e.type) || s.clock.t - e.laidAt < FRESHNESS.groundWarnDays * TIME.DAY) continue;
@@ -1104,6 +1129,8 @@ export class Game {
       this.select({ kind: 'worker', id: Number(key.slice(1)) });
     } else if (key.startsWith('h')) {
       this.select({ kind: 'hen', id: Number(key.slice(1)) });
+    } else if (key.startsWith('k')) {
+      this.select({ kind: 'body', id: Number(key.slice(1)) });
     } else if (key.startsWith('e')) {
       this.act(() => A.collectGroundEgg(this.state, Number(key.slice(1))), 'pop');
     } else if (key.startsWith('x')) {
@@ -1160,6 +1187,17 @@ export class Game {
     this.follow = true;
     this.toasts = this.toasts.filter((t) => this.henOf(t)?.id !== id);
     this.changed();
+  }
+
+  /** Rejoint le corps d'une volaille morte et ouvre sa fiche. */
+  seeBody(id: number) {
+    const c = this.state.carcasses.find((x) => x.id === id);
+    if (!c) return;
+    if (this.placing) this.cancelPlacing();
+    this.panel = null;
+    this.panelTab = null;
+    this.look(c.x, c.z, 2.4);
+    this.select({ kind: 'body', id });
   }
 
   // ------------------------------------------------------------ Sélection ----
@@ -1286,6 +1324,9 @@ export class Game {
         sound.play('cluck');
         break;
       }
+      case 'body':
+        this.select({ kind: 'body', id: p.id });
+        break;
       case 'worker':
         this.select({ kind: 'worker', id: p.id });
         break;
@@ -1347,7 +1388,7 @@ export class Game {
         el.style.cursor =
           h?.kind === 'predator'
             ? 'crosshair'
-            : h && (h.kind === 'hen' || h.kind === 'worker' || h.kind === 'robot' || h.kind === 'dog' || h.kind === 'egg' || h.kind === 'building' || h.kind === 'petbird' || h.kind === 'petplot' || (h.kind === 'parcel' && !this.state.parcels.includes(h.key)))
+            : h && (h.kind === 'hen' || h.kind === 'body' || h.kind === 'worker' || h.kind === 'robot' || h.kind === 'dog' || h.kind === 'egg' || h.kind === 'building' || h.kind === 'petbird' || h.kind === 'petplot' || (h.kind === 'parcel' && !this.state.parcels.includes(h.key)))
               ? 'pointer'
               : 'grab';
       }

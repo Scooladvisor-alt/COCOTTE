@@ -20,6 +20,8 @@ interface SheetProps {
   art: Art;
   small?: boolean;
   tall?: boolean;
+  /** Une volaille morte : son portrait pâlit. */
+  gone?: boolean;
   /** Niveau actuel et niveau le plus haut : le même chemin que celui de la ferme. */
   level?: [now: number, max: number];
   /** Les pastilles posées dans le pré. */
@@ -31,14 +33,14 @@ interface SheetProps {
   children: ComponentChildren;
 }
 
-export function Sheet({ title, sub, art, small, tall, level, tags, rename, foot, children }: SheetProps) {
+export function Sheet({ title, sub, art, small, tall, gone, level, tags, rename, foot, children }: SheetProps) {
   const game = useGame();
   const [now, max] = level ?? [1, 1];
   return (
     <>
       <header class={`fp-head in-head ${skyOf(game.state)}`}>
         <Land />
-        <div class={`in-art ${small ? 'small' : tall ? 'tall' : ''}`} aria-hidden="true">
+        <div class={`in-art ${small ? 'small' : tall ? 'tall' : ''} ${gone ? 'gone' : ''}`} aria-hidden="true">
           <Pic id={art.id} of={art.of} />
         </div>
         <div class="in-title">

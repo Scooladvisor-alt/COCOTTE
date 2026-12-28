@@ -202,7 +202,8 @@ export function scheduleTruck(s: GameState): Pick<Delivery, 'eta' | 'slot' | 'wa
     return { eta: Math.max(last + DELIVERY.convoyGap, t + DELIVERY.delay - 2), slot: wave.length, wave: lastWave };
   }
   // le convoi précédent doit être reparti (et hors de vue) avant que le suivant se gare
-  const gone = s.deliveries.reduce((a, d) => Math.max(a, leaveAt(d) + DELIVERY.drive + 1), 0);
+  // (l'équarrisseur se gare au même endroit : on attend aussi qu'il soit reparti)
+  const gone = s.deliveries.reduce((a, d) => Math.max(a, leaveAt(d) + DELIVERY.drive + 1), s.knacker ? s.knacker.until + DELIVERY.drive + 1 : 0);
   return { eta: Math.max(t + DELIVERY.delay, gone + DELIVERY.drive), slot: 0, wave: lastWave + 1 };
 }
 

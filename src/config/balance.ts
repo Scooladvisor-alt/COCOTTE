@@ -355,6 +355,50 @@ export const DELIVERY = {
   slots: 3,
 };
 
+/**
+ * L'équarrissage : une volaille morte reste sur place jusqu'à ce que l'équarrisseur l'emporte. Son déplacement se
+ * paie (grouper les corps coûte moins cher), mais un corps laissé trop longtemps répand des bactéries autour de lui.
+ */
+export const KNACKER = {
+  /** Le déplacement du camion, puis chaque corps emporté (centimes). */
+  travel: 1500,
+  perBird: 100,
+  /** Un corps ne présente aucun risque avant tant d'heures. */
+  freshHours: 12,
+  /** Ensuite : portée des bactéries (m), chance par heure de tomber malade juste à côté, et jusqu'où elle grimpe. */
+  reach: 7,
+  sickPerHour: 0.03,
+  worstDays: 2,
+  worst: 3,
+  /** Heures de passage (appelé la nuit, il vient le lendemain matin). */
+  open: 7,
+  close: 19.5,
+  /** De l'appel à l'arrivée, puis le retard toléré dans la circulation (s). */
+  delay: 18,
+  maxLate: 90,
+  stopX: 12.8,
+  len: 5,
+  /** L'équarrisseur à pied : son pas (m/s), le temps de ramasser, de charger ou de prendre sa caisse (s). */
+  speed: 1.9,
+  pick: 1.3,
+  load: 1.6,
+  /** Il ramasse d'un coup tout ce qui est à sa portée (m), et sa caisse contient tant de volailles. */
+  arm: 1.5,
+  crate: 20,
+};
+
+/** La vieillesse : très tard, une poule finit par s'éteindre (ni la légendaire, ni la poule aux œufs d'or). */
+export const OLD_AGE = {
+  /** Âge (jours) à partir duquel elle peut mourir de vieillesse, et celui où le risque ne monte plus. */
+  from: 1000,
+  full: 1400,
+  /** Risque par jour, à ces deux âges. */
+  min: 0.002,
+  max: 0.015,
+  /** Une partie d'avant l'équarrissage : ses vieilles poules ont encore quelques jours devant elles. */
+  graceDays: 10,
+};
+
 /** La vente de poules pondeuses : les volailles au détail (en interne : l'animalerie, petshop). */
 export const PETSHOP = {
   /** Prix conseillé : environ la moitié du prix d'achat. */

@@ -15,6 +15,7 @@ import { adoptChicks, createHen, henValue, recallHen, releaseChicks, resetHenAft
 import { addToStorage } from './eggs';
 import { freeSeats, hostedIncubators, nurseryPlan, nurseryWithSeat, seatIncubators } from './nursery';
 import { autoEnclose } from './fences';
+import { knackerParked } from './knacker';
 import { keepAtFarm, petKeep, petKeepGeese } from './petshop';
 import { adultCount, buildingsOf, coopFor, coopOccupancy, getBuilding, getHen, landCapacity, lvl, shelterType, storageFree } from './queries';
 import { makeBuilding } from './state';
@@ -128,9 +129,10 @@ export function updateDeliveries(s: GameState, dt: number) {
     if (s.clock.t < d.eta) continue;
     let out = d.out ?? 0;
     let lost = false;
-    // coincé dans la circulation : on ne sort pas le tuyau avant qu'il soit garé
-    if (d.late && !out && s.clock.t < d.eta + dt * 1.5 && (d.held ?? 0) < DELIVERY.maxLate) {
-      d.held = (d.held ?? 0) + dt;
+    // coincé dans la circulation (ou l'équarrisseur occupe encore la place) : pas de tuyau avant qu'il soit garé
+    const queued = knackerParked(s);
+    if ((d.late || queued) && !out && s.clock.t < d.eta + dt * 1.5 && (d.held ?? 0) < DELIVERY.maxLate) {
+      if (!queued) d.held = (d.held ?? 0) + dt;
       d.eta = s.clock.t + dt * 0.5;
       syncWaveLeave(s, d.wave ?? 0);
       continue;

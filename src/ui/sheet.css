@@ -125,6 +125,10 @@
   object-position: right bottom;
   filter: drop-shadow(0 3px 3px rgba(20, 45, 20, 0.22));
 }
+.in-art.gone img {
+  opacity: 0.72;
+  filter: grayscale(0.85);
+}
 .in-art .fp-nopic {
   display: none;
 }

@@ -10,6 +10,7 @@ import { henMovable, henValue } from './hens';
 import { addXp, buyLevel, fmtMoney, spend } from './economy';
 import { addToStorage, removeWorldEgg } from './eggs';
 import { cleaningCost } from './buildings';
+import { besideBodies } from './knacker';
 import { grainCapacity, grainPerDay, takeGrain, takeWater, waterCapacity } from './stocks';
 import { buyGrain, buyHen, checkBuyHen, extraRoosters, fillTank, maleWords, sellHen } from './actions';
 import { getBuilding, lvl, storage, storageFree } from './queries';
@@ -242,7 +243,8 @@ function follow(s: GameState, w: Worker, dt: number, mult = 1): boolean {
 function giveWay(s: GameState, w: Worker, ux: number, uz: number, step: number) {
   const nx = w.x + ux * step;
   const nz = w.z + uz * step;
-  for (const o of s.workers) {
+  const man = s.knacker?.man;
+  for (const o of man ? [...s.workers, { ...man, onSite: true }] : s.workers) {
     if (o === w || !o.onSite) continue;
     const after = Math.hypot(o.x - nx, o.z - nz);
     if (after >= HUMAN_GAP || after >= Math.hypot(o.x - w.x, o.z - w.z)) continue;
@@ -1332,9 +1334,23 @@ function separateWorkers(s: GameState) {
 
 export function separateBodies(s: GameState) {
   separateWorkers(s);
+  const man = s.knacker?.man;
+  // l'équarrisseur aussi est solide : les salariés lui laissent le passage
+  if (man)
+    for (const w of s.workers) {
+      const d = Math.hypot(w.x - man.x, w.z - man.z);
+      if (w.onSite && d < HUMAN_GAP && d > 1e-4) bump(s, w, ((w.x - man.x) / d) * (HUMAN_GAP - d), ((w.z - man.z) / d) * (HUMAN_GAP - d));
+    }
+  // personne ne marche sur le corps d'une morte
+  if (s.carcasses.length)
+    for (const w of s.workers) {
+      const to = w.onSite ? besideBodies(s, w.id, w.x, w.z, 0.4, (x, z) => canStand(s, x, z, 0.1) && !crossesFence(s, w.x, w.z, x, z, 'human')) : null;
+      if (to) bump(s, w, to[0] - w.x, to[1] - w.z);
+    }
   // ce sont les poules libres qui s'écartent sur le passage des salariés, jamais l'inverse
-  for (const w of s.workers) {
-    if (!w.onSite) continue;
+  const walkers: Array<{ x: number; z: number }> = s.workers.filter((w) => w.onSite);
+  if (man) walkers.push(man);
+  for (const w of walkers) {
     for (const h of s.hens) {
       if (h.act === 'sleep' || h.act === 'enter' || h.act === 'exit' || h.act === 'caught') continue;
       const dx = h.x - w.x;

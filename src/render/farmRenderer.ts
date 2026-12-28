@@ -12,7 +12,7 @@ import { cellIndex, cellX, cellZ, coopDoorCells, currentHour, inGrid, isShelter,
 import { lvl } from '../sim/queries';
 import { rtHen } from '../sim/hens';
 import { simAlpha } from '../sim/simulation';
-import type { BreedId, Building, BuildingType, EggType, GameState, Hen, Predator, Robot } from '../sim/types';
+import type { BreedId, Building, BuildingType, Carcass, EggType, GameState, Hen, Predator, Robot } from '../sim/types';
 import { BLACK_SKIN, BREEDS, GOLD_SKIN, LEGEND_SKIN, isGoose } from '../config/breeds';
 import { ROLES, femName } from '../config/staff';
 import { C, GLOW, GRASS_MAT, GRASS_PRESS, GRASS_PRESS_N, GRASS_WIND, SNOW_UNIFORM, box, cyl, merge, mesh } from './geo';
@@ -24,6 +24,8 @@ import { buildVillage, type Village } from './village';
 import { buildStreet, type Street } from './street';
 import { buildWildlife, type Wildlife } from './wildlife';
 import { buildDeliveryTruck, type DeliveryTruck } from './delivery';
+import { buildKnacker, type KnackerLayer } from './knacker';
+import { isRotten } from '../sim/knacker';
 import { nearTruckRoad } from './truckRoad';
 import { ringTrees, wildPlants } from '../sim/wild';
 import { Droppings } from './droppings';
@@ -90,6 +92,7 @@ export type PickResult =
   | { kind: 'robot'; id: number }
   | { kind: 'dog' }
   | { kind: 'hen'; id: number }
+  | { kind: 'body'; id: number }
   | { kind: 'worker'; id: number }
   | { kind: 'egg'; id: number }
   | { kind: 'building'; id: number }
@@ -165,6 +168,7 @@ const tmpO = new THREE.Object3D();
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const rollQ = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
+const tmpM = new THREE.Matrix4();
 /**
  * Lot d'instances d'un oiseau : race, sexe et stade de croissance (le poussin change de modèle
  * par petites étapes : duvet, premières plumes, jeune emplumé, crête et queue qui poussent…).
@@ -370,6 +374,10 @@ export class FarmRenderer {
   private petBirds = new Map<number, { hen: Hen; view: HenState; tx: number; tz: number; wait: number; k: number }>();
   /** Les volailles qui marchent entre un camion et la ferme. */
   private ghosts = new Map<number, { hen: Hen; view: HenState; fx: number; fz: number }>();
+  /** Les volailles mortes, couchées dans l'herbe : la même vue que de leur vivant, et leur chute (0 → 1). */
+  private bodies = new Map<number, { view: HenState; fall: number; x: number; z: number; heading: number; side: number; tint: THREE.Color }>();
+  private flies: THREE.InstancedMesh | null = null;
+  private knacker!: KnackerLayer;
   /** Ombres toutes simples sous les oiseaux vus de loin. */
   private blobs = new HenFarBatch(new THREE.CircleGeometry(0.2, 8).rotateX(-Math.PI / 2), BLOB_MAT);
   private petSeller: ReturnType<typeof createWorkerView> | null = null;
@@ -416,6 +424,7 @@ export class FarmRenderer {
   private bgNight = new THREE.Color(0xc5cad8);
   selectedHen = -1;
   selectedPetBird = -1;
+  selectedBody = -1;
   selectedBuilding = -1;
   selectedWorker = -1;
   hoverParcel = '';
@@ -529,6 +538,7 @@ export class FarmRenderer {
     // (autour des parcelles, c'est le sol d'un seul tenant de la campagne : voir countryside.ts)
     this.street = buildStreet(this.scene);
     this.truck = buildDeliveryTruck(this.street, this.scene);
+    this.knacker = buildKnacker(this.street, this.staffG);
     this.wildlife = buildWildlife(this.scene, (text, who) => this.onWildlife?.(text, who));
     // allée de la maison jusqu'au trottoir, chemin de ferme le long de la clôture jusqu'au portail
     const statics: THREE.BufferGeometry[] = [];
@@ -992,6 +1002,7 @@ export class FarmRenderer {
     for (const v of this.buildings.values()) this.bG.remove(v.group);
     this.buildings.clear();
     this.hens.clear();
+    this.bodies.clear();
     for (const m of this.eggs.values()) this.eggsG.remove(m);
     this.eggs.clear();
     for (const p of this.people.values()) this.peopleG.remove(p.root);
@@ -1102,6 +1113,17 @@ export class FarmRenderer {
         best = id;
       }
     }
+    // un corps couché dans l'herbe, s'il est plus près du doigt que la poule d'à côté
+    let body = -1;
+    for (const [id, b] of this.bodies) {
+      tmpV.set(b.x, GRASS_TOP + 0.12, b.z).project(this.camera);
+      const d = Math.hypot((tmpV.x * 0.5 + 0.5) * r.width + r.left - clientX, (-tmpV.y * 0.5 + 0.5) * r.height + r.top - clientY);
+      if (d < bestD) {
+        bestD = d;
+        body = id;
+      }
+    }
+    if (body >= 0) return { kind: 'body', id: body };
     if (best >= 0) return { kind: 'hen', id: best };
     // les volailles dans les parcs de la vente de poules
     best = -1;
@@ -1709,6 +1731,8 @@ export class FarmRenderer {
         this.scene.remove(gl);
         this.goldGlows.delete(id);
       }
+    // celles qui viennent de mourir tombent sur place : c'est la même volaille, couchée dans l'herbe
+    this.syncBodies(s, dt, full, (x, z) => Math.abs((x - tx) * rx + (z - tz) * rz) <= hw && Math.abs((x - tx) * ux + (z - tz) * uz) <= hh);
     for (const [id, v] of this.hens) {
       if (v.stamp !== stamp) {
         // (partie en vitrine ou dans le camion : elle s'en va sans plumes qui volent)
@@ -1813,6 +1837,90 @@ export class FarmRenderer {
       this.scene.add(...b.meshes());
     }
     return b;
+  }
+
+  /** Les corps qui attendent l'équarrisseur : la poule bascule sur le flanc, puis ne bouge plus. */
+  private syncBodies(s: GameState, dt: number, full: boolean, inView: (x: number, z: number) => boolean) {
+    let fly = 0;
+    const seen = new Set<number>();
+    for (const c of s.carcasses) {
+      seen.add(c.id);
+      const h = c as Carcass & Hen;
+      let b = this.bodies.get(c.id);
+      if (!b) {
+        // on l'a vue vivante, tout près : elle s'affaisse à partir de là ; sinon elle est déjà couchée
+        const alive = this.hens.get(c.id);
+        const p = alive?.root.position;
+        const near = !!alive && !!p && alive.root.visible && !alive.drawnFar && Math.hypot(p.x - c.x, p.z - c.z) < 1.2;
+        const view = alive ?? this.birdView(h);
+        this.hens.delete(c.id);
+        b = { view, fall: near ? 0 : 1, x: near ? p!.x : c.x, z: near ? p!.z : c.z, heading: c.heading, side: c.id % 2 ? 1 : -1, tint: view.tint.clone() };
+        this.bodies.set(c.id, b);
+      }
+      if (!inView(c.x, c.z)) continue;
+      const v = b.view;
+      b.fall = Math.min(1, b.fall + (dt * Math.min(2, gameSpeed(s))) / 0.9);
+      const e = b.fall * b.fall * (3 - 2 * b.fall);
+      const size = v.size * growthScale(h);
+      // les pattes cèdent, puis elle roule sur le flanc : le corps reste centré là où elle repose
+      const roll = b.side * e * (Math.PI / 2 - 0.12);
+      const up = HEN_PIVOT.body + 0.09;
+      const off = up * size * Math.sin(roll);
+      const x = b.x + (c.x - b.x) * e;
+      const z = b.z + (c.z - b.z) * e;
+      const r = v.root;
+      r.rotation.set(0, b.heading, roll);
+      r.position.set(x + off * Math.cos(b.heading), GRASS_TOP + Math.abs(Math.sin(roll)) * 0.12 * size, z - off * Math.sin(b.heading));
+      r.scale.setScalar(size);
+      r.visible = true;
+      v.headPivot.scale.setScalar(headScale(h));
+      v.bodyPivot.position.y = HEN_PIVOT.body;
+      v.bodyPivot.rotation.set(0, 0, 0);
+      v.bodyPivot.scale.setScalar(1);
+      v.headPivot.position.set(HEN_PIVOT.neck[0], HEN_PIVOT.neck[1] - HEN_PIVOT.body, HEN_PIVOT.neck[2]);
+      // (le cou s'allonge et la tête repose par terre)
+      v.headPivot.rotation.set(1.05 * e, 0, b.side * 0.32 * e);
+      v.wingL.rotation.set(0, 0, b.side > 0 ? 0 : -0.12 * e);
+      v.wingR.rotation.set(0, 0, b.side > 0 ? 0.12 * e : 0);
+      v.legL.scale.y = v.legR.scale.y = 1;
+      v.legL.rotation.x = -0.5 * e;
+      v.legR.rotation.x = -0.15 * e;
+      v.eyeOpen = 1 - 0.94 * e;
+      // un corps abandonné ternit
+      const rotten = isRotten(s, c);
+      const dull = rotten ? 0.74 : 1 - 0.1 * e;
+      this.selTint.copy(b.tint).multiplyScalar(c.id === this.selectedBody ? dull * (1.2 + 0.12 * Math.sin(this.time * 3.6)) : dull);
+      this.batch(henKey(h), full || c.id === this.selectedBody).push(v, this.selTint);
+      // quelques mouches tournent au-dessus d'un vieux corps
+      if (rotten && this.zoom >= 1.3 && fly < 120) {
+        this.flies ??= this.flySwarm();
+        for (let k = 0; k < 5 && fly < 120; k++) {
+          const a = this.time * (2.6 + hash(c.id * 7 + k) * 2.4) * (k % 2 ? 1 : -1) + k * 1.7;
+          const rad = 0.14 + 0.1 * Math.sin(this.time * 1.9 + k * 2.1);
+          tmpM.makeTranslation(c.x + Math.cos(a) * rad, GRASS_TOP + 0.3 + 0.09 * Math.sin(this.time * 3.7 + k * 1.3 + c.id), c.z + Math.sin(a * 1.13) * rad);
+          this.flies.setMatrixAt(fly++, tmpM);
+        }
+      }
+    }
+    for (const id of this.bodies.keys()) if (!seen.has(id)) this.bodies.delete(id);
+    if (this.flies) {
+      this.flies.count = fly;
+      this.flies.visible = fly > 0;
+      if (fly) this.flies.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  private flySwarm() {
+    const m = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.011), new THREE.MeshBasicMaterial({ color: 0x23241f }), 120);
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(m);
+    return m;
+  }
+
+  /** Où repose ce corps (la caméra y va, l'étiquette s'y pose). */
+  bodyPosition(id: number) {
+    return this.bodies.has(id) ? this.bodies.get(id)!.view.root.position : null;
   }
 
   private animateHen(s: GameState, h: Hen, v: HenState, dt: number, alpha: number) {
@@ -3227,6 +3335,8 @@ export class FarmRenderer {
     this.wildlife.update(s, dt * Math.min(3, gameSpeed(s)), hh);
     // le camion du couvoir qui livre les lots de poules (la circulation reste derrière lui)
     this.truck.update(s);
+    // l'équarrisseur : son camion, et l'homme qui vient ramasser les corps
+    this.knacker.update(s, dt, this.time);
     this.particles.update(dt);
     // neige en hiver, feuilles mortes en automne (intensité variable d'un jour à l'autre)
     const wx = weatherOf(s);
@@ -3256,7 +3366,8 @@ export class FarmRenderer {
     const sd = this.selectedDog ? this.dogView : null;
     const sp = this.selectedPetBird >= 0 ? this.petBirds.get(this.selectedPetBird) : undefined;
     this.selBox.visible = false;
-    const bird = sh && sh.root.visible ? sh.root.position : sp && sp.view.root.visible ? sp.view.root.position : null;
+    const dead = this.selectedBody >= 0 ? s.carcasses.find((c) => c.id === this.selectedBody) : undefined;
+    const bird = sh && sh.root.visible ? sh.root.position : sp && sp.view.root.visible ? sp.view.root.position : dead ?? null;
     this.selRing.visible = !!bird;
     if (bird) {
       // (à hauteur de la pointe du gazon : on le voit en entier, sans tache claire au sol)

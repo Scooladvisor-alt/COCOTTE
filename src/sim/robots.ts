@@ -117,6 +117,9 @@ function moverInTheWay(s: GameState, r: Robot, x: number, z: number, heading: nu
   for (const o of s.robots) if (o !== r && hit(o.x, o.z, 0.34)) return { x: o.x, z: o.z, robot: o };
   for (const w of s.workers) if (w.onSite && hit(w.x, w.z, 0.22)) return { x: w.x, z: w.z };
   if (s.dog && hit(s.dog.x, s.dog.z, 0.3)) return { x: s.dog.x, z: s.dog.z };
+  const man = s.knacker?.man;
+  if (man && hit(man.x, man.z, 0.22)) return { x: man.x, z: man.z };
+  for (const c of s.carcasses) if (hit(c.x, c.z, 0.16)) return { x: c.x, z: c.z };
   return null;
 }
 

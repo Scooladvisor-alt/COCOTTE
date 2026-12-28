@@ -21,6 +21,7 @@ import { updateRobots } from './robots';
 import { dogUpkeep, updateDog } from './dog';
 import { updateVaults } from './vault';
 import { updateDeliveries } from './actions';
+import { knackerHourly, oldAge, updateKnacker } from './knacker';
 import { petSellerWage, petShopHourly, updateBirdLoad, updatePetCustomers } from './petshop';
 import { boostTime } from './boost';
 import { autoDeliverEggs, autoWholesale, checkOrdersReady, deliverContracts, marketNewDay, updateCustomers } from './market';
@@ -28,7 +29,7 @@ import { checkMissions } from './progression';
 import { dailyWages, hasRole, onDuty, resetWorkersDay, separateBodies, updateWorkers, workerSkillsHourly } from './workers';
 import { ROLES, STAFF } from '../config/staff';
 import { buildingsOf, lvl, storage, storageFree, totalUpkeep } from './queries';
-import type { GameState, Subject } from './types';
+import type { GameState, NotifyAction, Subject } from './types';
 
 interface Acc {
   real: number;
@@ -44,12 +45,12 @@ function acc(s: GameState) {
 }
 
 /** Avertissement limité à une fois toutes les `everyHours` heures de jeu. */
-function warnOnce(s: GameState, key: string, text: string, everyHours: number, tone: 'warn' | 'bad' = 'warn', about?: Subject) {
+function warnOnce(s: GameState, key: string, text: string, everyHours: number, tone: 'warn' | 'bad' = 'warn', about?: Subject, action?: NotifyAction) {
   const a = acc(s);
   const now = s.clock.t;
   if (a.warn[key] !== undefined && now - a.warn[key] < everyHours * HOUR) return;
   a.warn[key] = now;
-  notify(s, text, tone, about);
+  notify(s, text, tone, about, action);
 }
 
 // ------------------------------------------------- Clôture quotidienne ----
@@ -93,6 +94,8 @@ export function closeDay(s: GameState, day: number) {
       notify(s, `${h.name} est malade. Le vétérinaire peut la soigner.`, 'warn', birdOf(h));
     }
   }
+
+  oldAge(s);
 
   marketNewDay(s);
   resetWorkersDay(s);
@@ -155,6 +158,7 @@ function hourly(s: GameState) {
   showHourly(s);
   petShopHourly(s);
   workerSkillsHourly(s);
+  knackerHourly(s, (...a) => warnOnce(s, ...a));
 
   // Alertes de gestion
   if (s.hens.length > 0) {
@@ -210,6 +214,7 @@ export function step(s: GameState, dt: number) {
   updateWorkers(s, dt);
   updateRobots(s, dt);
   updateDeliveries(s, dt);
+  updateKnacker(s, dt);
   updateBirdLoad(s);
   updateDog(s, dt);
   // personne ne traverse le grillage : on saute par-dessus

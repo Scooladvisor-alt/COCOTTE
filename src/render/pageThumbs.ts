@@ -6,6 +6,7 @@ import { ROLES } from '../config/staff';
 import { growthStage } from '../sim/breeding';
 import type { BirdLook, BreedId, EggType, Hen, PredatorSpecies, SeasonId, WorkerRole } from '../sim/types';
 import { bigTruckModel } from './delivery';
+import { knackerTruckModel } from './knacker';
 import { eggCrate } from './farmBuildings';
 import { C, box, cone, cyl, finalizeExport, merge, mesh, sph, type V3 } from './geo';
 import { EGG_MAT, GOLD_EGG_MAT, PHOENIX_EGG_MAT, buildingModel, createWorkerView, eggGeometry } from './models';
@@ -247,6 +248,7 @@ export const starThumb = () => shot('star', () => solid([plate(starShape(0.5, 0.
 export const heartThumb = () => shot('heart', () => solid([plate(heartShape(0.42), 0.14, 0xff6a6e, [0, 0, 0], [0, 0, 0], 0.07)]), 0.35, 0.18);
 export const piggyThumb = () => shot('piggy', () => solid(piggy()), 0.95, 0.24);
 export const truckThumb = () => shot('truck', () => bigTruckModel().g, 0.75, 0.3);
+export const knackerThumb = () => shot('knacker', () => knackerTruckModel().g, 0.75, 0.3);
 export const standThumb = () =>
   shot(
     'stand',

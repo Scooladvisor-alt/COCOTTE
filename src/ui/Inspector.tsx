@@ -2,7 +2,7 @@
 // chien, un robot, une parcelle… Leur apparence commune est dans Sheet.tsx (styles : sheet.css).
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, DOG, EGG_TYPES, GRADES, GRASS, HEALTH, LAYING, NATURE, PARCELS, ROBOT, TIME, WATER as WATER_COST, WORKER_SKILLS, WORLD, notaryFee, parcelCost, parcelPrice } from '../config/balance';
+import { AUTO_DOOR, BIRD_ORDERS, BREEDING, CLEARING, COMPOST, DOG, EGG_TYPES, GRADES, GRASS, HEALTH, KNACKER, LAYING, NATURE, OLD_AGE, PARCELS, ROBOT, TIME, WATER as WATER_COST, WORKER_SKILLS, WORLD, notaryFee, parcelCost, parcelPrice } from '../config/balance';
 import { BREEDS, isGoose, skinName } from '../config/breeds';
 import { BUILDINGS, type BuildingLevel } from '../config/buildings';
 import { ROLES, femName } from '../config/staff';
@@ -17,6 +17,7 @@ import { farmLevel, fmtMoney, maxParcelsOf } from '../sim/economy';
 import { parcelGrass } from '../sim/grass';
 import { actLabel, eggsPerDayOf, henStatus, henValue, productivity } from '../sim/hens';
 import { customersPerDay, lostToday, queueLength, refPrice, standCounters } from '../sim/market';
+import { arrival, checkCallKnacker, exposed, hoursDead, isRotten, knackerPrice } from '../sim/knacker';
 import { hostedIncubators, incubatorSeat, nurseryCount, nurseryPlan, readyToLeave } from '../sim/nursery';
 import { parcelPerks } from '../sim/perks';
 import { birdPrice, birdWord, petRoom, petShopOf, sellable, stockBird, unstockBird } from '../sim/petshop';
@@ -25,7 +26,7 @@ import { eggRefNow, goldEggValue, phoenixEggValue } from '../sim/realMarkets';
 import { hopperCount, nextUpgradePrice, robotCapacity, sellRobot, upgradeRobot } from '../sim/robots';
 import { season, seasonIndex } from '../sim/seasons';
 import { SHOW_HOUR, eligible, enterShow, nextShowDay, showScore } from '../sim/show';
-import type { Building, BuildingType, EggType, Hen, Robot, Worker, WorkerSkill } from '../sim/types';
+import type { Building, BuildingType, Carcass, EggType, Hen, Robot, Worker, WorkerSkill } from '../sim/types';
 import { wildPlants } from '../sim/wild';
 import { basketCount, buyWorkerSkill, endLabel, fire, startLabel } from '../sim/workers';
 import { Bar, Btn, Icon, n1, useGame } from './common';
@@ -44,6 +45,9 @@ export function Inspector() {
   if (sel.kind === 'hen') {
     const h = getHen(s, sel.id);
     if (h) body = <HenSheet h={h} />;
+  } else if (sel.kind === 'body') {
+    const c = s.carcasses.find((x) => x.id === sel.id);
+    if (c) body = <BodySheet c={c} />;
   } else if (sel.kind === 'building') {
     const b = getBuilding(s, sel.id);
     if (b) body = <BuildingSheet b={b} />;
@@ -89,7 +93,7 @@ function ageLabel(age: number) {
   if (age < LAYING.rampDays) return 'jeune pondeuse';
   if (age <= LAYING.declineStart) return 'pleine ponte';
   if (age <= LAYING.declineEnd) return 'pond de moins en moins';
-  return 'poule âgée';
+  return age < OLD_AGE.from ? 'poule âgée' : 'très vieille poule';
 }
 
 /** Coq, coquelet, poussin, poulette ; jars, oie, oison pour les oies. */
@@ -256,6 +260,67 @@ function EggValue({ h }: { h: Hen }) {
         </>
       )}
     </div>
+  );
+}
+
+/** « 5 h », « 2 jours » : depuis quand. */
+const since = (h: number) => (h < 1 ? 'À l’instant' : h < 48 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} jours`);
+
+/** Une volaille morte : de quoi, ce que risquent les autres, et l'équarrisseur à appeler. */
+function BodySheet({ c }: { c: Carcass }) {
+  const game = useGame();
+  const s = game.state;
+  const rotten = isRotten(s, c);
+  const near = exposed(s, c).length;
+  const n = s.carcasses.length;
+  const K = s.knacker;
+  const chk = checkCallKnacker(s);
+  const left = Math.max(1, Math.ceil(KNACKER.freshHours - hoursDead(s, c)));
+  return (
+    <Sheet
+      title={c.name}
+      sub={kindOf(c as Carcass & Hen)}
+      art={birdArt(c)}
+      small={!!c.young && growthStage(c as Carcass & Hen) < 3}
+      gone
+      tags={<Tag tone={rotten ? 'bad' : 'warn'}>{rotten ? 'Se décompose' : 'À faire enlever'}</Tag>}
+      foot={
+        K ? undefined : (
+          <Btn kind="primary" disabled={!chk.ok} title={chk.reason} onClick={() => game.callKnacker()}>
+            Appeler l’équarrisseur · {euros(knackerPrice(s))}
+          </Btn>
+        )
+      }
+    >
+      <Facts>
+        <Fact label={c.rooster ? 'Mort' : 'Morte'} value={c.cause} />
+        <Fact label="Depuis" value={since(hoursDead(s, c))} />
+        <Fact label="Volailles à proximité" value={int(near)} sub={`à moins de ${KNACKER.reach} m`} />
+        <Fact label="Corps à enlever" value={int(n)} sub="dans toute la ferme" />
+      </Facts>
+      {K ? (
+        <Note tone="good">L’équarrisseur est prévenu : {arrival(s, K)}. Il emporte tous les corps d’un coup.</Note>
+      ) : rotten ? (
+        <Note tone="warn">Le corps répand des bactéries : les volailles qui passent à côté risquent de tomber malades, chaque jour davantage.</Note>
+      ) : (
+        <Note>Aucun danger pendant encore {left} h. Ensuite, le corps répandra des bactéries et les volailles proches risqueront de tomber malades.</Note>
+      )}
+      {!K && (
+        <Lines>
+          <Line label="Déplacement du camion">{euros(KNACKER.travel)}</Line>
+          <Line label={`Corps emportés, ${n} × ${euros(KNACKER.perBird)}`}>{euros(n * KNACKER.perBird)}</Line>
+        </Lines>
+      )}
+      <Switch
+        on={s.settings.autoKnacker}
+        set={(on) => {
+          s.settings.autoKnacker = on;
+          game.changed();
+        }}
+        title="L’appeler automatiquement"
+        text="Il est prévenu dès qu’une volaille meurt, et son passage est payé tout de suite."
+      />
+    </Sheet>
   );
 }
 

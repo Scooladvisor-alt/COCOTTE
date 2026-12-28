@@ -121,6 +121,49 @@ export interface Hen {
   skin?: number;
 }
 
+/** Le corps d'une volaille morte, qui attend l'équarrisseur là où elle est tombée. */
+export interface Carcass extends BirdLook {
+  /** Le numéro et le nom qu'elle portait. */
+  id: number;
+  name: string;
+  x: number;
+  z: number;
+  heading: number;
+  /** Instant de sa mort (temps simulé), et de quoi : « de soif », « de vieillesse »… */
+  t: number;
+  cause: string;
+}
+
+/** L'équarrisseur à pied dans la ferme. */
+export interface KnackerMan {
+  x: number;
+  z: number;
+  heading: number;
+  path: number[];
+  /** Il descend de la cabine, prend sa caisse, va vers un corps, le ramasse, revient, charge, remonte en cabine. */
+  act: 'out' | 'gear' | 'go' | 'pick' | 'back' | 'load' | 'home';
+  /** Depuis combien de temps il fait ce geste (s). */
+  t: number;
+}
+
+/** Le passage de l'équarrisseur, de l'appel au départ de son camion. */
+export interface KnackerVisit {
+  id: number;
+  /** Camion garé devant la ferme (temps simulé). */
+  eta: number;
+  /** Fin prévue du passage : les camions du couvoir se garent après lui. */
+  until: number;
+  /** Le rendu le dit encore en chemin (circulation), et depuis combien de temps on l'attend. */
+  late?: boolean;
+  held?: number;
+  man?: KnackerMan;
+  /** Corps dans sa caisse, et corps emportés depuis son arrivée. */
+  bag: number;
+  got: number;
+  /** Départ du camion, une fois tout chargé. */
+  leave?: number;
+}
+
 /** Qualités héréditaires d'une volaille, de 1 à 5 étoiles. */
 export interface Genes {
   /** Ponte : nombre d'œufs. */
@@ -478,6 +521,7 @@ export type Subject =
   | 'order'
   | 'eggs'
   | 'truck'
+  | 'knacker'
   | 'parcel'
   | 'contract'
   | 'grain'
@@ -501,7 +545,7 @@ export type SeasonId = 'printemps' | 'ete' | 'automne' | 'hiver';
 export type AdReward = 'turbo' | 'money';
 
 export interface NotifyAction {
-  kind: 'deliverOrder' | 'startBoost';
+  kind: 'deliverOrder' | 'startBoost' | 'callKnacker';
   id: number;
   label: string;
 }
@@ -592,6 +636,7 @@ export type ExpenseCat =
   | 'notaire'
   | 'soins'
   | 'litiere'
+  | 'equarrissage'
   | 'penalites'
   | 'agios'
   | 'interets'
@@ -700,6 +745,8 @@ export interface Settings {
   autoGrainThreshold: number;
   autoGrainSack: string;
   autoWater: boolean;
+  /** L'équarrisseur est appelé dès qu'une volaille meurt. */
+  autoKnacker: boolean;
   /** Le commis commande lui-même l'eau et le grain quand les réserves baissent. */
   staffRestock: boolean;
   /** Graphismes allégés pour les petites machines (par défaut : seulement sur les petits téléphones). */
@@ -831,6 +878,11 @@ export interface GameState {
   robots: Robot[];
   /** Lots de poules commandés, livrés en camion au portail. */
   deliveries: Delivery[];
+  /** Volailles mortes qui attendent l'équarrisseur, et son passage en cours. */
+  carcasses: Carcass[];
+  knacker: KnackerVisit | null;
+  /** Jour à partir duquel les très vieilles poules peuvent mourir (partie d'avant l'équarrissage). */
+  elderDay?: number;
   /** Œufs d'or en réserve (ils ne vont pas au stockage : on les vend au collectionneur). */
   goldEggs?: number;
   /** Œufs légendaires en réserve, en attendant qu'on les vende au collectionneur. */

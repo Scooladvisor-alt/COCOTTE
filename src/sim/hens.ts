@@ -38,6 +38,7 @@ import type { BreedId, Building, BuildingType, GameState, Genes, Hen, HenAct } f
 import { beautyValue, frailty, layingGene, shopGenes } from './genetics';
 import { season } from './seasons';
 import { feedLayout } from './feeding';
+import { announceDeaths, besideBodies, die } from './knacker';
 import { goldEggValue, legendaryHenValue, phoenixEggValue } from './realMarkets';
 
 const DAY = TIME.DAY;
@@ -409,12 +410,7 @@ function vitalsTick(s: GameState, dt: number) {
     const goose = isGoose(h.breed);
     notify(s, h.rooster ? `${h.name} est devenu un beau ${goose ? 'jars' : 'coq'}.` : `${h.name} est devenue ${goose ? 'une oie' : 'une poule'} adulte : elle va commencer à pondre !`, 'good', birdOf(h));
   }
-  for (const [h, cause] of dead) {
-    s.hens.splice(s.hens.indexOf(h), 1);
-    s.stats.hensDied++;
-    emit(s, { kind: 'henGone', henId: h.id, reason: 'died' });
-    notify(s, `${h.name} est morte ${cause}. Surveillez l’eau, le grain et la propreté.`, 'bad', birdOf(h));
-  }
+  announceDeaths(s, dead.map(([h, cause]) => die(s, h, cause)));
 }
 
 // --------------------------------------------------------- Mise à jour ----
@@ -1611,6 +1607,13 @@ function resolveOverlaps(s: GameState) {
         }
       }
   }
+  // elles contournent le corps d'une morte, sans jamais marcher dessus
+  if (s.carcasses.length)
+    for (const h of hens) {
+      if (h.act === 'sleep' || h.nursery || fixed(h)) continue;
+      const to = besideBodies(s, h.id, h.x, h.z, 0.4, (x, z) => canStand(s, x, z, 0.08) && !crossesFence(s, h.x, h.z, x, z));
+      if (to) [h.x, h.z] = to;
+    }
 }
 
 // ----------------------------------------------------------- Coqs rivaux ----

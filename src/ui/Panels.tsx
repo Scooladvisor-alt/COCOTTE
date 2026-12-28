@@ -371,7 +371,7 @@ function SettingsPanel() {
           <kbd>Clic</kbd> sélectionner · <kbd>Glisser</kbd> déplacer la vue · <kbd>Molette</kbd> zoom
         </li>
         <li>
-          <kbd>Espace</kbd> pause · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> vitesses · <kbd>R</kbd> ramasser tout · <kbd>B</kbd> boutique · <kbd>V</kbd> vente · <kbd>Échap</kbd> annuler
+          <kbd>Espace</kbd> pause · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> vitesses · <kbd>R</kbd> ramasser tout, ou pivoter le bâtiment sélectionné · <kbd>B</kbd> boutique · <kbd>V</kbd> vente · <kbd>Échap</kbd> annuler
         </li>
       </ul>
     </Page>

@@ -39,7 +39,7 @@ interface Props {
 
 const PAD = { l: 52, r: 14, t: 12, b: 24 };
 
-function niceStep(range: number) {
+export function niceStep(range: number) {
   const raw = range / 4;
   const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
   const n = raw / p;

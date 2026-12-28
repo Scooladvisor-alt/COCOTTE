@@ -1586,10 +1586,122 @@
   font-weight: 600;
   font-size: 19px;
 }
-.page .chart {
+/* le bilan de la période, puis le graphique */
+.page .bk-title {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.page .bk-sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 6px;
+}
+.page .bk-sum > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.page .bk-sum span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+.page .bk-sum b {
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 23px;
+  white-space: nowrap;
+}
+.mc svg {
   display: block;
   width: 100%;
-  height: 180px;
+  border-radius: 8px;
+  touch-action: pan-y;
+  cursor: default;
+}
+.mc svg:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.mc svg text {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #6d7280;
+}
+.mc-grid {
+  stroke: rgba(60, 45, 15, 0.08);
+}
+.mc-zero {
+  stroke: rgba(60, 45, 15, 0.32);
+}
+.mc-day {
+  fill: rgba(60, 45, 15, 0.06);
+}
+.mc-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: baseline;
+  padding: 8px 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text2);
+}
+.mc-read b {
+  min-width: 88px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.mc-read span {
+  white-space: nowrap;
+}
+.mc-read em {
+  font-style: normal;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.mc-read em:not(.pos, .neg) {
+  color: var(--ink);
+}
+.mc-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  align-items: center;
+  margin: 10px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+.mc-name b {
+  margin-right: 4px;
+  color: var(--ink);
+  font-weight: 800;
+}
+.mc-name i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.mc-name i.line {
+  width: 16px;
+  height: 3px;
+  vertical-align: 3px;
+}
+.mc-name i.dash {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed #e5484d;
+  border-radius: 0;
+  vertical-align: 3px;
 }
 /* le guichet des prêts */
 .page .loan-desk {
@@ -1774,8 +1886,78 @@
   white-space: normal;
   line-height: 1.15;
 }
-.page .loan-actions .btn:last-child {
+.page .loan-actions > .block,
+.page .loan-actions > .repay {
   grid-column: 1 / -1;
+}
+/* rembourser une partie du capital */
+.page .repay .lf-presets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.page .repay {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff;
+}
+.page .repay > b {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.rp-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 46px;
+  gap: 10px;
+  align-items: center;
+}
+.page .rp-row .step {
+  width: 46px;
+  height: 46px;
+}
+.rp-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 13px;
+  background: var(--soft);
+  font-family: var(--figure);
+  font-weight: 600;
+  font-size: 24px;
+}
+.rp-field:focus-within {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+.page .rp-field input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.rp-field input::-webkit-inner-spin-button {
+  display: none;
+}
+.page .lf-presets button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.page .rp-after .kv {
+  padding: 3px 0;
+}
+.rp-after s {
+  margin-right: 4px;
+  font-weight: 600;
+  color: var(--text2);
 }
 /* (deux boutons côte à côte : la durée et le prix tiennent sur une ligne) */
 .page .loan-actions .btn svg {
@@ -2339,6 +2521,14 @@
 @container page (max-width: 590px) {
   .pg-figs:has(> :nth-child(4)):not(:has(> :nth-child(5))) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container page (max-width: 520px) {
+  .page .bk-sum {
+    grid-template-columns: 1fr 1fr;
+  }
+  .page .bk-sum > .net {
+    grid-column: 1 / -1;
   }
 }
 @container page (max-width: 640px) {

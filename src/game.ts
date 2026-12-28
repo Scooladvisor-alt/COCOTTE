@@ -1374,6 +1374,8 @@ export class Game {
     );
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      // (Cmd+R, Ctrl+B… appartiennent au navigateur)
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (!this.started || this.choosing) return;
       if ((this.visiting || this.ad) && e.key !== 'Escape') return;
       if (e.key === 'Escape') {
@@ -1391,8 +1393,13 @@ export class Game {
       else if (e.key.toLowerCase() === 'b') this.openPanel('shop');
       else if (e.key.toLowerCase() === 'v') this.openPanel('market');
       else if (e.key.toLowerCase() === 'r') {
+        // R pivote ce qu'on place ou ce qu'on a sélectionné ; sinon, elle ramasse les œufs
+        const id = !this.panel && this.selection?.kind === 'building' ? this.selection.id : -1;
+        const b = getBuilding(this.state, id);
         if (this.placing) this.rotatePlacing();
-        else this.act(() => A.collectAll(this.state), 'pop');
+        else if (b && A.canRotate(b)) {
+          if (!e.repeat) this.act(() => A.rotate(this.state, id), 'build');
+        } else this.act(() => A.collectAll(this.state), 'pop');
       }
       else if (e.key.toLowerCase() === 'n') this.skipNight();
     });

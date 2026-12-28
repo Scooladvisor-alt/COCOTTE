@@ -905,6 +905,23 @@ button.in-batch:hover b {
   font-size: 12px;
   font-weight: 700;
 }
+.in-tools button {
+  position: relative;
+}
+/* la touche qui fait la même chose (là où il y a un clavier) */
+.in-tools kbd {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 15px);
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+}
+@media (hover: none) {
+  .in-tools kbd {
+    display: none;
+  }
+}
 .in-tools button:hover:not(:disabled) {
   background: rgba(60, 45, 15, 0.07);
   color: var(--ink);

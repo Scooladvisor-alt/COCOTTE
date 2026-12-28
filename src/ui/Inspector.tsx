@@ -643,9 +643,9 @@ function Tools({ b }: { b: Building }) {
           <Icon name="move" size={18} /> Déplacer
         </button>
       )}
-      {def.movable && !clear && (
-        <button onClick={() => game.act(() => A.rotate(s, b.id), 'build')} title="Pivoter d’un quart de tour (4 appuis : un tour complet)">
-          <Icon name="rotate" size={18} /> Pivoter
+      {A.canRotate(b) && (
+        <button onClick={() => game.act(() => A.rotate(s, b.id), 'build')} title="Pivoter d’un quart de tour (touche R ; 4 appuis : un tour complet)">
+          <Icon name="rotate" size={18} /> Pivoter <kbd>R</kbd>
         </button>
       )}
       {!def.unique && (

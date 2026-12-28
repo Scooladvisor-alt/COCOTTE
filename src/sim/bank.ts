@@ -3,8 +3,8 @@
 // Le taux annuel suit le vrai Euribor 1 an (publié chaque mois par la BCE), majoré selon la durée
 // et la situation de la ferme ; il est fixé à la signature. Coût du crédit = capital × taux × durée / 28 jours.
 // Même sans le sou (compte à −5 000 €), 50 € sont toujours prêtables ; le plafond grandit avec les
-// ventes et la valeur de la ferme. Remboursement anticipé possible, sans frais : seul le capital
-// restant est dû.
+// ventes et la valeur de la ferme. Remboursement anticipé possible, sans frais, en tout ou en partie et
+// autant de fois qu'on veut : le capital rendu ne coûte plus rien, les échéances suivantes diminuent.
 import { currentDay, emit, newId, notify } from './core';
 import { earn, farmLevel, fmtMoney, spend, today, withBookingDay } from './economy';
 import { henValue } from './hens';
@@ -20,6 +20,8 @@ export const BANK = {
   durations: [7, 14, 28] as const,
   /** Prêts en cours au maximum. */
   maxLoans: 5,
+  /** Remboursement anticipé minimum (centimes), sauf pour solder un reste plus petit. */
+  minRepay: 100,
   /** Taux annuel minimum, même quand l'Euribor est très bas (ou négatif). */
   minRate: 0.005,
   /** Majoration selon la durée. */
@@ -98,6 +100,37 @@ export function takeLoan(s: GameState, amount: number, days: Duration): ActionRe
   return { ok: true };
 }
 
+/** Échéance qui solde ce qui reste dû sur les nuits restantes. */
+const dailyOf = (loan: Loan, capital: number, interest: number) => Math.ceil((capital + interest) / Math.max(1, loan.days - loan.paid));
+
+/**
+ * Ce que donne un remboursement anticipé de `amount` centimes de capital : les intérêts à venir baissent
+ * dans la même proportion, la durée ne change pas, l'échéance de chaque nuit diminue.
+ */
+export function quoteRepay(loan: Loan, amount: number) {
+  const pay = Math.max(0, Math.min(loan.capitalLeft, Math.round(amount)));
+  const capitalLeft = loan.capitalLeft - pay;
+  const interestLeft = loan.capitalLeft ? Math.round((loan.interestLeft * capitalLeft) / loan.capitalLeft) : 0;
+  return { pay, capitalLeft, interestLeft, saved: loan.interestLeft - interestLeft, daily: capitalLeft ? Math.min(loan.daily, dailyOf(loan, capitalLeft, interestLeft)) : 0 };
+}
+
+/** Rembourse une partie du capital d'un prêt (tout, si `amount` atteint le capital restant). */
+export function repayPart(s: GameState, id: number, amount: number): ActionResult {
+  const loan = s.loans.find((l) => l.id === id);
+  if (!loan) return { ok: false, reason: 'Prêt introuvable' };
+  if (!Number.isFinite(amount)) return { ok: false, reason: 'Montant invalide' };
+  if (amount >= loan.capitalLeft) return repayLoan(s, id);
+  const q = quoteRepay(loan, amount);
+  if (q.pay < BANK.minRepay) return { ok: false, reason: `Minimum ${fmtMoney(BANK.minRepay)}` };
+  if (!spend(s, q.pay, 'capital', `Remboursement partiel du prêt de ${fmtMoney(loan.principal)}`)) return { ok: false, reason: `Il faut ${fmtMoney(q.pay)} sur le compte` };
+  loan.capitalLeft = q.capitalLeft;
+  loan.interestLeft = q.interestLeft;
+  loan.daily = q.daily;
+  today(s).debtEnd = totalDebt(s);
+  notify(s, `${fmtMoney(q.pay)} remboursés, ${fmtMoney(q.saved)} d’intérêts économisés. Il reste ${fmtMoney(q.capitalLeft)} de capital, soit ${fmtMoney(q.daily)} par nuit.`, 'good', 'bank');
+  return { ok: true };
+}
+
 /** Rembourse un prêt par anticipation : seul le capital restant est dû (intérêts restants annulés). */
 export function repayLoan(s: GameState, id: number): ActionResult {
   const loan = s.loans.find((l) => l.id === id);
@@ -130,8 +163,7 @@ export function pauseLoan(s: GameState, id: number, days: number): ActionResult 
   loan.interestLeft += extra;
   loan.pausedUntil = currentDay(s) + days - 1;
   loan.paused = true;
-  const left = Math.max(1, loan.days - loan.paid);
-  loan.daily = Math.ceil((loan.capitalLeft + loan.interestLeft) / left);
+  loan.daily = dailyOf(loan, loan.capitalLeft, loan.interestLeft);
   notify(s, `Échéances suspendues ${days} jours (jusqu’au jour ${loan.pausedUntil}). Intérêts en plus : ${fmtMoney(extra)} ; nouvelle échéance ensuite : ${fmtMoney(loan.daily)}.`, 'info', 'bank');
   return { ok: true };
 }
@@ -142,7 +174,7 @@ export function payLoans(s: GameState, day: number) {
     for (const loan of [...s.loans]) {
       if ((loan.pausedUntil ?? 0) >= day) continue; // échéances suspendues
       const last = loan.paid === loan.days - 1;
-      const capital = last ? loan.capitalLeft : Math.min(loan.capitalLeft, Math.round(loan.principal / loan.days));
+      const capital = last ? loan.capitalLeft : Math.min(loan.capitalLeft, Math.round(loan.capitalLeft / (loan.days - loan.paid)));
       const interest = last ? loan.interestLeft : Math.min(loan.interestLeft, Math.max(0, loan.daily - capital));
       spend(s, capital, 'capital', `Échéance du prêt (${loan.paid + 1}/${loan.days})`, true);
       spend(s, interest, 'interets', `Intérêts du prêt (${loan.paid + 1}/${loan.days})`, true);

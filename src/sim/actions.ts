@@ -756,6 +756,9 @@ export function move(s: GameState, id: number, x: number, z: number, rot?: numbe
   return OK;
 }
 
+/** Se tourne-t-il ? (tout ce qui se déplace, sauf les plantes) */
+export const canRotate = (b: { type: BuildingType }) => BUILDINGS[b.type].movable && !clearingCost(b);
+
 /**
  * Fait pivoter un bâtiment d'un quart de tour (façade au sud → à l'est → au nord → à l'ouest →
  * au sud), autour de son centre ; s'il ne tient pas tel quel, il est décalé de quelques cases au

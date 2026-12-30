@@ -9,10 +9,12 @@ export const INCOME_LABELS: Record<IncomeCat, string> = {
   cooperative: 'Coopérative',
   commandes: 'Commandes',
   contrats: 'Contrats',
-  primes: 'Primes de mission',
+  primes: 'Primes de mission et de bataille',
   reventes: 'Reventes',
   animalerie: 'Vente de poules et revendeurs',
   emprunt: 'Prêts reçus',
+  placement: 'Placements récupérés',
+  gains: 'Gains et dividendes de placement',
 };
 export const EXPENSE_LABELS: Record<ExpenseCat, string> = {
   grain: 'Grain',
@@ -27,19 +29,23 @@ export const EXPENSE_LABELS: Record<ExpenseCat, string> = {
   soins: 'Vétérinaire',
   litiere: 'Litière',
   equarrissage: 'Équarrissage',
+  arsenal: 'Arsenal de bataille',
+  placement: 'Argent placé',
+  pertes: 'Pertes de placement',
+  courtage: 'Frais de courtage',
   penalites: 'Pénalités',
   agios: 'Agios',
   interets: 'Intérêts d’emprunt',
   capital: 'Remboursement du capital',
 };
 /** Charges de fonctionnement (vs investissements). */
-export const OPERATING: ExpenseCat[] = ['grain', 'eau', 'entretien', 'foncier', 'salaires', 'soins', 'litiere', 'equarrissage', 'penalites', 'agios', 'interets'];
+export const OPERATING: ExpenseCat[] = ['grain', 'eau', 'entretien', 'foncier', 'salaires', 'soins', 'litiere', 'equarrissage', 'pertes', 'courtage', 'penalites', 'agios', 'interets'];
 /**
- * Mouvements de financement (argent emprunté, capital remboursé) : ils passent par le compte
+ * Mouvements de financement (argent emprunté, capital remboursé, argent placé puis récupéré) : ils passent par le compte
  * mais ne sont ni des revenus ni des dépenses de la ferme (les intérêts, eux, sont une charge).
  */
-export const FINANCING_IN: IncomeCat[] = ['emprunt'];
-export const FINANCING_OUT: ExpenseCat[] = ['capital'];
+export const FINANCING_IN: IncomeCat[] = ['emprunt', 'placement'];
+export const FINANCING_OUT: ExpenseCat[] = ['capital', 'placement'];
 
 // Pendant la clôture d'une journée, les écritures sont imputées au jour clôturé.
 let bookingDay: number | null = null;

@@ -19,6 +19,7 @@ import {
   eggPairThumb,
   eggPortrait,
   flagThumb,
+  investThumb,
   knackerThumb,
   ledgerThumb,
   lookOf,
@@ -33,6 +34,7 @@ import {
   waverPortrait,
 } from '../render/pageThumbs';
 import { buildingThumb, dogThumb, parcelThumb, robotThumb, sackThumb, waterThumb, workerThumb } from '../render/thumbs';
+import { clashThumb } from '../render/warThumbs';
 import { Btn, Icon, useGame } from './common';
 import { Land, Pic, airy, skyOf } from './Page';
 import { glue, readNotice } from './notice';
@@ -56,6 +58,7 @@ const THINGS: Record<Extract<Subject, string>, Picture> = {
   money: { id: 'nt:money', of: coinsThumb },
   loan: { id: 'nt:loan', of: notesThumb },
   bank: { id: 'nt:bank', of: piggyThumb },
+  invest: { id: 'nt:invest', of: investThumb },
   ledger: { id: 'nt:ledger', of: ledgerThumb },
   robot: { id: 'nt:robot', of: () => robotThumb(true) },
   dog: { id: 'nt:dog', of: () => dogThumb(true) },
@@ -66,6 +69,7 @@ const THINGS: Record<Extract<Subject, string>, Picture> = {
   boar: { id: 'nt:boar', of: boarPortrait },
   deer: { id: 'nt:deer', of: deerPortrait },
   greet: { id: 'nt:greet', of: waverPortrait },
+  war: { id: 'nt:war', of: clashThumb },
 };
 
 /** La photo d'un sujet ; sans sujet, un panneau planté dans le pré. */

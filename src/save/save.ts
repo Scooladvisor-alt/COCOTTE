@@ -15,6 +15,8 @@ import { GATE_IN, parkWave, syncWaveLeave, truckStopX } from '../sim/deliveries'
 import { autoEnclose } from '../sim/fences';
 import { refitCoops, refitSmaller, refitStorage } from '../sim/buildings';
 import { decodeGenes } from '../sim/genetics';
+import { readInvest } from '../sim/invest';
+import { readWarRecord } from '../sim/warfare';
 
 export const SAVE_KEY = 'cocotte-co.save';
 export const BACKUP_KEY = 'cocotte-co.save.backup';
@@ -808,10 +810,13 @@ export function sanitize(input: unknown): GameState | null {
     labels: bool(set.labels, false),
     predators: bool(set.predators, true),
     predatorSlowdown: bool(set.predatorSlowdown, true),
+    warCalls: bool(set.warCalls, true),
   };
   s.lastPredatorT = num(raw.lastPredatorT, 0, 0, s.clock.t);
   if (typeof raw.lastAdAt === 'number') s.lastAdAt = num(raw.lastAdAt, 0, 0, 1e15);
   if (typeof raw.wolfDay === 'number') s.wolfDay = int(raw.wolfDay, 0, 0, 1e7);
+  s.war = readWarRecord(raw.war);
+  s.invest = readInvest(raw.invest, s.seed, Math.floor(s.clock.t / HOUR));
   s.savedAt = num(raw.savedAt, Date.now());
   s.unlockedSeen = arr(raw.unlockedSeen).filter((x): x is string => typeof x === 'string');
 

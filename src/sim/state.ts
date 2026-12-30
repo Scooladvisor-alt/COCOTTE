@@ -3,6 +3,7 @@ import { eggRefNow } from './realMarkets';
 import { BUILDINGS, STAND_POS } from '../config/buildings';
 import type { Building, BuildingType, EggType, GameState } from './types';
 import { autoEnclose } from './fences';
+import { newInvest } from './invest';
 
 export function makeBuilding(id: number, type: BuildingType, x: number, z: number, t = 0): Building {
   const lvl = BUILDINGS[type].levels[0];
@@ -139,7 +140,10 @@ export function createNewGame(seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0)
       labels: false,
       predators: true,
       predatorSlowdown: true,
+      warCalls: true,
     },
+    invest: newInvest(seed, Math.floor(t0 / HOUR)),
+    war: { up: {}, trophies: 0, won: 0, lost: 0, streak: 0, day: '', paid: 0, log: [] },
     savedAt: Date.now(),
     unlockedSeen: [],
   };

@@ -11,6 +11,7 @@ import { LevelUpModal, NightFall, OfflineModal, PlacementBar, TitleScreen, Tutor
 import { PanelHost } from './Panels';
 import { ShowResultModal } from './Show';
 import { PlacePicker } from './PlacePicker';
+import { WarHud, WarWaiting } from './War';
 import { CloudVeil, VisitBar, VisitStats } from './Online';
 
 function Hud() {
@@ -18,6 +19,11 @@ function Hud() {
   // (on choisit où poser la ferme : la Terre prend tout l'écran)
   if (game.choosing) return null;
   if (!game.started) return <TitleScreen />;
+  // champ de bataille : le terrain, et de quoi donner ses ordres
+  if (game.war.active)
+    return (
+      <WarHud />
+    );
   // visite d'une autre ferme : on regarde, on zoome, on se déplace, rien d'autre
   if (game.visiting)
     return (
@@ -40,6 +46,7 @@ function Hud() {
       <PlacementBar />
       <Tutorial />
       <PanelHost />
+      <WarWaiting />
       <GreetingsCard />
       <Notices />
       <AdPrompt />

@@ -8,19 +8,22 @@ import { EXPENSE_LABELS, FINANCING_IN, FINANCING_OUT, INCOME_LABELS, OPERATING, 
 import { realMarkets } from '../sim/realMarkets';
 import { dailyCharges } from '../sim/simulation';
 import type { ExpenseCat, IncomeCat, Loan } from '../sim/types';
-import { bankScene, coinsThumb, ledgerThumb, notesThumb } from '../render/pageThumbs';
+import { bankScene, coinsThumb, investThumb, ledgerThumb, notesThumb } from '../render/pageThumbs';
 import { Bar, Btn, Chip, Icon, NumField, Stat, useGame } from './common';
+import { InvestDesk, InvestFigs } from './Invest';
 import { MoneyChart } from './MoneyChart';
 import { Fig, Figs, Page, Slider, airy, euros, int } from './Page';
 
 const pct = (r: number) => `${(r * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
 
+type Tab = 'accounts' | 'loan' | 'invest';
+
 export function BankPanel() {
   const game = useGame();
   const s = game.state;
   // l'onglet vit dans game.panelTab : le lien « empruntez » des comptes peut y basculer
-  const tab = game.panelTab === 'loan' ? 'loan' : 'accounts';
-  const setTab = (t: 'accounts' | 'loan') => {
+  const tab: Tab = game.panelTab === 'loan' || game.panelTab === 'invest' ? game.panelTab : 'accounts';
+  const setTab = (t: Tab) => {
     game.panelTab = t;
     game.changed();
   };
@@ -32,22 +35,23 @@ export function BankPanel() {
     <Page
       id="finance"
       title="Banque"
-      sub={tab === 'loan' ? 'Des prêts de 7, 14 ou 28 jours, versés tout de suite' : 'Revenus, dépenses et journal de la ferme'}
+      sub={tab === 'loan' ? 'Des prêts de 7, 14 ou 28 jours, versés tout de suite' : tab === 'invest' ? 'Des parts de Cocotte, dont le cours monte et descend' : 'Revenus, dépenses et journal de la ferme'}
       art={{ id: 'bank', of: bankScene }}
       tabs={[
         { id: 'accounts', label: 'Mes comptes', pic: ledgerThumb },
         { id: 'loan', label: 'Emprunter', pic: notesThumb, count: s.loans.length },
+        { id: 'invest', label: 'Investir', pic: investThumb },
       ]}
       tab={tab}
-      onTab={(id) => setTab(id as 'accounts' | 'loan')}
+      onTab={(id) => setTab(id as Tab)}
     >
-      <Figs>
+      {tab === 'invest' ? <InvestFigs /> : <Figs>
         <Fig pic={{ id: 'coins', of: coinsThumb }} label="Solde du compte" value={euros(s.money)} sub={s.money < 0 ? 'À découvert : agios chaque nuit' : 'Disponible'} tone={s.money < 0 ? 'neg' : ''} />
         <Fig icon="chart" label="Aujourd’hui" value={airy(fmtSigned(result))} sub="résultat du jour" tone={result >= 0 ? 'pos' : 'neg'} />
         <Fig pic={{ id: 'notes', of: notesThumb }} label="Dette" value={euros(debt)} sub={s.loans.length ? `${s.loans.length} prêt${s.loans.length > 1 ? 's' : ''} en cours` : 'aucun prêt'} tone={debt ? 'neg' : ''} />
         <Fig icon="moon" label="Cette nuit" value={`−${euros(dailyCharges(s).total)}`} sub={due ? `dont ${fmtMoney(due)} d’échéances` : 'charges de la ferme'} />
-      </Figs>
-      {tab === 'accounts' ? <Accounts /> : <LoanDesk />}
+      </Figs>}
+      {tab === 'accounts' ? <Accounts /> : tab === 'loan' ? <LoanDesk /> : <InvestDesk />}
     </Page>
   );
 }
@@ -74,6 +78,8 @@ function Accounts() {
   const invested = farmExp.some(([k]) => !OPERATING.includes(k as ExpenseCat));
   const borrowed = b.income.emprunt ?? 0;
   const repaid = b.expense.capital ?? 0;
+  const placed = b.expense.placement ?? 0;
+  const back = b.income.placement ?? 0;
   const net = b.gained - b.spent;
   const older = b.olderIncome > 0 || b.olderExpense > 0;
   const when = period === 'all' ? 'depuis toujours' : period === 'month' ? '30 derniers jours' : '14 derniers jours';
@@ -170,6 +176,23 @@ function Accounts() {
           </div>
         </section>
       </div>
+
+      {(placed > 0 || back > 0) && (
+        <section class="bk-card fin">
+          <h5>
+            Placements <small>{when}</small>
+          </h5>
+          <div class="kv">
+            <span>Argent placé</span>
+            <b>{fmtMoney(placed)}</b>
+          </div>
+          <div class="kv">
+            <span>Placements récupérés</span>
+            <b>{fmtMoney(back)}</b>
+          </div>
+          <small class="muted">Placer n’est pas dépenser : cet argent est toujours à vous. Seuls les gains, les pertes et les frais entrent dans le résultat de la ferme.</small>
+        </section>
+      )}
 
       {(borrowed > 0 || repaid > 0) && (
         <section class="bk-card fin">

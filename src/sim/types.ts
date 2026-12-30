@@ -529,6 +529,7 @@ export type Subject =
   | 'money'
   | 'loan'
   | 'bank'
+  | 'invest'
   | 'ledger'
   | 'robot'
   | 'dog'
@@ -538,14 +539,15 @@ export type Subject =
   | 'boost'
   | 'boar'
   | 'deer'
-  | 'greet';
+  | 'greet'
+  | 'war';
 export type SeasonId = 'printemps' | 'ete' | 'automne' | 'hiver';
 
 /** Ce que rapporte une publicité regardée jusqu'au bout. */
 export type AdReward = 'turbo' | 'money';
 
 export interface NotifyAction {
-  kind: 'deliverOrder' | 'startBoost' | 'callKnacker';
+  kind: 'deliverOrder' | 'startBoost' | 'callKnacker' | 'joinWar';
   id: number;
   label: string;
 }
@@ -623,7 +625,7 @@ export interface Contract {
   lastDay?: number;
 }
 
-export type IncomeCat = 'etal' | 'cooperative' | 'commandes' | 'contrats' | 'primes' | 'reventes' | 'animalerie' | 'emprunt';
+export type IncomeCat = 'etal' | 'cooperative' | 'commandes' | 'contrats' | 'primes' | 'reventes' | 'animalerie' | 'emprunt' | 'placement' | 'gains';
 export type ExpenseCat =
   | 'grain'
   | 'eau'
@@ -637,6 +639,10 @@ export type ExpenseCat =
   | 'soins'
   | 'litiere'
   | 'equarrissage'
+  | 'arsenal'
+  | 'placement'
+  | 'pertes'
+  | 'courtage'
   | 'penalites'
   | 'agios'
   | 'interets'
@@ -655,6 +661,44 @@ export interface DayFinance {
   /** Taux de ponte moyen des pondeuses, relevé chaque heure (somme et nombre de relevés). */
   laySum?: number;
   layN?: number;
+}
+
+/** Une actualité du cours de la Cocotte : son heure absolue de jeu et son effet (0.05 : +5 %). */
+export interface InvestNews {
+  id: string;
+  h: number;
+  move: number;
+}
+/** Le cours de la Cocotte et les parts du joueur (voir sim/invest.ts). Sommes en centimes. */
+export interface Invest {
+  price: number;
+  rng: number;
+  /** Nervosité du marché après une grosse nouvelle. */
+  heat: number;
+  /** Heures de redressement qui restent après un krach. */
+  heal: number;
+  /** Heures avant qu'une rumeur se dénoue. */
+  rumour: number;
+  /** Prix du grain et des œufs au dernier relevé. */
+  grain: number;
+  eggs: number;
+  /** Ce qui a fait bouger le cours depuis minuit. */
+  why: { news: number; eggs: number; grain: number; crowd: number };
+  hours: number[];
+  /** Clôtures de minuit ; la dernière est celle d'hier. */
+  days: number[];
+  news: InvestNews[];
+  shares: number;
+  /** Prix payé pour les parts encore possédées, hors frais. */
+  cost: number;
+  /** Somme placée chaque nuit (0 : arrêté), et si le dernier achat n'a pas pu se faire. */
+  auto: number;
+  skipped: boolean;
+  /** Gains encaissés (ventes et dividendes), et frais payés depuis le début. */
+  won: number;
+  fees: number;
+  /** Jours des derniers achats et ventes. */
+  trades: number[];
 }
 
 /** Prêt bancaire : versé tout de suite, remboursé par échéances quotidiennes fixes (à minuit). */
@@ -758,6 +802,8 @@ export interface Settings {
   labels: boolean;
   /** Renards et buses attaquent de temps en temps. */
   predators: boolean;
+  /** Être prévenu quand un joueur lance un défi à Cocotte War. */
+  warCalls: boolean;
   /** Repasser en vitesse normale quand un prédateur surgit. */
   predatorSlowdown: boolean;
 }
@@ -770,6 +816,22 @@ export interface FarmPlace {
   name: string;
   /** « Eure, Normandie », ou « Japon ». */
   area: string;
+}
+
+/** Ce que la ferme garde de ses batailles (voir sim/warfare.ts). */
+export interface WarRecord {
+  /** Niveau de chaque préparatif de l'arsenal. */
+  up: Record<string, number>;
+  trophies: number;
+  won: number;
+  lost: number;
+  /** Victoires d'affilée contre d'autres joueurs. */
+  streak: number;
+  /** Primes déjà touchées aujourd'hui (jour réel). */
+  day: string;
+  paid: number;
+  /** Les derniers combats, le plus récent d'abord. */
+  log: Array<{ foe: string; won: boolean; bot: boolean; at: number }>;
 }
 
 export interface GameState {
@@ -909,6 +971,10 @@ export interface GameState {
   /** Temps ×3 gagné en regardant une publicité : ce qu'il en reste, et s'il est en marche. */
   turbo: { left: number; on: boolean };
   settings: Settings;
+  /** Cocotte War : l'arsenal, les trophées et le palmarès de la ferme. */
+  war: WarRecord;
+  /** Le cours de la Cocotte et les parts du joueur. */
+  invest: Invest;
   /** Horodatage réel de la dernière sauvegarde (ms). */
   savedAt: number;
   unlockedSeen: string[];

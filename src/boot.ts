@@ -5,6 +5,7 @@ import './ui/pages.css';
 import './ui/shop.css';
 import './ui/notices.css';
 import './ui/dock.css';
+import './ui/war.css';
 import { h, render } from 'preact';
 import { Game } from './game';
 import { deserialize, keepPrevious, loadGame, saveGame } from './save/save';

@@ -1,0 +1,258 @@
+/* Investir : le cours de la Cocotte, l'achat et la vente, et ce qu'il faut en retenir. */
+.page .bk-title h5 small.pos,
+.page .bk-title h5 small.neg {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.iv-chart .mc-read {
+  min-height: 46px;
+  align-content: flex-start;
+}
+.iv-chart .iv-said {
+  flex-basis: 100%;
+  min-height: 19px;
+  color: var(--ink);
+  white-space: normal;
+}
+.iv-at {
+  stroke: rgba(31, 36, 48, 0.28);
+}
+.iv-mine {
+  stroke: #1f2430;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+.iv-dash {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px dashed #1f2430;
+  vertical-align: 4px;
+}
+.page .mc-name i.iv-ring {
+  border: 2px solid #1f2430;
+  border-radius: 50%;
+}
+.iv-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px 30px;
+}
+.page .iv-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.page .iv-mode button {
+  min-height: 42px;
+  font-size: 15px;
+}
+.page .iv-mode button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.page .iv-trade .rp-field {
+  background: #fff;
+}
+.page .iv-trade .lf-presets {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.iv-auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(60, 45, 15, 0.12);
+}
+.page .iv-auto .toggle {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.page .iv-auto .rp-field {
+  width: 172px;
+  padding: 0 12px;
+  font-size: 18px;
+}
+.page .iv-auto .rp-field input {
+  height: 38px;
+}
+.iv-auto .rp-field span {
+  font-family: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.iv-auto small {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text2);
+}
+.page .iv-why h5 {
+  margin: 0 0 8px;
+}
+.iv-rows {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 20px;
+}
+.iv-rows > div {
+  display: grid;
+  grid-template-columns: 148px minmax(40px, 1fr) 62px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.iv-rows b {
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* la barre part du milieu : à droite ce qui fait monter, à gauche ce qui fait baisser */
+.iv-bar {
+  position: relative;
+  height: 12px;
+}
+.iv-bar::before {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px 50%;
+  width: 1px;
+  background: rgba(60, 45, 15, 0.3);
+}
+.iv-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.iv-bar .up {
+  left: 50%;
+  border-radius: 0 4px 4px 0;
+  background: #2f9e62;
+}
+.iv-bar .down {
+  right: 50%;
+  border-radius: 4px 0 0 4px;
+  background: #e0632f;
+}
+.iv-news {
+  display: grid;
+  gap: 13px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-news li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14.5px;
+}
+.iv-news b {
+  font-weight: 800;
+}
+.iv-news em {
+  flex: none;
+  font-style: normal;
+  font-weight: 800;
+}
+.iv-news p {
+  margin: 1px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+.iv-news small {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text2);
+}
+.iv-learn {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+}
+.page .iv-learn h5 {
+  margin: 4px 0 0;
+}
+.iv-now {
+  padding: 16px 20px 18px;
+  border-radius: 20px;
+  background: #fff3cf;
+}
+.iv-now small {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #7d5a10;
+}
+.iv-now b {
+  display: block;
+  font-family: var(--figure);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.iv-now p {
+  max-width: 72ch;
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.iv-learn ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 0 30px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-learn li {
+  border-bottom: 1px solid var(--line);
+}
+.iv-learn li button {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 28px 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.iv-learn li button::after {
+  content: '+';
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 20px;
+  color: var(--blue);
+}
+.iv-learn li.open button::after {
+  content: '−';
+}
+.iv-learn li p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+@container page (max-width: 700px) {
+  .iv-cols,
+  .iv-learn ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

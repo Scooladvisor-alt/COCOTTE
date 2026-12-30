@@ -132,25 +132,25 @@ interface BState extends BuildingView {
 
 const ELEV = THREE.MathUtils.degToRad(40);
 const AZIM = THREE.MathUtils.degToRad(45);
-const CAM_DIR = new THREE.Vector3(Math.sin(AZIM) * Math.cos(ELEV), Math.sin(ELEV), Math.cos(AZIM) * Math.cos(ELEV));
+export const CAM_DIR = new THREE.Vector3(Math.sin(AZIM) * Math.cos(ELEV), Math.sin(ELEV), Math.cos(AZIM) * Math.cos(ELEV));
 
-const GRASS_TOP = 0.1;
+export const GRASS_TOP = 0.1;
 /** Au-delà de tant d'oiseaux à l'écran, on passe au modèle suivant ; d'un seul tenant vus de très haut. */
 const HEN_FULL_MAX = 240;
 const HEN_MID_MAX = 1400;
 const HEN_FAR_ZOOM = 0.42;
 const WHITE = new THREE.Color(1, 1, 1);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x18240f, transparent: true, opacity: 0.26, depthWrite: false });
-const colLush = new THREE.Color(0x5d9f3a);
-const colDry = new THREE.Color(0xa7ae5f);
-const colDirt = new THREE.Color(0xc8ab7a);
+export const colLush = new THREE.Color(0x5d9f3a);
+export const colDry = new THREE.Color(0xa7ae5f);
+export const colDirt = new THREE.Color(0xc8ab7a);
 // prairie sauvage des parcelles à vendre : un pré naturel, un ton plus doux que l'herbe de la ferme
-const colWild = new THREE.Color(0x8fbd5c);
+export const colWild = new THREE.Color(0x8fbd5c);
 /** Brins d'herbe broutés : ils jaunissent. */
 const DRY_BLADE = new THREE.Color(0xd8c46a);
 const HOVER = new THREE.Color(0xbfd1ff);
 const tuftC = new THREE.Color();
-const colWild2 = new THREE.Color(0x88b656);
+export const colWild2 = new THREE.Color(0x88b656);
 /** Teinte de la nature selon la saison : printemps (rien), été (herbe jaunie), automne (dorée), hiver (givre). */
 const SEASON_LOOK = [
   { tint: new THREE.Color(0x9fcd62), amt: 0, flowers: 1.6, tufts: 1 },
@@ -159,7 +159,7 @@ const SEASON_LOOK = [
   { tint: new THREE.Color(0xc9d3c6), amt: 0.22, flowers: 0, tufts: 0.7 },
 ];
 // sol de la campagne : un pré (et non plus un fond crème), pour que le paysage n’ait pas de bord
-const GROUND_BASE = new THREE.Color(0x93bf5f);
+export const GROUND_BASE = new THREE.Color(0x93bf5f);
 /** Neige au sol : blanc à peine bleuté. */
 const SNOW = new THREE.Color(0xf7f9fc);
 const seasonTint = new THREE.Color();
@@ -210,7 +210,7 @@ const GOOSE_DOORS: Record<number, { door: number; sill: number; foot: number }> 
  * Décalage du coin du modèle pivoté de rot quarts de tour (rotation autour de son coin
  * nord-ouest) pour qu'il retombe sur son emprise au sol.
  */
-function turnOffset(type: BuildingType, level: number, rot: number): [number, number] {
+export function turnOffset(type: BuildingType, level: number, rot: number): [number, number] {
   const { w, d } = sizeOf(type, level);
   const q = ((rot % 4) + 4) % 4;
   return q === 1 ? [0, w] : q === 2 ? [w, d] : q === 3 ? [d, 0] : [0, 0];
@@ -269,7 +269,7 @@ function hash(i: number) {
  * Finesse de l'image : sur un téléphone (petit écran très dense), deux pixels par point, sans quoi tout
  * paraît flou ; sur un grand écran, 1,5 suffit et ménage la carte graphique.
  */
-function fullRatio() {
+export function fullRatio() {
   const dpr = window.devicePixelRatio || 1;
   const small = Math.min(window.screen.width, window.screen.height) < 600;
   return Math.min(dpr, small ? 2 : 1.5);
@@ -1019,6 +1019,12 @@ export class FarmRenderer {
     this.droppings.reset();
     this.fenceVersion = -1;
     this.layoutKey = '';
+  }
+
+  /** On revient d'ailleurs (d'une bataille) : l'herbe et la saison se remettent à jour tout de suite. */
+  wake() {
+    this.grassTimer = 999;
+    this.resize();
   }
 
   focusOn(x: number, z: number) {

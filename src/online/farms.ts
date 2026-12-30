@@ -18,6 +18,9 @@ export const SECRET_MIN = 4;
 /** Le code d'une nouvelle ferme : 4 chiffres (les fermes plus anciennes gardent leur code). */
 export const PIN_RE = /^\d{4}$/;
 
+/** L'adresse des canaux en direct (Cocotte War) : rien n'y est enregistré, les messages ne font que passer. */
+export const liveUrl = () => `${URL.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(KEY)}&vsn=1.0.0`;
+
 const ID_KEY = 'cocotte.online';
 
 export interface Identity {

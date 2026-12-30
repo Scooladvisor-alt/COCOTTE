@@ -19,6 +19,7 @@ import { HenListPanel } from './HenList';
 import { TeamPanel } from './Team';
 import { OnlineSettings, RankingPanel } from './Online';
 import { CrestPicker } from './FarmLogo';
+import { WarCard, WarPanel } from './War';
 import { Page, Slider, euros, int } from './Page';
 import { placeText } from '../online/lands';
 import { identity, pushFarm } from '../online/farms';
@@ -40,6 +41,7 @@ export function PanelHost() {
       {p === 'hens' && <HenListPanel />}
       {p === 'team' && <TeamPanel />}
       {p === 'ranking' && <RankingPanel />}
+      {p === 'war' && <WarPanel />}
     </div>
   );
 }
@@ -214,6 +216,7 @@ function SettingsPanel() {
   const volume = Math.round(s.settings.musicVolume * 100);
   return (
     <Page id="settings" title="Réglages" sub={identity() ? `${s.farmName}, au classement en ligne` : s.farmName} art={{ id: 'gears', of: gearsThumb }}>
+      <WarCard />
       <h5>Ma ferme</h5>
       <div class="auto-row">
         <span>Nom</span>

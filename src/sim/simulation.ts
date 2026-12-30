@@ -26,6 +26,7 @@ import { petSellerWage, petShopHourly, updateBirdLoad, updatePetCustomers } from
 import { boostTime } from './boost';
 import { autoDeliverEggs, autoWholesale, checkOrdersReady, deliverContracts, marketNewDay, updateCustomers } from './market';
 import { checkMissions } from './progression';
+import { investDay, investHour } from './invest';
 import { dailyWages, hasRole, onDuty, resetWorkersDay, separateBodies, updateWorkers, workerSkillsHourly } from './workers';
 import { ROLES, STAFF } from '../config/staff';
 import { buildingsOf, lvl, storage, storageFree, totalUpkeep } from './queries';
@@ -75,6 +76,7 @@ export function closeDay(s: GameState, day: number) {
     for (const w of s.workers) spend(s, ROLES[w.role].wage, 'salaires', `Salaire de ${w.name}`, true);
     if (petSellerWage(s)) spend(s, petSellerWage(s), 'salaires', 'Salaire du vendeur de poules', true);
     if (s.money < 0) spend(s, Math.max(1, Math.round(-s.money * COSTS.overdraftRate)), 'agios', 'Agios (découvert)', true);
+    investDay(s, day, c.total);
     today(s).cashEnd = s.money;
   });
 
@@ -158,6 +160,7 @@ function hourly(s: GameState) {
   showHourly(s);
   petShopHourly(s);
   workerSkillsHourly(s);
+  investHour(s);
   knackerHourly(s, (...a) => warnOnce(s, ...a));
 
   // Alertes de gestion

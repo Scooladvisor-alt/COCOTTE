@@ -28,6 +28,7 @@ import { isTreasure } from './sim/eggs';
 import { callKnacker, isRotten } from './sim/knacker';
 import { REWARDED_ADS, loadAds, requestAd, tellAdSound, watchConsent, type AdRequest } from './ads';
 import { startMarketWatch } from './markets';
+import { WarControl } from './war/control';
 import { henOfNotice } from './ui/notice';
 import type { BootIntent } from './bootTypes';
 import { advance, advanceRealtime, beginNight, type NightRun, type OfflineSummary } from './sim/simulation';
@@ -44,7 +45,7 @@ export type Selection =
   | { kind: 'petbird'; id: number }
   | { kind: 'petplot' }
   | null;
-export type Panel = null | 'shop' | 'market' | 'finance' | 'missions' | 'settings' | 'hens' | 'team' | 'ranking';
+export type Panel = null | 'shop' | 'market' | 'finance' | 'missions' | 'settings' | 'hens' | 'team' | 'ranking' | 'war';
 
 /** Durée de la traversée de la nuit (ms). */
 export const NIGHT_MS = 1000;
@@ -142,10 +143,13 @@ export class Game {
   persist = true;
   /** Dernier instant (horloge réelle) où la simulation a été avancée. */
   private wall = performance.now();
+  /** Cocotte War : le salon des défis et la bataille en cours. */
+  war: WarControl;
 
   constructor(container: HTMLElement, state: GameState) {
     this.state = state;
     this.renderer = new FarmRenderer(container);
+    this.war = new WarControl(this);
     this.renderer.onWildlife = (text, who) => this.toast(text, 'info', who);
     sound.enabled = state.settings.sound;
     music.enabled = state.settings.music;
@@ -477,6 +481,7 @@ export class Game {
     if (this.choosing) return this.choosingFrame(dt);
     if (this.warmEarth) this.renderer.preparePlanet(this.cloud === 'off' ? 6 : 24);
     if (!this.started) return this.landingFrame(dt);
+    if (this.war.active) return this.war.frame();
     const modal = this.levelUp !== null || this.offline !== null || this.showResult !== null || this.ad !== null;
     if (this.started && !modal && !this.skipping) {
       // images au compte-gouttes (fenêtre recouverte, onglet ralenti par le navigateur) :
@@ -636,14 +641,21 @@ export class Game {
     return true;
   }
 
-  private setCloud(c: 'off' | 'in' | 'out') {
+  setCloud(c: 'off' | 'in' | 'out') {
     this.cloud = c;
     this.changed();
   }
   /** Les nuages se dégagent et laissent voir la nouvelle ferme. */
-  private clearCloud() {
+  clearCloud() {
     this.setCloud('out');
     window.setTimeout(() => this.cloud === 'out' && this.setCloud('off'), CLOUD_MS);
+  }
+
+  /** Après une bataille : la ferme se redessine et reprend là où elle s'était arrêtée. */
+  wakeFarm() {
+    this.renderer.wake();
+    this.wall = this.last = performance.now();
+    this.changed();
   }
 
   /** Retour à notre ferme, exactement comme on l'a laissée. */
@@ -696,6 +708,7 @@ export class Game {
       this.act(() => deliverOrder(this.state, id), 'coin');
     } else if (t.action?.kind === 'startBoost') this.setSpeed(BOOST.speed);
     else if (t.action?.kind === 'callKnacker') this.callKnacker();
+    else if (t.action?.kind === 'joinWar') this.war.answer(t.action.id);
     this.dismissToast(t.id);
   }
 
@@ -1368,7 +1381,10 @@ export class Game {
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const [a, b] = [...this.pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (this.pinchDist > 0) this.renderer.pinchBy(d / this.pinchDist);
+        if (this.pinchDist > 0) {
+          if (this.war.scene) this.war.scene.zoomBy(Math.log(d / this.pinchDist), (a.x + b.x) / 2, (a.y + b.y) / 2);
+          else this.renderer.pinchBy(d / this.pinchDist);
+        }
         this.pinchDist = d;
         return;
       }
@@ -1376,11 +1392,12 @@ export class Game {
         if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6) this.down.moved = true;
         if (this.down.moved) {
           this.follow = false;
-          this.renderer.dragBy(prev.x, prev.y, e.clientX, e.clientY);
+          (this.war.scene ?? this.renderer).dragBy(prev.x, prev.y, e.clientX, e.clientY);
         }
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
-      if (this.choosing) el.style.cursor = this.down?.moved ? 'grabbing' : 'pointer';
+      if (this.war.active) el.style.cursor = this.down?.moved ? 'grabbing' : 'crosshair';
+      else if (this.choosing) el.style.cursor = this.down?.moved ? 'grabbing' : 'pointer';
       else if (this.placing) this.updateGhost(e.clientX, e.clientY);
       else if (!this.down) {
         this.hover = this.renderer.pick(e.clientX, e.clientY);
@@ -1398,7 +1415,8 @@ export class Game {
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.pinchDist = 0;
       if (wasDown && !wasDown.moved && e.type === 'pointerup') {
-        if (wasDown.button === 2 && this.placing) this.cancelPlacing();
+        if (this.war.active) this.war.tap(e.clientX, e.clientY);
+        else if (wasDown.button === 2 && this.placing) this.cancelPlacing();
         else if (wasDown.button === 0) this.onClick(e.clientX, e.clientY);
       }
       this.down = null;
@@ -1409,7 +1427,7 @@ export class Game {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.renderer.zoomBy(-e.deltaY * 0.0015, e.clientX, e.clientY);
+        (this.war.scene ?? this.renderer).zoomBy(-e.deltaY * 0.0015, e.clientX, e.clientY);
       },
       { passive: false },
     );
@@ -1418,6 +1436,10 @@ export class Game {
       // (Cmd+R, Ctrl+B… appartiennent au navigateur)
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (!this.started || this.choosing) return;
+      if (this.war.active) {
+        if (this.war.key(e.key.toLowerCase())) e.preventDefault();
+        return;
+      }
       if ((this.visiting || this.ad) && e.key !== 'Escape') return;
       if (e.key === 'Escape') {
         if (this.ad) this.closeAd();

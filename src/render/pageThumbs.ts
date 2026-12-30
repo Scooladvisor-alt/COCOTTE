@@ -113,7 +113,7 @@ function piggy(): Parts {
 }
 
 /** La coupe du concours, sur son socle de bois. */
-function cup(k = 1): Parts {
+export function cup(k = 1): Parts {
   const out: Parts = [
     box(0.52, 0.16, 0.52, 0x7a4c2c, [0, 0.08, 0]),
     box(0.44, 0.05, 0.44, 0x93603a, [0, 0.185, 0]),
@@ -132,7 +132,7 @@ function cup(k = 1): Parts {
 }
 
 /** Un fanion planté sur sa motte, qui flotte. */
-function flag(color = 0x4a80ff): Parts {
+export function flag(color = 0x4a80ff): Parts {
   const out: Parts = [cyl(0.025, 0.03, 1.15, 10, 0xe9e4d8, [0, 0.62, 0]), sph(0.05, 10, 8, GOLD, [0, 1.22, 0]), sph(0.2, 14, 8, 0x86c653, [0, 0.03, 0], [1.25, 0.4, 1.25])];
   const n = 9;
   for (let i = 0; i < n; i++) {
@@ -236,6 +236,14 @@ const solid = (parts: Parts) => mesh(merge(parts));
 
 // ------------------------------------------------------------ onglets et chiffres ----
 export const coinsThumb = () => shot('coins', () => solid([...coins(5, 0, 0), ...coins(3, 0.4, 0.14), ...coins(2, 0.12, 0.42)]), 0.6, 0.5);
+/** Des piles de plus en plus hautes, un œuf posé sur la dernière : le placement. */
+export const investThumb = () =>
+  shot(
+    'invest',
+    () => solid([...coins(2, -0.46, 0.1), ...coins(5, 0, 0), ...coins(9, 0.46, -0.1), sph(0.17, 20, 16, 0xfff6e6, [0.46, 0.7, -0.1], [1, 1.3, 1]), sph(0.06, 10, 8, 0xffffff, [0.4, 0.78, 0.03], [1, 1.2, 0.5])]),
+    0.25,
+    0.3,
+  );
 export const notesThumb = () => shot('notes', () => solid(notes(3, 0, 0)), 0.5, 0.55);
 export const ledgerThumb = () => shot('ledger', () => solid(ledger()), 0.55, 0.75);
 export const contractThumb = () => shot('contract', () => solid(contract()), 0.35, 0.95);
